@@ -6,11 +6,13 @@ use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\DesktopActions;
+use App\Services\Desktop\UiZoom;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use Illuminate\Http\Request;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\App;
 use Native\Desktop\Facades\System;
+use Native\Desktop\Facades\Window;
 
 class DesktopController extends Controller
 {
@@ -45,6 +47,23 @@ class DesktopController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    public function zoom(Request $request, UiZoom $zoom)
+    {
+        $validated = $request->validate([
+            'direction' => ['required', 'in:in,out,reset'],
+        ]);
+
+        $factor = $zoom->change($validated['direction']);
+
+        try {
+            Window::get('main')->zoomFactor($factor);
+        } catch (\Throwable) {
+            // The zoom is persisted and applied when the window is created.
+        }
+
+        return response()->json(['zoom' => $factor]);
     }
 
     public function quit()

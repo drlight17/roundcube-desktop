@@ -5,6 +5,7 @@ namespace App\Services\Desktop;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
+use App\Services\Desktop\UiZoom;
 use Native\Desktop\Facades\Window;
 use Throwable;
 
@@ -48,6 +49,7 @@ class DesktopActions
             ->height(860)
             ->minWidth(860)
             ->minHeight(560)
+            ->zoomFactor(app(UiZoom::class)->current())
             ->hideMenu()
             ->rememberState();
 

@@ -113,6 +113,9 @@ return [
         ],
     ],
 
+    'zoom_in' => 'Zoom in',
+    'zoom_out' => 'Zoom out',
+
     'menu' => [
         'label' => 'Main menu',
         'about' => 'About',

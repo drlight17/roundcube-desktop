@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Account;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\TrayManager;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 use Native\Desktop\Enums\SystemThemesEnum;
@@ -33,6 +34,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->height(860)
             ->minWidth(860)
             ->minHeight(560)
+            ->zoomFactor(app(UiZoom::class)->current())
             ->hideMenu()
             ->rememberState();
 

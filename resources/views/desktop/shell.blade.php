@@ -26,6 +26,12 @@
             <span class="spacer"></span>
 
             <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
+
+            <span class="zoom-controls">
+                <button type="button" class="btn small ghost" data-zoom="out" aria-label="{{ __('app.zoom_out') }}" title="{{ __('app.zoom_out') }}">−</button>
+                <button type="button" class="btn small ghost" data-zoom="in" aria-label="{{ __('app.zoom_in') }}" title="{{ __('app.zoom_in') }}">+</button>
+            </span>
+
             <button type="button" class="btn small ghost" onclick="window.location.reload()">{{ __('app.reload') }}</button>
 
             <details class="app-menu" id="app-menu">
@@ -104,6 +110,20 @@
                         'Accept': 'application/json',
                     },
                     body: JSON.stringify({ theme: data.mode }),
+                });
+            });
+
+            document.querySelectorAll('[data-zoom]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    await fetch('{{ route('desktop.zoom') }}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ direction: button.dataset.zoom }),
+                    });
                 });
             });
 

@@ -307,6 +307,19 @@
 
         .webmail iframe { width: 100%; height: 100%; border: 0; display: block; }
 
+        .zoom-controls {
+            display: inline-flex;
+            gap: 4px;
+        }
+
+        .zoom-controls .btn {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            font-size: 17px;
+            line-height: 1;
+        }
+
         .app-menu { position: relative; }
 
         .app-menu-toggle {
