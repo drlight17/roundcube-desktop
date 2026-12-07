@@ -72,6 +72,41 @@
                 }
             });
 
+            window.addEventListener('message', async (event) => {
+                try {
+                    const origin = new URL(event.origin);
+
+                    if (!['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)) {
+                        return;
+                    }
+                } catch (error) {
+                    return;
+                }
+
+                const data = event.data;
+
+                if (!data || data.type !== 'roundcube-theme' || !['light', 'dark'].includes(data.mode)) {
+                    return;
+                }
+
+                if (document.documentElement.dataset.themePreference === data.mode) {
+                    return;
+                }
+
+                document.documentElement.dataset.theme = data.mode;
+                document.documentElement.dataset.themePreference = data.mode;
+
+                await fetch('{{ route('desktop.theme') }}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrf,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ theme: data.mode }),
+                });
+            });
+
             document.querySelectorAll('[data-app-action]').forEach((button) => {
                 button.addEventListener('click', async () => {
                     if (appMenu) {

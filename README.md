@@ -328,9 +328,12 @@ Theme**. The shell applies the theme immediately; `System` follows the OS.
 
 For the embedded Roundcube instance, an explicit Light/Dark choice is forced
 through the `colorMode` cookie on the next request. `System` clears a previously
-forced cookie once and then lets Roundcube follow the OS. Roundcube's own About
-and Logout buttons are hidden in the iframe; the desktop shell provides those
-actions.
+forced cookie once and then lets Roundcube follow the OS.
+
+Theme selection is bidirectional: using Roundcube's own colour-mode toggle posts
+the selected mode to the shell, which updates the app theme and all account
+configs immediately. Roundcube's About and Logout buttons are hidden in the
+iframe; the desktop shell provides those actions.
 
 ## Branding
 

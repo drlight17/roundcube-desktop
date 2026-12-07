@@ -33,6 +33,7 @@ class desktop_auth extends rcube_plugin
 
         // Hide the in-iframe logo; the desktop shell owns the branding.
         $this->include_stylesheet('desktop.css');
+        $this->include_script('desktop.js');
     }
 
     public function on_common_headers(array $args): array
