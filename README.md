@@ -23,6 +23,7 @@ supported by NativePHP.
   - unread count badge across all accounts;
   - account switcher;
   - show/hide, check mail now, settings, about, and quit.
+- Single Electron instance and a single tray icon per app run.
 - Native OS notifications for new mail with sender, subject, and a content
   preview; clicking a notification opens the message in Roundcube.
 - Background IMAP polling and unread count synchronization.

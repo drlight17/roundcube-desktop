@@ -15,13 +15,18 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     {
         Menu::default();
 
-        Window::open('main')
-            ->title('Roundcube Desktop')
-            ->width(1280)
-            ->height(860)
-            ->minWidth(860)
-            ->minHeight(560)
-            ->rememberState();
+        try {
+            Window::get('main');
+            Window::show('main');
+        } catch (Throwable) {
+            Window::open('main')
+                ->title('Roundcube Desktop')
+                ->width(1280)
+                ->height(860)
+                ->minWidth(860)
+                ->minHeight(560)
+                ->rememberState();
+        }
 
         try {
             $unread = (int) Account::query()->sum('unread_count');

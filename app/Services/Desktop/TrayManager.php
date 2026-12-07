@@ -9,6 +9,7 @@ use App\Events\Desktop\PollNow;
 use App\Events\Desktop\SwitchAccount;
 use App\Events\Desktop\ToggleWindow;
 use App\Models\Account;
+use Illuminate\Support\Facades\Cache;
 use Native\Desktop\Facades\App;
 use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\MenuBar;
@@ -28,19 +29,38 @@ class TrayManager
             return;
         }
 
+        $runKey = $this->runKey();
+
+        // NativePHP may call the app boot endpoint more than once (for example
+        // after a PHP server restart) and requests may be handled by different
+        // PHP workers, so an in-memory flag is not enough to prevent duplicate
+        // tray icons. Use a per-Electron-run cache marker instead.
+        if (!Cache::add($runKey, true, now()->addDays(30))) {
+            self::$created = true;
+            $this->refresh($unread);
+
+            return;
+        }
+
         try {
-            MenuBar::create()
-                ->icon($this->icons->pathFor($unread))
-                ->label($this->label($unread))
-                ->tooltip($this->tooltip($unread))
-                ->showDockIcon()
-                ->onlyShowContextMenu()
-                ->withContextMenu($this->menu());
+            $this->createMenuBar($unread);
 
             self::$created = true;
         } catch (Throwable $e) {
+            Cache::forget($runKey);
             report($e);
         }
+    }
+
+    protected function createMenuBar(int $unread): void
+    {
+        MenuBar::create()
+            ->icon($this->icons->pathFor($unread))
+            ->label($this->label($unread))
+            ->tooltip($this->tooltip($unread))
+            ->showDockIcon()
+            ->onlyShowContextMenu()
+            ->withContextMenu($this->menu());
     }
 
     public function refresh(int $unread): void
@@ -112,6 +132,17 @@ class TrayManager
         $items[] = Menu::quit('Quit Roundcube Desktop');
 
         return Menu::make(...$items);
+    }
+
+    protected function runKey(): string
+    {
+        $secret = (string) env('NATIVEPHP_SECRET', '');
+
+        if ($secret === '') {
+            $secret = (string) env('NATIVEPHP_API_URL', '');
+        }
+
+        return 'tray.created.' . ($secret !== '' ? hash('sha256', $secret) : 'web');
     }
 
     protected function label(int $unread): string
