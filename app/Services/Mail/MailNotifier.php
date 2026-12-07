@@ -23,7 +23,7 @@ class MailNotifier
         $subject = trim((string) $message->getSubject());
 
         if ($subject === '') {
-            $subject = '(no subject)';
+            $subject = __('app.notification.no_subject');
         }
 
         $preview = $this->preview($message);

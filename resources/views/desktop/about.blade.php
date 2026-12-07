@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'About Roundcube Desktop')
+@section('title', __('app.about.page_title'))
 
 @section('content')
     <div class="page">
@@ -11,28 +11,25 @@
             </div>
 
             <h1>Roundcube Desktop</h1>
-            <p>The official Roundcube Webmail experience, packaged as a native desktop application.</p>
+            <p>{{ __('app.about.tagline') }}</p>
 
             <dl class="kv" style="text-align:left; margin-top:22px">
-                <dt>App version</dt>
+                <dt>{{ __('app.about.app_version') }}</dt>
                 <dd>{{ config('nativephp.version', '0.1.0') }}</dd>
-                <dt>Roundcube</dt>
+                <dt>{{ __('app.about.roundcube') }}</dt>
                 <dd>1.7.7 (official, unmodified)</dd>
-                <dt>Runtime</dt>
+                <dt>{{ __('app.about.runtime') }}</dt>
                 <dd>NativePHP 2 · Electron</dd>
-                <dt>Protocols</dt>
+                <dt>{{ __('app.about.protocols') }}</dt>
                 <dd>IMAP · SMTP</dd>
             </dl>
 
             <div class="actions" style="justify-content:center; margin-top:24px">
-                <a class="btn" href="https://github.com/drlight17/roundcube-desktop" target="_blank" rel="noreferrer">Project on GitHub</a>
-                <a class="btn" href="https://roundcube.net" target="_blank" rel="noreferrer">Roundcube.net</a>
+                <a class="btn" href="https://github.com/drlight17/roundcube-desktop" target="_blank" rel="noreferrer">{{ __('app.about.project') }}</a>
+                <a class="btn" href="https://roundcube.net" target="_blank" rel="noreferrer">{{ __('app.about.website') }}</a>
             </div>
 
-            <p class="footer-note">
-                Roundcube Desktop is an independent packaging project. Roundcube Webmail is licensed under the GNU GPL v3
-                (with skin and plugin exceptions). See the bundled LICENSE files for details.
-            </p>
+            <p class="footer-note">{{ __('app.about.footer') }}</p>
         </div>
     </div>
 @endsection

@@ -41,7 +41,7 @@ class AccountController extends Controller
 
         return redirect()
             ->route('desktop.account', ['account' => $account])
-            ->with('status', 'Account added.');
+            ->with('status', __('app.flash.account_added'));
     }
 
     public function edit(Account $account)
@@ -66,7 +66,7 @@ class AccountController extends Controller
             ? route('desktop.settings')
             : route('desktop.account', ['account' => $account]);
 
-        return redirect($target)->with('status', 'Account updated.');
+        return redirect($target)->with('status', __('app.flash.account_updated'));
     }
 
     public function destroy(Request $request, Account $account, RoundcubeServer $server)
@@ -82,7 +82,7 @@ class AccountController extends Controller
             ? route('desktop.settings')
             : route('desktop.setup');
 
-        return redirect($target)->with('status', 'Account removed.');
+        return redirect($target)->with('status', __('app.flash.account_removed'));
     }
 
     public function testImap(Request $request, ImapAccountClient $imap)
@@ -113,7 +113,7 @@ class AccountController extends Controller
                 'verify_tls' => $request->boolean('imap_verify_tls'),
             ]);
 
-            return response()->json(['ok' => true, 'message' => 'IMAP connection successful.']);
+            return response()->json(['ok' => true, 'message' => __('app.setup.imap_ok')]);
         } catch (Throwable $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
         }
@@ -147,7 +147,7 @@ class AccountController extends Controller
                 'verify_tls' => $request->boolean('smtp_verify_tls'),
             ]);
 
-            return response()->json(['ok' => true, 'message' => 'SMTP connection and authentication successful.']);
+            return response()->json(['ok' => true, 'message' => __('app.setup.smtp_ok')]);
         } catch (Throwable $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
         }
@@ -192,7 +192,7 @@ class AccountController extends Controller
 
         if ($creating && empty($data['smtp_password'])) {
             throw ValidationException::withMessages([
-                'smtp_password' => 'The SMTP password is required unless you use the IMAP credentials.',
+                'smtp_password' => __('app.validation.smtp_password_required'),
             ]);
         }
 
@@ -219,7 +219,7 @@ class AccountController extends Controller
             $server->ensureRunning($account);
         } catch (Throwable $e) {
             report($e);
-            session()->flash('roundcube_warning', 'The account was saved, but Roundcube could not be started: ' . $e->getMessage());
+            session()->flash('roundcube_warning', __('app.flash.roundcube_start_failed', ['error' => $e->getMessage()]));
         }
 
         PollAccountsJob::dispatch($account->getKey(), true);

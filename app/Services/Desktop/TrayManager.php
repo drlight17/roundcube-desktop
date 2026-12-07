@@ -62,7 +62,7 @@ class TrayManager
         MenuBar::create()
             ->icon($this->icons->pathFor($showTray ? $unread : 0))
             ->label($showTray ? $this->label($unread) : '')
-            ->tooltip($showTray ? $this->tooltip($unread) : 'Roundcube Desktop')
+            ->tooltip($showTray ? $this->tooltip($unread) : __('app.tray.tooltip_empty'))
             ->showDockIcon()
             ->onlyShowContextMenu()
             ->withContextMenu($this->menu());
@@ -81,7 +81,7 @@ class TrayManager
         try {
             MenuBar::icon($this->icons->pathFor($showTray ? $unread : 0));
             MenuBar::label($showTray ? $this->label($unread) : '');
-            MenuBar::tooltip($showTray ? $this->tooltip($unread) : 'Roundcube Desktop');
+            MenuBar::tooltip($showTray ? $this->tooltip($unread) : __('app.tray.tooltip_empty'));
             MenuBar::contextMenu($this->menu());
         } catch (Throwable $e) {
             report($e);
@@ -106,7 +106,7 @@ class TrayManager
     protected function menu(): \Native\Desktop\Menu\Menu
     {
         $items = [
-            Menu::label('Show / Hide Roundcube Desktop')->event(ToggleWindow::class),
+            Menu::label(__('app.tray.show_hide'))->event(ToggleWindow::class),
             Menu::separator(),
         ];
 
@@ -126,19 +126,19 @@ class TrayManager
         }
 
         if ($accounts === []) {
-            $accounts[] = Menu::label('No accounts configured')->disabled();
+            $accounts[] = Menu::label(__('app.tray.no_accounts'))->disabled();
         }
 
         $accounts[] = Menu::separator();
-        $accounts[] = Menu::label('Add account…')->event(OpenSetup::class);
+        $accounts[] = Menu::label(__('app.tray.add_account'))->event(OpenSetup::class);
 
-        $items[] = Menu::make(...$accounts)->label('Accounts');
-        $items[] = Menu::label('Check mail now')->event(PollNow::class);
+        $items[] = Menu::make(...$accounts)->label(__('app.tray.accounts'));
+        $items[] = Menu::label(__('app.tray.check_now'))->event(PollNow::class);
         $items[] = Menu::separator();
-        $items[] = Menu::label('Settings…')->event(OpenSettings::class);
-        $items[] = Menu::label('About Roundcube Desktop')->event(OpenAbout::class);
+        $items[] = Menu::label(__('app.tray.settings'))->event(OpenSettings::class);
+        $items[] = Menu::label(__('app.tray.about'))->event(OpenAbout::class);
         $items[] = Menu::separator();
-        $items[] = Menu::quit('Quit Roundcube Desktop');
+        $items[] = Menu::quit(__('app.tray.quit'));
 
         return Menu::make(...$items);
     }
@@ -162,7 +162,7 @@ class TrayManager
     protected function tooltip(int $unread): string
     {
         return $unread > 0
-            ? "Roundcube Desktop — {$unread} unread"
-            : 'Roundcube Desktop';
+            ? __('app.tray.tooltip', ['count' => $unread])
+            : __('app.tray.tooltip_empty');
     }
 }

@@ -25,11 +25,14 @@ class SettingsPreferencesTest extends TestCase
             'notifications_enabled' => '1',
             'unread_scope' => '0',
             'unread_display' => ['toolbar', 'accounts'],
+            'app_locale' => 'ru',
         ])->assertRedirect();
 
         $this->assertSame('1', Setting::get('notifications_enabled'));
         $this->assertSame('inbox', Setting::get('unread_scope'));
         $this->assertSame(['toolbar', 'accounts'], json_decode((string) Setting::get('unread_display'), true));
+        $this->assertSame('ru', Setting::get('app_locale'));
+        $this->assertSame('ru', app()->getLocale());
 
         Queue::assertPushed(PollAccountsJob::class);
     }

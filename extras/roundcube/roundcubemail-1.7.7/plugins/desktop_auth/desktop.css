@@ -1,0 +1,4 @@
+/* The desktop shell already renders the Roundcube logo in its toolbar. */
+#logo {
+    display: none !important;
+}

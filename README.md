@@ -19,6 +19,10 @@ supported by NativePHP.
 - Each account runs an isolated official Roundcube instance on `127.0.0.1`.
 - Automatic local login into Roundcube; no second login prompt.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
+- English and Russian interface, selectable in Preferences; the selected app
+  language also forces the embedded Roundcube UI language.
+- Roundcube's own logo and language control are hidden inside the iframe; the
+  desktop shell owns branding and language selection.
 - System tray / menu bar icon with:
   - unread count badge across all accounts;
   - account switcher;
@@ -282,10 +286,28 @@ app/Services/Mail/        polling, previews, notifications, SMTP testing
 app/Services/Desktop/     tray, window actions
 app/Http/Controllers/     shell, account wizard, settings
 resources/views/desktop/  shell, wizard, settings, about, error views
+lang/                     English and Russian interface translations
 extras/roundcube/         official Roundcube release and desktop plugin
 public/tray/              generated unread-badge icons
 scripts/                  helper scripts
 ```
+
+## Internationalization
+
+Interface strings live in `lang/en/app.php` and `lang/ru/app.php`. Select the
+language under **Settings → Preferences → Language**. Selecting a language:
+
+- applies to the Laravel shell immediately and reloads open shell/settings
+  windows when the locale changes;
+- rewrites each account's Roundcube config with the matching Roundcube locale
+  (`en_US` or `ru_RU`);
+- sets `dont_override = ['language']` so Roundcube's own language preference is
+  removed from its Preferences page and cannot override the app choice;
+- rewrites configs on save, so running Roundcube instances switch on their next
+  request.
+
+Add another language by adding `lang/<code>/app.php` and a mapping in
+`AppLocale`.
 
 ## Branding
 
@@ -294,6 +316,10 @@ Roundcube logo bundled with the 1.7.7 release
 (`skins/elastic/images/logo.svg`). The SVG is copied to
 `public/images/roundcube-logo.svg`; `scripts/generate-tray-icons.py` derives the
 PNG/ICO/ICNS and unread-badge tray icons from it.
+
+The `desktop_auth` plugin loads `desktop.css`, which hides `#logo` inside the
+embedded Roundcube interface because the shell already shows the logo in its
+toolbar.
 
 ## License
 

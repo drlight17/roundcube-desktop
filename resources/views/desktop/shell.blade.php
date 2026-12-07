@@ -10,8 +10,8 @@
                 <span>Roundcube Desktop</span>
             </div>
 
-            <span class="label">Account</span>
-            <select id="account-switcher" aria-label="Selected account">
+            <span class="label">{{ __('app.account') }}</span>
+            <select id="account-switcher" aria-label="{{ __('app.selected_account') }}">
                 @foreach ($accounts as $account)
                     <option
                         value="{{ route('desktop.account', ['account' => $account]) }}"
@@ -25,10 +25,10 @@
 
             <span class="spacer"></span>
 
-            <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ $unreadTotal }} unread</span>
-            <button type="button" class="btn small ghost" onclick="window.location.reload()">Reload</button>
-            <a class="btn small" href="{{ route('desktop.setup') }}">Add account</a>
-            <a class="btn small" href="{{ route('desktop.settings') }}">Settings</a>
+            <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
+            <button type="button" class="btn small ghost" onclick="window.location.reload()">{{ __('app.reload') }}</button>
+            <a class="btn small" href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
+            <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
         </header>
 
         @if (session('status'))
@@ -53,6 +53,7 @@
         <script>
             const switcher = document.getElementById('account-switcher');
             const total = document.getElementById('unread-total');
+            const unreadLabel = @json(__('app.unread_suffix'));
 
             switcher.addEventListener('change', () => {
                 window.location.href = switcher.value;
@@ -82,7 +83,13 @@
 
                     const data = await response.json();
 
-                    total.textContent = `${data.total} unread`;
+                    if (data.locale && data.locale !== document.documentElement.lang) {
+                        window.location.reload();
+
+                        return;
+                    }
+
+                    total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
                     document.title = `${switcher.options[switcher.selectedIndex]?.dataset.name || 'Roundcube'} — Roundcube Desktop`;
 

@@ -26,6 +26,9 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
         $this->add_hook('login_after', [$this, 'on_login_after']);
         $this->add_hook('common_headers', [$this, 'on_common_headers']);
+
+        // Hide the in-iframe logo; the desktop shell owns the branding.
+        $this->include_stylesheet('desktop.css');
     }
 
     public function on_common_headers(array $args): array

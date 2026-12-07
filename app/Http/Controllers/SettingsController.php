@@ -5,13 +5,15 @@ namespace App\Http\Controllers;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
+use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
+use App\Services\Roundcube\RoundcubeConfigWriter;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
 {
-    public function index(UnreadPreferences $preferences)
+    public function index(UnreadPreferences $preferences, AppLocale $locale)
     {
         return view('desktop.settings', [
             'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
@@ -19,6 +21,8 @@ class SettingsController extends Controller
             'unreadScopeAll' => $preferences->countsAllFolders(),
             'unreadDisplays' => $preferences->displays(),
             'unreadPlaces' => UnreadPreferences::PLACES,
+            'appLocale' => $locale->current(),
+            'appLocales' => AppLocale::SUPPORTED,
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
     }
@@ -26,6 +30,7 @@ class SettingsController extends Controller
     public function update(Request $request, TrayManager $tray)
     {
         $request->validate([
+            'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::SUPPORTED))],
             'unread_display' => ['nullable', 'array'],
             'unread_display.*' => ['string', 'in:' . implode(',', array_keys(UnreadPreferences::PLACES))],
         ]);
@@ -39,18 +44,36 @@ class SettingsController extends Controller
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
 
+        if ($request->filled('app_locale')) {
+            Setting::set('app_locale', (string) $request->input('app_locale'));
+        }
+
+        app(AppLocale::class)->apply();
+
+        // Roundcube reads its config per request; rewrite per-account configs so
+        // the app language override reaches running instances immediately.
+        $writer = app(RoundcubeConfigWriter::class);
+
+        foreach (Account::query()->get() as $account) {
+            try {
+                $writer->write($account);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         // Apply display changes to the tray immediately, then refresh counts in
         // the background for the new scope.
         $tray->refreshFromAccounts();
         PollAccountsJob::dispatch();
 
-        return back()->with('status', 'Settings saved.');
+        return back()->with('status', __('app.flash.settings_saved'));
     }
 
     public function poll()
     {
         PollAccountsJob::dispatch();
 
-        return back()->with('status', 'Mail check queued.');
+        return back()->with('status', __('app.flash.mail_check_queued'));
     }
 }

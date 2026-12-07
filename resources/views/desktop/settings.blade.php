@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
-@section('title', 'Settings — Roundcube Desktop')
+@section('title', __('app.settings') . ' — Roundcube Desktop')
 
 @section('content')
     <div class="page">
         <div class="topbar">
             <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
-            <a class="btn small" href="{{ route('desktop.home') }}">Back to mail</a>
+            <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
 
         @if (session('status'))
@@ -27,10 +27,10 @@
         <div class="panel">
             <div class="row" style="margin-bottom:14px">
                 <div class="grow">
-                    <h1>Accounts</h1>
-                    <p>Each account runs its own isolated official Roundcube instance on localhost.</p>
+                    <h1>{{ __('app.accounts') }}</h1>
+                    <p>{{ __('app.settings_page.accounts_intro') }}</p>
                 </div>
-                <a class="btn primary" href="{{ route('desktop.setup') }}">Add account</a>
+                <a class="btn primary" href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
             </div>
 
             <div class="list">
@@ -45,7 +45,7 @@
                             </div>
                             @if ($account->last_poll_error)
                                 <div class="meta" style="color:#fca5a5; white-space:normal">
-                                    Last check: {{ $account->last_poll_error }}
+                                    {{ __('app.settings_page.last_check') }} {{ $account->last_poll_error }}
                                 </div>
                             @endif
                         </div>
@@ -54,80 +54,89 @@
                             class="pill unread-pill"
                             data-account-id="{{ $account->getKey() }}"
                             @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
-                        >{{ (int) $account->unread_count }} unread</span>
+                        >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
 
-                        <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">Edit</a>
+                        <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
-                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm('Remove this account and its local Roundcube data?');">
+                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(@json(__('app.confirm_remove_account')));">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="return" value="settings">
-                            <button type="submit" class="btn small danger">Remove</button>
+                            <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
                         </form>
                     </div>
                 @empty
-                    <div class="alert warning">No accounts have been configured yet.</div>
+                    <div class="alert warning">{{ __('app.settings_page.no_accounts') }}</div>
                 @endforelse
             </div>
         </div>
 
         <div class="panel">
-            <h2>Preferences</h2>
+            <h2>{{ __('app.settings_page.preferences') }}</h2>
 
             <form method="POST" action="{{ route('desktop.settings.update') }}">
                 @csrf
 
+                <label class="field" style="max-width:320px; margin-bottom:18px">
+                    <span>{{ __('app.language') }}</span>
+                    <select name="app_locale">
+                        @foreach ($appLocales as $code => $label)
+                            <option value="{{ $code }}" @selected($appLocale === $code)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <p class="small muted" style="margin:-10px 0 18px">{{ __('app.language_help') }}</p>
+
                 <label class="check">
                     <input type="hidden" name="notifications_enabled" value="0">
                     <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
-                    Show operating system notifications for new mail
+                    {{ __('app.settings_page.notifications') }}
                 </label>
 
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
-                    Count unread messages in all non-special folders, not only INBOX
+                    {{ __('app.settings_page.unread_scope') }}
                 </label>
                 <p class="small muted" style="margin:6px 0 18px">
-                    Trash, Sent, Drafts, Outbox, Archive, All Mail, and Templates are excluded.
-                    Junk/Spam is included.
+                    {{ __('app.settings_page.unread_scope_help') }}
                 </p>
 
                 <div class="field">
-                    <span>Show unread counter in</span>
+                    <span>{{ __('app.settings_page.show_counter') }}</span>
                     <details class="multiselect">
-                        <summary>{{ count($unreadDisplays) }} of {{ count($unreadPlaces) }} selected</summary>
+                        <summary>{{ __('app.selected_count', ['selected' => count($unreadDisplays), 'total' => count($unreadPlaces)]) }}</summary>
                         <div class="multiselect-menu">
                             @foreach ($unreadPlaces as $value => $label)
                                 <label class="check">
                                     <input type="checkbox" name="unread_display[]" value="{{ $value }}" @checked(in_array($value, $unreadDisplays, true))>
-                                    {{ $label }}
+                                    {{ __('app.unread_places.' . $value) }}
                                 </label>
                             @endforeach
                         </div>
                     </details>
-                    <p class="small muted">Choose any combination of tray, toolbar, settings list, and account brackets.</p>
+                    <p class="small muted">{{ __('app.settings_page.display_help') }}</p>
                 </div>
 
                 <div class="actions">
-                    <button type="submit" class="btn primary">Save preferences</button>
+                    <button type="submit" class="btn primary">{{ __('app.save_preferences') }}</button>
                 </div>
             </form>
 
             <form method="POST" action="{{ route('desktop.settings.poll') }}" style="margin-top:12px">
                 @csrf
-                <button type="submit" class="btn">Check all accounts now</button>
+                <button type="submit" class="btn">{{ __('app.check_all_now') }}</button>
             </form>
         </div>
 
         <div class="panel">
-            <h2>About this build</h2>
+            <h2>{{ __('app.settings_page.about_build') }}</h2>
             <dl class="kv">
-                <dt>App version</dt>
+                <dt>{{ __('app.settings_page.app_version') }}</dt>
                 <dd>{{ $version }}</dd>
-                <dt>Roundcube core</dt>
-                <dd>Official unmodified release 1.7.7</dd>
-                <dt>Local data</dt>
+                <dt>{{ __('app.settings_page.roundcube_core') }}</dt>
+                <dd>{{ __('app.settings_page.core_release') }}</dd>
+                <dt>{{ __('app.settings_page.local_data') }}</dt>
                 <dd class="mono small">{{ storage_path('roundcube-desktop') }}</dd>
             </dl>
         </div>
@@ -138,6 +147,8 @@
             const unreadPills = Array.from(document.querySelectorAll('[data-unread-pill]'));
             const multi = document.querySelector('.multiselect');
             const summary = multi?.querySelector('summary');
+            const unreadSuffix = @json(__('app.unread_suffix'));
+            const selectedTemplate = @json(__('app.selected_count'));
 
             const updateSummary = () => {
                 if (!summary || !multi) {
@@ -146,7 +157,9 @@
 
                 const boxes = Array.from(multi.querySelectorAll('input[type="checkbox"]'));
                 const selected = boxes.filter((box) => box.checked).length;
-                summary.textContent = `${selected} of ${boxes.length} selected`;
+                summary.textContent = selectedTemplate
+                    .replace(':selected', selected)
+                    .replace(':total', boxes.length);
             };
 
             multi?.addEventListener('change', updateSummary);
@@ -163,13 +176,20 @@
                     }
 
                     const data = await response.json();
+
+                    if (data.locale && data.locale !== document.documentElement.lang) {
+                        window.location.reload();
+
+                        return;
+                    }
+
                     const show = data.display?.settings === true;
 
                     unreadPills.forEach((pill) => {
                         const account = data.accounts.find((item) => String(item.id) === pill.dataset.accountId);
 
                         if (account) {
-                            pill.textContent = `${account.unread} unread`;
+                            pill.textContent = `${account.unread} ${unreadSuffix}`;
                         }
 
                         pill.hidden = !show;

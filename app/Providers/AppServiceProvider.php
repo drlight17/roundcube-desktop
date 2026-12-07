@@ -11,6 +11,7 @@ use App\Events\Desktop\ToggleWindow;
 use App\Events\Notifications\MailNotificationClicked;
 use App\Models\Account;
 use App\Models\Setting;
+use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\DesktopActions;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -26,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        app(AppLocale::class)->apply();
+
         Event::listen(ToggleWindow::class, fn () => app(DesktopActions::class)->toggleMainWindow());
 
         Event::listen(SwitchAccount::class, function (SwitchAccount $event) {

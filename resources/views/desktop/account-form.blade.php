@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $creating ? 'Add account' : 'Edit account')
+@section('title', $creating ? __('app.add_account') : __('app.setup.title_edit'))
 
 @section('content')
     @php($isEdit = ! $creating)
@@ -9,23 +9,21 @@
             <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
             @if ($isEdit)
-                <a class="btn small" href="{{ route('desktop.settings') }}">Cancel</a>
+                <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
             @else
-                <a class="btn small" href="{{ route('desktop.home') }}">Cancel</a>
+                <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.cancel') }}</a>
             @endif
         </div>
 
         <div class="panel">
-            <h1>{{ $isEdit ? 'Edit account' : 'Add your first account' }}</h1>
+            <h1>{{ $isEdit ? __('app.setup.title_edit') : __('app.setup.title_add') }}</h1>
             <p>
-                {{ $isEdit
-                    ? 'Update the mail server details for this account.'
-                    : 'Roundcube Desktop connects directly to your mail provider. Add the IMAP and SMTP details for the account you want to use.' }}
+                {{ $isEdit ? __('app.setup.intro_edit') : __('app.setup.intro_add') }}
             </p>
 
             @if ($errors->any())
                 <div class="alert error">
-                    <strong>Please fix the following:</strong>
+                    <strong>{{ __('app.setup.fix_errors') }}</strong>
                     <ul>
                         @foreach ($errors->all() as $error)
                             <li>{{ $error }}</li>
@@ -39,10 +37,10 @@
             @endif
 
             <div class="steps">
-                <div class="step-dot active" data-dot="0">1. Account</div>
-                <div class="step-dot" data-dot="1">2. Incoming (IMAP)</div>
-                <div class="step-dot" data-dot="2">3. Outgoing (SMTP)</div>
-                <div class="step-dot" data-dot="3">4. Review</div>
+                <div class="step-dot active" data-dot="0">{{ __('app.setup.step_account') }}</div>
+                <div class="step-dot" data-dot="1">{{ __('app.setup.step_imap') }}</div>
+                <div class="step-dot" data-dot="2">{{ __('app.setup.step_smtp') }}</div>
+                <div class="step-dot" data-dot="3">{{ __('app.setup.step_review') }}</div>
             </div>
 
             <form id="account-form" method="POST" action="{{ $action }}">
@@ -57,61 +55,61 @@
                 <section class="step active">
                     <div class="grid two">
                         <label class="field">
-                            <span>Account name</span>
-                            <input type="text" name="name" value="{{ old('name', $account->name) }}" placeholder="Work mail" required autofocus>
+                            <span>{{ __('app.setup.account_name') }}</span>
+                            <input type="text" name="name" value="{{ old('name', $account->name) }}" placeholder="{{ __('app.setup.account_name_placeholder') }}" required autofocus>
                         </label>
 
                         <label class="field">
-                            <span>Email address</span>
-                            <input type="email" name="email" value="{{ old('email', $account->email) }}" placeholder="you@example.com">
+                            <span>{{ __('app.setup.email') }}</span>
+                            <input type="email" name="email" value="{{ old('email', $account->email) }}" placeholder="{{ __('app.setup.email_placeholder') }}">
                         </label>
                     </div>
 
-                    <p class="footer-note">The account name is shown in the account switcher and system tray menu.</p>
+                    <p class="footer-note">{{ __('app.setup.account_name_help') }}</p>
                 </section>
 
                 <section class="step">
                     <div class="grid two">
                         <label class="field">
-                            <span>IMAP host</span>
+                            <span>{{ __('app.setup.imap_host') }}</span>
                             <input type="text" name="imap_host" value="{{ old('imap_host', $account->imap_host) }}" placeholder="imap.example.com" required>
                         </label>
 
                         <label class="field">
-                            <span>Port</span>
+                            <span>{{ __('app.setup.port') }}</span>
                             <input type="number" name="imap_port" value="{{ old('imap_port', $account->imap_port ?? 993) }}" min="1" max="65535" required>
                         </label>
 
                         <label class="field">
-                            <span>Encryption</span>
+                            <span>{{ __('app.setup.encryption') }}</span>
                             <select name="imap_encryption" required>
-                                @foreach (['ssl' => 'SSL / TLS (implicit)', 'starttls' => 'STARTTLS', 'none' => 'None'] as $value => $label)
+                                @foreach (['ssl' => __('app.setup.encryption_ssl'), 'starttls' => __('app.setup.encryption_starttls'), 'none' => __('app.setup.encryption_none')] as $value => $label)
                                     <option value="{{ $value }}" @selected(old('imap_encryption', $account->imap_encryption) === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
                         </label>
 
                         <label class="field">
-                            <span>Username</span>
-                            <input type="text" name="imap_username" value="{{ old('imap_username', $account->imap_username) }}" placeholder="you@example.com" required autocomplete="username">
+                            <span>{{ __('app.setup.username') }}</span>
+                            <input type="text" name="imap_username" value="{{ old('imap_username', $account->imap_username) }}" placeholder="{{ __('app.setup.email_placeholder') }}" required autocomplete="username">
                         </label>
                     </div>
 
                     <div class="grid" style="margin-top:14px">
                         <label class="field">
-                            <span>Password</span>
-                            <input type="password" name="imap_password" placeholder="{{ $isEdit ? 'Leave blank to keep the current password' : 'Your IMAP password' }}" {{ $creating ? 'required' : '' }} autocomplete="new-password">
+                            <span>{{ __('app.setup.password') }}</span>
+                            <input type="password" name="imap_password" placeholder="{{ $isEdit ? __('app.setup.password_keep') : __('app.setup.password_imap') }}" {{ $creating ? 'required' : '' }} autocomplete="new-password">
                         </label>
 
                         <label class="check">
                             <input type="hidden" name="imap_verify_tls" value="0">
                             <input type="checkbox" name="imap_verify_tls" value="1" @checked((bool) old('imap_verify_tls', $account->imap_verify_tls ?? true))>
-                            Verify the server TLS certificate
+                            {{ __('app.setup.verify_tls') }}
                         </label>
                     </div>
 
                     <div class="actions">
-                        <button type="button" class="btn" data-test-imap>Test IMAP connection</button>
+                        <button type="button" class="btn" data-test-imap>{{ __('app.setup.test_imap') }}</button>
                     </div>
                     <div class="test-result" data-imap-result></div>
                 </section>
@@ -119,75 +117,71 @@
                 <section class="step">
                     <div class="grid two">
                         <label class="field">
-                            <span>SMTP host</span>
+                            <span>{{ __('app.setup.smtp_host') }}</span>
                             <input type="text" name="smtp_host" value="{{ old('smtp_host', $account->smtp_host) }}" placeholder="smtp.example.com" required>
                         </label>
 
                         <label class="field">
-                            <span>Port</span>
+                            <span>{{ __('app.setup.port') }}</span>
                             <input type="number" name="smtp_port" value="{{ old('smtp_port', $account->smtp_port ?? 465) }}" min="1" max="65535" required>
                         </label>
 
                         <label class="field">
-                            <span>Encryption</span>
+                            <span>{{ __('app.setup.encryption') }}</span>
                             <select name="smtp_encryption" required>
-                                @foreach (['ssl' => 'SSL / TLS (implicit)', 'starttls' => 'STARTTLS', 'none' => 'None'] as $value => $label)
+                                @foreach (['ssl' => __('app.setup.encryption_ssl'), 'starttls' => __('app.setup.encryption_starttls'), 'none' => __('app.setup.encryption_none')] as $value => $label)
                                     <option value="{{ $value }}" @selected(old('smtp_encryption', $account->smtp_encryption) === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
                         </label>
 
                         <label class="field">
-                            <span>Username</span>
-                            <input type="text" name="smtp_username" value="{{ old('smtp_username', $account->smtp_username) }}" placeholder="you@example.com" required autocomplete="username">
+                            <span>{{ __('app.setup.username') }}</span>
+                            <input type="text" name="smtp_username" value="{{ old('smtp_username', $account->smtp_username) }}" placeholder="{{ __('app.setup.email_placeholder') }}" required autocomplete="username">
                         </label>
                     </div>
 
                     <div class="grid" style="margin-top:14px">
                         <label class="field">
-                            <span>Password</span>
-                            <input type="password" name="smtp_password" placeholder="{{ $isEdit ? 'Leave blank to keep the current password' : 'Your SMTP password' }}" autocomplete="new-password">
+                            <span>{{ __('app.setup.password') }}</span>
+                            <input type="password" name="smtp_password" placeholder="{{ $isEdit ? __('app.setup.password_keep') : __('app.setup.password_smtp') }}" autocomplete="new-password">
                         </label>
 
                         <label class="check">
                             <input type="hidden" name="smtp_verify_tls" value="0">
                             <input type="checkbox" name="smtp_verify_tls" value="1" @checked((bool) old('smtp_verify_tls', $account->smtp_verify_tls ?? true))>
-                            Verify the server TLS certificate
+                            {{ __('app.setup.verify_tls') }}
                         </label>
 
                         <label class="check">
                             <input type="hidden" name="use_imap_credentials" value="0">
                             <input type="checkbox" name="use_imap_credentials" value="1" data-use-imap @checked((bool) old('use_imap_credentials', false))>
-                            Use the same username and password as IMAP
+                            {{ __('app.setup.use_imap_credentials') }}
                         </label>
                     </div>
 
                     <div class="actions">
-                        <button type="button" class="btn" data-test-smtp>Test SMTP connection</button>
+                        <button type="button" class="btn" data-test-smtp>{{ __('app.setup.test_smtp') }}</button>
                     </div>
                     <div class="test-result" data-smtp-result></div>
                 </section>
 
                 <section class="step">
-                    <h2>Review</h2>
+                    <h2>{{ __('app.setup.review') }}</h2>
                     <div class="summary">
-                        <div><span>Account name</span><span data-summary="name">—</span></div>
-                        <div><span>Email</span><span data-summary="email">—</span></div>
+                        <div><span>{{ __('app.setup.account_name') }}</span><span data-summary="name">—</span></div>
+                        <div><span>{{ __('app.setup.email') }}</span><span data-summary="email">—</span></div>
                         <div><span>IMAP</span><span data-summary="imap">—</span></div>
                         <div><span>SMTP</span><span data-summary="smtp">—</span></div>
                     </div>
 
-                    <p class="footer-note">
-                        Credentials are stored in the app data directory using Laravel's encrypted Eloquent casts and a
-                        locally generated Roundcube config with user-only permissions. Roundcube itself is the official,
-                        unmodified 1.7.7 release.
-                    </p>
+                    <p class="footer-note">{{ __('app.setup.credentials_note') }}</p>
                 </section>
 
                 <div class="actions">
-                    <button type="button" class="btn ghost" data-back hidden>Back</button>
-                    <button type="button" class="btn primary" data-next>Next</button>
-                    <button type="submit" class="btn primary" data-save hidden>{{ $isEdit ? 'Save changes' : 'Add account' }}</button>
+                    <button type="button" class="btn ghost" data-back hidden>{{ __('app.setup.back') }}</button>
+                    <button type="button" class="btn primary" data-next>{{ __('app.setup.next') }}</button>
+                    <button type="submit" class="btn primary" data-save hidden>{{ $isEdit ? __('app.save_changes') : __('app.add_account') }}</button>
                 </div>
             </form>
         </div>
@@ -279,7 +273,7 @@
 
                 const result = document.querySelector(`[data-${kind}-result]`);
                 result.className = 'test-result';
-                result.textContent = 'Testing…';
+                result.textContent = @json(__('app.setup.testing'));
 
                 const data = new FormData(form);
                 const url = kind === 'imap'
@@ -308,10 +302,10 @@
                     result.className = 'test-result fail';
                     result.textContent = payload.message
                         || Object.values(payload.errors || {}).flat().join(' ')
-                        || 'The connection test failed.';
+                        || @json(__('app.setup.test_failed'));
                 } catch (error) {
                     result.className = 'test-result fail';
-                    result.textContent = 'The connection test could not be completed.';
+                    result.textContent = @json(__('app.setup.test_unavailable'));
                 }
             };
 
