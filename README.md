@@ -110,15 +110,55 @@ the system PHP on macOS/Linux only; use the native app for the real experience.
 
 ## Building
 
-NativePHP builds the application with Electron Builder:
+The project uses `electron-builder` through a wrapper command that prepares the
+NativePHP bundle, installs Electron dependencies, builds the requested formats,
+and lists the resulting artifacts under `nativephp/electron/dist`.
 
 ```bash
-php artisan native:build
+./scripts/build.sh build            # native platform, all of its formats
+./scripts/build.sh build-linux      # AppImage + deb + rpm + tar.gz
+./scripts/build.sh build-win        # exe + msi + zip
+./scripts/build.sh build-mac        # dmg for x64 and arm64
 ```
 
-Platform-specific targets are available through `native:build` options; see
-`php artisan native:build --help`. Building Windows and macOS installers should
-be done on the respective operating systems (or CI runners).
+The same targets are available as Composer aliases:
+
+```bash
+composer build
+composer build-linux
+composer build-win
+composer build-mac
+```
+
+Individual formats:
+
+| Target | Output | Host |
+| --- | --- | --- |
+| `build-exe` | NSIS installer (`.exe`) | Windows (or Linux with Wine) |
+| `build-msi` | MSI installer | Windows (Wine may not support WiX reliably) |
+| `build-zip` | portable Windows `.zip` | any host |
+| `build-appimage` | Linux `.AppImage` | Linux |
+| `build-deb` | Debian/Ubuntu `.deb` | Linux |
+| `build-rpm` | Fedora/RHEL `.rpm` | Linux |
+| `build-targz` | portable Linux `.tar.gz` | Linux |
+| `build-dmg` | macOS `.dmg` for x64 and arm64 | macOS |
+
+`build` builds the current host's platform with all of its formats. Cross-building
+macOS DMGs requires macOS; Windows MSI creation is most reliable on Windows.
+Use `--force` to attempt a cross-platform build regardless of host checks.
+
+For a complete multi-platform release, run the matching target on each host (or
+in a CI matrix):
+
+```text
+Linux runner    → build-linux
+Windows runner  → build-win
+macOS runner    → build-mac
+```
+
+Artifacts are written to `nativephp/electron/dist` and are ignored by git.
+Builds are unsigned by default; configure NativePHP's Apple notarization or
+Azure Trusted Signing settings before distributing installers.
 
 ## Data locations
 

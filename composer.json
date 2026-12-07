@@ -80,7 +80,19 @@
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -k -c \"#93c5fd,#c4b5fd\" \"bash scripts/run-native.sh --no-interaction\" \"npm run dev\" --names=app,vite"
         ],
-        "native:run": "bash scripts/run-native.sh"
+        "native:run": "bash scripts/run-native.sh",
+        "build": "@php artisan desktop:build build",
+        "build-win": "@php artisan desktop:build build-win",
+        "build-linux": "@php artisan desktop:build build-linux",
+        "build-mac": "@php artisan desktop:build build-mac",
+        "build-exe": "@php artisan desktop:build build-exe",
+        "build-msi": "@php artisan desktop:build build-msi",
+        "build-zip": "@php artisan desktop:build build-zip",
+        "build-appimage": "@php artisan desktop:build build-appimage",
+        "build-deb": "@php artisan desktop:build build-deb",
+        "build-rpm": "@php artisan desktop:build build-rpm",
+        "build-targz": "@php artisan desktop:build build-targz",
+        "build-dmg": "@php artisan desktop:build build-dmg"
     },
     "extra": {
         "laravel": {

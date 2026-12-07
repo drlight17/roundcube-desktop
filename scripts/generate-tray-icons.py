@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Generate tray icons with unread badges for Roundcube Desktop."""
 
+import struct
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -60,6 +62,33 @@ def draw_icon(size: int, count: int) -> Image.Image:
     return image
 
 
+def write_icns(image: Image.Image, path: Path) -> None:
+    """Write a modern PNG-based ICNS container without macOS tooling."""
+    entries = [
+        ("icp4", 16),
+        ("icp5", 32),
+        ("icp6", 64),
+        ("ic07", 128),
+        ("ic08", 256),
+        ("ic09", 512),
+        ("ic10", 1024),
+        ("ic11", 32),
+        ("ic12", 64),
+        ("ic13", 128),
+        ("ic14", 256),
+    ]
+
+    body = b""
+
+    for kind, size in entries:
+        buffer = BytesIO()
+        image.resize((size, size), Image.LANCZOS).save(buffer, format="PNG")
+        data = buffer.getvalue()
+        body += kind.encode("ascii") + struct.pack(">I", len(data) + 8) + data
+
+    path.write_bytes(b"icns" + struct.pack(">I", len(body) + 8) + body)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -68,9 +97,14 @@ def main() -> None:
         draw_icon(22, count).save(OUT / f"tray-{name}.png")
         draw_icon(44, count).save(OUT / f"tray-{name}@2x.png")
 
-    draw_icon(512, 0).save(OUT.parent / "icon.png")
+    app_icon = draw_icon(1024, 0)
+    public = OUT.parent
 
-    print(f"Generated tray icons in {OUT}")
+    app_icon.save(public / "icon.png")
+    app_icon.save(public / "icon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    write_icns(app_icon, public / "icon.icns")
+
+    print(f"Generated tray and application icons in {OUT.parent}")
 
 
 if __name__ == "__main__":
