@@ -26,7 +26,7 @@
             <span class="spacer"></span>
 
             <span class="pill" id="unread-total">{{ $unreadTotal }} unread</span>
-            <button type="button" class="btn small ghost" onclick="document.getElementById('webmail').contentWindow.location.reload()">Reload</button>
+            <button type="button" class="btn small ghost" onclick="window.location.reload()">Reload</button>
             <a class="btn small" href="{{ route('desktop.setup') }}">Add account</a>
             <a class="btn small" href="{{ route('desktop.settings') }}">Settings</a>
         </header>

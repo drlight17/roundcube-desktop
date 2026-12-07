@@ -25,6 +25,16 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
         $this->add_hook('login_after', [$this, 'on_login_after']);
+        $this->add_hook('common_headers', [$this, 'on_common_headers']);
+    }
+
+    public function on_common_headers(array $args): array
+    {
+        // The desktop shell embeds Roundcube in an iframe on another loopback
+        // port. Keep clickjacking protection while allowing local origins.
+        $args['headers']['Content-Security-Policy'] = 'frame-ancestors http://127.0.0.1:* http://localhost:*';
+
+        return $args;
     }
 
     public function on_startup(array $args): array

@@ -182,6 +182,10 @@ running, plus an on-demand "Check mail now" action.
   the user's app-data directory.
 - The Roundcube servers bind to `127.0.0.1` only. Auto-login requires the
   per-account desktop token and a loopback remote address.
+- Roundcube's default `X-Frame-Options` is disabled in the generated config so
+  the shell can embed it; the `desktop_auth` plugin adds a
+  `Content-Security-Policy: frame-ancestors` header restricted to loopback
+  origins to keep clickjacking protection.
 - The `APP_KEY` must be kept stable. Changing it makes stored passwords
   unreadable.
 - For a production release, consider moving secrets to the OS credential store

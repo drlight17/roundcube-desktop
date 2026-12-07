@@ -18,26 +18,30 @@ class RoundcubeServer
 
     public function ensureRunning(Account $account): int
     {
-        $core = $this->installer->ensureInstalled();
-        $this->config->write($account);
-        $this->database->ensure($account);
+        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
-        $cached = Cache::get($this->cacheKey($account));
+        return $lock->block(20, function () use ($account) {
+            $core = $this->installer->ensureInstalled();
+            $this->config->write($account);
+            $this->database->ensure($account);
 
-        if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
-            return (int) $cached;
-        }
+            $cached = Cache::get($this->cacheKey($account));
 
-        $port = $this->freePort();
-        $this->start($account, $core, $this->paths->accountConfigDir($account), $port);
+            if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
+                return (int) $cached;
+            }
 
-        if (!$this->waitUntilReady($port)) {
-            throw new RuntimeException("Roundcube did not start on port {$port} for account [{$account->name}].");
-        }
+            $port = $this->freePort();
+            $this->start($account, $core, $this->paths->accountConfigDir($account), $port);
 
-        Cache::forever($this->cacheKey($account), $port);
+            if (!$this->waitUntilReady($port)) {
+                throw new RuntimeException("Roundcube did not start on port {$port} for account [{$account->name}].");
+            }
 
-        return $port;
+            Cache::forever($this->cacheKey($account), $port);
+
+            return $port;
+        });
     }
 
     public function stop(Account $account): void
@@ -90,6 +94,7 @@ class RoundcubeServer
                 alias: $this->alias($account),
                 cwd: $core,
                 env: $environment,
+                persistent: true,
             );
 
             return;

@@ -38,6 +38,7 @@ class RoundcubeConfigWriter
             'debug_level' => 1,
             'enable_installer' => false,
             'enable_spellcheck' => false,
+            'x_frame_options' => false,
             'imap_host' => $account->imapHostUri(),
             'smtp_host' => $account->smtpHostUri(),
             'smtp_user' => $account->smtp_username,

@@ -61,6 +61,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("'token' => 'test-token'", $contents);
         $this->assertStringContainsString("\$config['imap_host'] = 'ssl://imap.example.com:993';", $contents);
         $this->assertStringContainsString("\$config['smtp_host'] = 'tls://smtp.example.com:587';", $contents);
+        $this->assertStringContainsString("\$config['x_frame_options'] = false;", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 

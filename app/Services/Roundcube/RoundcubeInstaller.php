@@ -16,12 +16,15 @@ class RoundcubeInstaller
     {
         $core = $this->paths->roundcubeCore();
         $marker = $core . DIRECTORY_SEPARATOR . '.desktop-installed';
+        $extras = $this->extrasRoot();
 
         if (is_file($marker) && trim((string) file_get_contents($marker)) === self::VERSION) {
+            // Refresh the desktop plugin on every launch so plugin fixes reach
+            // existing installations without re-extracting the whole release.
+            $this->installPlugin($extras, $core);
+
             return $core;
         }
-
-        $extras = $this->extrasRoot();
         $tarball = $extras . DIRECTORY_SEPARATOR . 'roundcube' . DIRECTORY_SEPARATOR . $this->paths->roundcubeTarball();
 
         if (!is_file($tarball)) {
