@@ -77,14 +77,25 @@
             <form method="POST" action="{{ route('desktop.settings.update') }}">
                 @csrf
 
-                <label class="field" style="max-width:320px; margin-bottom:18px">
-                    <span>{{ __('app.language') }}</span>
-                    <select name="app_locale">
-                        @foreach ($appLocales as $code => $label)
-                            <option value="{{ $code }}" @selected($appLocale === $code)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
+                <div class="grid two" style="max-width:660px; margin-bottom:18px">
+                    <label class="field">
+                        <span>{{ __('app.language') }}</span>
+                        <select name="app_locale">
+                            @foreach ($appLocales as $code => $label)
+                                <option value="{{ $code }}" @selected($appLocale === $code)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <label class="field">
+                        <span>{{ __('app.theme') }}</span>
+                        <select name="app_theme">
+                            @foreach ($appThemes as $value => $label)
+                                <option value="{{ $value }}" @selected($appTheme === $value)>{{ __('app.themes.' . $value) }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
                 <p class="small muted" style="margin:-10px 0 18px">{{ __('app.language_help') }}</p>
 
                 <label class="check">
@@ -178,6 +189,12 @@
                     const data = await response.json();
 
                     if (data.locale && data.locale !== document.documentElement.lang) {
+                        window.location.reload();
+
+                        return;
+                    }
+
+                    if (data.theme && data.theme !== document.documentElement.dataset.themePreference) {
                         window.location.reload();
 
                         return;

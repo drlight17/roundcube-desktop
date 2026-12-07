@@ -21,6 +21,7 @@ supported by NativePHP.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
 - English and Russian interface, selectable in Preferences; the selected app
   language also forces the embedded Roundcube UI language.
+- System/light/dark theme for the shell and the embedded Roundcube interface.
 - No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
   About, Show/Hide, and Quit.
 - Settings and About are pages in the main window; no secondary app windows.
@@ -319,6 +320,17 @@ language under **Settings → Preferences → Language**. Selecting a language:
 
 Add another language by adding `lang/<code>/app.php` and a mapping in
 `AppLocale`.
+
+## Appearance
+
+Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
+Theme**. The shell applies the theme immediately; `System` follows the OS.
+
+For the embedded Roundcube instance, an explicit Light/Dark choice is forced
+through the `colorMode` cookie on the next request. `System` clears a previously
+forced cookie once and then lets Roundcube follow the OS. Roundcube's own About
+and Logout buttons are hidden in the iframe; the desktop shell provides those
+actions.
 
 ## Branding
 

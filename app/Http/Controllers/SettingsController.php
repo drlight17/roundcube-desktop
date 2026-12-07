@@ -6,14 +6,17 @@ use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppLocale;
+use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeConfigWriter;
+use Native\Desktop\Enums\SystemThemesEnum;
+use Native\Desktop\Facades\System;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
 {
-    public function index(UnreadPreferences $preferences, AppLocale $locale)
+    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme)
     {
         return view('desktop.settings', [
             'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
@@ -23,6 +26,8 @@ class SettingsController extends Controller
             'unreadPlaces' => UnreadPreferences::PLACES,
             'appLocale' => $locale->current(),
             'appLocales' => AppLocale::SUPPORTED,
+            'appTheme' => $theme->preference(),
+            'appThemes' => AppTheme::SUPPORTED,
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
     }
@@ -31,6 +36,7 @@ class SettingsController extends Controller
     {
         $request->validate([
             'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::SUPPORTED))],
+            'app_theme' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppTheme::SUPPORTED))],
             'unread_display' => ['nullable', 'array'],
             'unread_display.*' => ['string', 'in:' . implode(',', array_keys(UnreadPreferences::PLACES))],
         ]);
@@ -48,7 +54,17 @@ class SettingsController extends Controller
             Setting::set('app_locale', (string) $request->input('app_locale'));
         }
 
+        if ($request->filled('app_theme')) {
+            Setting::set('app_theme', (string) $request->input('app_theme'));
+        }
+
         app(AppLocale::class)->apply();
+
+        try {
+            System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));
+        } catch (\Throwable) {
+            // The web preview has no Electron theme API.
+        }
 
         // Roundcube reads its config per request; rewrite per-account configs so
         // the app language override reaches running instances immediately.

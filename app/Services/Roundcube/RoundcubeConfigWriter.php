@@ -31,6 +31,7 @@ class RoundcubeConfigWriter
             'des_key' => $this->desKey($account),
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),
+            'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),
             'dont_override' => ['language'],
             'skin' => 'elastic',
             'temp_dir' => $tempDir,

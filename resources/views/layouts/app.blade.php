@@ -1,11 +1,31 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme="{{ app(\App\Services\Desktop\AppTheme::class)->preference() }}" data-theme-preference="{{ app(\App\Services\Desktop\AppTheme::class)->preference() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}">
     <title>@yield('title', 'Roundcube Desktop')</title>
+    <script>
+        (() => {
+            const root = document.documentElement;
+            const preference = root.dataset.themePreference || 'system';
+
+            if (preference !== 'system') {
+                root.dataset.theme = preference;
+
+                return;
+            }
+
+            const query = window.matchMedia('(prefers-color-scheme: dark)');
+            const apply = () => {
+                root.dataset.theme = query.matches ? 'dark' : 'light';
+            };
+
+            apply();
+            query.addEventListener?.('change', apply);
+        })();
+    </script>
     <style>
         :root {
             color-scheme: dark;
@@ -381,6 +401,142 @@
         .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px 14px; font-size: 13px; }
         .kv dt { color: var(--muted); }
         .kv dd { margin: 0; word-break: break-all; }
+
+        /* Light theme: follows the app theme preference (resolved in <head>). */
+        html[data-theme="light"] {
+            color-scheme: light;
+            --bg: #eef3fa;
+            --panel: #ffffff;
+            --panel-2: #f4f7fc;
+            --border: #d5dfee;
+            --text: #162033;
+            --muted: #5c6c84;
+            --accent: #2563eb;
+            --accent-2: #1d4ed8;
+            --danger: #dc2626;
+            --success: #15803d;
+            --warning: #b45309;
+        }
+
+        html[data-theme="light"] body {
+            background: radial-gradient(1200px 800px at 20% -10%, #dbeafe 0%, #f7faff 55%) fixed;
+        }
+
+        html[data-theme="light"] .panel {
+            background: linear-gradient(180deg, #ffffff, #fbfdff);
+            box-shadow: 0 20px 50px rgba(30, 64, 175, .10);
+        }
+
+        html[data-theme="light"] .toolbar {
+            background: rgba(255, 255, 255, .94);
+        }
+
+        html[data-theme="light"] .list-item {
+            background: #f8fbff;
+        }
+
+        html[data-theme="light"] input[type=text],
+        html[data-theme="light"] input[type=email],
+        html[data-theme="light"] input[type=password],
+        html[data-theme="light"] input[type=number],
+        html[data-theme="light"] select,
+        html[data-theme="light"] .multiselect summary {
+            background: #ffffff;
+            color: var(--text);
+        }
+
+        html[data-theme="light"] input::placeholder {
+            color: #8a9ab0;
+        }
+
+        html[data-theme="light"] .btn:hover {
+            background: #eaf0fa;
+            border-color: #b9c9e1;
+        }
+
+        html[data-theme="light"] .btn.danger {
+            background: #fee2e2;
+            border-color: #fca5a5;
+            color: #991b1b;
+        }
+
+        html[data-theme="light"] .btn.danger:hover {
+            background: #fecaca;
+        }
+
+        html[data-theme="light"] .brand .mark {
+            background: #ffffff;
+            box-shadow: 0 6px 18px rgba(30, 64, 175, .18);
+        }
+
+        html[data-theme="light"] .pill {
+            background: rgba(37, 99, 235, .10);
+            border-color: rgba(37, 99, 235, .30);
+            color: #1e40af;
+        }
+
+        html[data-theme="light"] .tag,
+        html[data-theme="light"] .step-dot {
+            background: #f1f5fb;
+        }
+
+        html[data-theme="light"] .step-dot.active {
+            color: #1e40af;
+            background: #e8f0ff;
+        }
+
+        html[data-theme="light"] .step-dot.done {
+            color: #15803d;
+        }
+
+        html[data-theme="light"] .alert.error {
+            background: #fef2f2;
+            border-color: #fecaca;
+            color: #991b1b;
+        }
+
+        html[data-theme="light"] .alert.success {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #166534;
+        }
+
+        html[data-theme="light"] .alert.warning {
+            background: #fffbeb;
+            border-color: #fde68a;
+            color: #92400e;
+        }
+
+        html[data-theme="light"] .test-result.ok {
+            color: #15803d;
+        }
+
+        html[data-theme="light"] .test-result.fail {
+            color: #b91c1c;
+        }
+
+        html[data-theme="light"] .app-menu-menu,
+        html[data-theme="light"] .multiselect-menu {
+            background: #ffffff;
+            box-shadow: 0 18px 40px rgba(30, 64, 175, .18);
+        }
+
+        html[data-theme="light"] .app-menu-menu a:hover,
+        html[data-theme="light"] .app-menu-menu button:hover {
+            background: rgba(37, 99, 235, .08);
+        }
+
+        html[data-theme="light"] .summary div {
+            border-bottom-color: rgba(30, 64, 175, .12);
+        }
+
+        html[data-theme="light"] .webmail {
+            box-shadow: 0 20px 50px rgba(30, 64, 175, .14);
+        }
+
+        html[data-theme="light"] .check {
+            color: var(--muted);
+        }
     </style>
 </head>
 <body>

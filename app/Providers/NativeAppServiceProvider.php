@@ -3,8 +3,11 @@
 namespace App\Providers;
 
 use App\Models\Account;
+use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\TrayManager;
 use Native\Desktop\Contracts\ProvidesPhpIni;
+use Native\Desktop\Enums\SystemThemesEnum;
+use Native\Desktop\Facades\System;
 use Native\Desktop\Facades\ChildProcess;
 use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\Window;
@@ -17,6 +20,12 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         // Remove the standard Electron application menu; navigation lives in
         // the in-window toolbar and the tray menu.
         Menu::create();
+
+        try {
+            System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));
+        } catch (Throwable) {
+            // Theme API is unavailable outside Electron.
+        }
 
         Window::open('main')
             ->title('Roundcube Desktop')

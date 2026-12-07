@@ -18,9 +18,13 @@ class desktop_auth extends rcube_plugin
 
     private array $auth = [];
 
+    private string $theme = 'system';
+
     public function init(): void
     {
-        $this->auth = (array) rcmail::get_instance()->config->get('desktop_auth', []);
+        $config = rcmail::get_instance()->config;
+        $this->auth = (array) $config->get('desktop_auth', []);
+        $this->theme = (string) $config->get('desktop_theme', 'system');
 
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
@@ -42,6 +46,8 @@ class desktop_auth extends rcube_plugin
 
     public function on_startup(array $args): array
     {
+        $this->applyThemeCookie();
+
         if (!$this->isAuthorizedRequest() || !empty($_SESSION['user_id'])) {
             return $args;
         }
@@ -96,6 +102,39 @@ class desktop_auth extends rcube_plugin
         }
 
         return array_merge($args, $query);
+    }
+
+    /**
+     * Keep the Roundcube colour mode in sync with the desktop app theme.
+     * `system` only cleans up a previously forced cookie once so Roundcube can
+     * keep following the OS (or the user's own choice) afterwards.
+     */
+    private function applyThemeCookie(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+
+        if (in_array($this->theme, ['light', 'dark'], true)) {
+            unset($_SESSION['desktop_theme_system']);
+
+            setcookie('colorMode', $this->theme, [
+                'expires' => time() + 60 * 60 * 24 * 365,
+                'path' => '/',
+                'samesite' => 'Lax',
+            ]);
+
+            return;
+        }
+
+        if (empty($_SESSION['desktop_theme_system'])) {
+            setcookie('colorMode', '', [
+                'expires' => time() - 3600,
+                'path' => '/',
+                'samesite' => 'Lax',
+            ]);
+            $_SESSION['desktop_theme_system'] = true;
+        }
     }
 
     private function isAuthorizedRequest(): bool

@@ -22,6 +22,13 @@ return [
     'unread_suffix' => 'unread',
     'selected_count' => ':selected of :total selected',
 
+    'theme' => 'Theme',
+    'themes' => [
+        'system' => 'System',
+        'light' => 'Light',
+        'dark' => 'Dark',
+    ],
+
     'menu' => [
         'label' => 'Main menu',
         'about' => 'About',

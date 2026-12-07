@@ -122,6 +122,12 @@
                         return;
                     }
 
+                    if (data.theme && data.theme !== document.documentElement.dataset.themePreference) {
+                        window.location.reload();
+
+                        return;
+                    }
+
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
                     document.title = `${switcher.options[switcher.selectedIndex]?.dataset.name || 'Roundcube'} — Roundcube Desktop`;

@@ -22,6 +22,13 @@ return [
     'unread_suffix' => 'непрочитано',
     'selected_count' => 'выбрано :selected из :total',
 
+    'theme' => 'Тема',
+    'themes' => [
+        'system' => 'Системная',
+        'light' => 'Светлая',
+        'dark' => 'Тёмная',
+    ],
+
     'menu' => [
         'label' => 'Главное меню',
         'about' => 'О программе',

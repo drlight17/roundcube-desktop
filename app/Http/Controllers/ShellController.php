@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Account;
 use App\Services\Desktop\AppLocale;
+use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeManager;
 use Throwable;
@@ -51,6 +52,7 @@ class ShellController extends Controller
             'total' => (int) $accounts->sum('unread_count'),
             'scope' => $preferences->scope(),
             'locale' => app(AppLocale::class)->current(),
+            'theme' => app(AppTheme::class)->preference(),
             'display' => [
                 UnreadPreferences::PLACE_TRAY => $preferences->shows(UnreadPreferences::PLACE_TRAY),
                 UnreadPreferences::PLACE_TOOLBAR => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
