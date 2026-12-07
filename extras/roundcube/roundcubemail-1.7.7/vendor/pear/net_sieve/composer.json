@@ -1,0 +1,61 @@
+{
+    "authors": [
+        {
+            "email": "alec@alec.pl",
+            "name": "Aleksander Machniak",
+            "role": "Lead"
+        },
+        {
+            "email": "jan@horde.org",
+            "name": "Jan Schneider",
+            "role": "Lead"
+        },
+        {
+            "email": "richard@php.net",
+            "name": "Richard Heyes",
+            "role": "Lead"
+        },
+        {
+            "email": "damlists@cnba.uba.ar",
+            "name": "Damian Fernandez Sosa",
+            "role": "Lead"
+        },
+        {
+            "email": "amistry@am-productions.biz",
+            "name": "Anish Mistry",
+            "role": "Lead"
+        }
+    ],
+    "autoload": {
+        "classmap": [
+            "./"
+        ]
+    },
+    "description": "More info available on: https://pear.php.net/package/Net_Sieve",
+    "license": "BSD-2-Clause",
+    "name": "pear/net_sieve",
+    "support": {
+        "issues": "https://pear.php.net/bugs/search.php?cmd=display&package_name[]=Net_Sieve",
+        "source": "https://github.com/pear/Net_Sieve"
+    },
+    "type": "library",
+    "require": {
+        "php": ">=7.0",
+        "pear/pear-core-minimal": "@stable",
+        "pear/net_socket": "@stable"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.2.0",
+        "phpunit/phpunit": "^6 || ^7 || ^9 || ^10 || ^11"
+    },
+    "suggest": {
+        "pear/auth_sasl": "Install optionally via your project's composer.json"
+    },
+    "config": {
+        "audit": {
+            "ignore": [
+                "PKSA-z3gr-8qht-p93v"
+            ]
+        }
+    }
+}

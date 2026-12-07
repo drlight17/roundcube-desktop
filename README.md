@@ -44,9 +44,9 @@ supported by NativePHP.
 ```
 
 - **Shell** — Laravel + Blade UI, account management, tray, notifications.
-- **Roundcube core** — the official `roundcubemail-1.7.7-complete.tar.gz`
-  release is bundled in `extras/roundcube/`. It is extracted into app data on
-  first use and never edited.
+- **Roundcube core** — the official 1.7.7 release is shipped read-only inside
+  the application resources at `extras/roundcube/roundcubemail-1.7.7/`. It is
+  never copied into the user's home directory and never edited.
 - **Per-account instance** — each account gets its own Roundcube config
   directory, SQLite database, temp/log directory, and local HTTP port. This
   keeps sessions and cookies isolated without patching Roundcube.
@@ -173,12 +173,15 @@ NativePHP stores data in the platform app-data directory:
 Inside `storage/roundcube-desktop/`:
 
 ```text
-roundcube/roundcubemail-1.7.7/   official extracted release
 accounts/<id>/config/            generated Roundcube config (0600)
 accounts/<id>/roundcube.sqlite   per-account Roundcube database
 accounts/<id>/temp/              sessions and temp files
 accounts/<id>/logs/              Roundcube logs
 ```
+
+The Roundcube release itself is not stored here. It ships read-only in the
+application resources (`extras/roundcube/roundcubemail-1.7.7/`); only writable
+account data lives in the app-data directory.
 
 The Laravel database (`database.sqlite`) lives alongside `storage/` in the same
 app-data directory.
@@ -234,24 +237,22 @@ running, plus an on-demand "Check mail now" action.
 
 ## Official Roundcube integration
 
-The bundled archive is the official release asset:
-
-```text
-roundcubemail-1.7.7-complete.tar.gz
-sha256: cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb
-```
+The official 1.7.7 complete release is extracted into the repository under
+`extras/roundcube/roundcubemail-1.7.7/` and shipped inside the application
+resources. Its source archive and checksum are recorded in
+`extras/roundcube/SOURCE.md`.
 
 The application does not modify Roundcube core files. It:
 
-- extracts the release into app data;
+- ships the release read-only in the app and serves it directly from there;
+- adds `plugins/desktop_auth/` through Roundcube's official plugin mechanism;
 - copies the standard `defaults.inc.php` and `mimetypes.php` into a per-account
-  config directory;
-- generates a `config.inc.php` outside the core tree;
-- adds a plugin through the official `plugins/` extension point.
+  config directory in app data;
+- generates a per-account `config.inc.php` outside the core tree;
+- keeps only account config, SQLite databases, temp files, and logs in app data.
 
-Upgrading Roundcube means replacing the archive, bumping
-`RoundcubeInstaller::VERSION`, and updating the core directory expectation. The
-installation is re-extracted when the version marker does not match.
+Upgrading Roundcube means replacing `extras/roundcube/roundcubemail-1.7.7/` with
+the new official release and bumping `RoundcubeInstaller::VERSION`.
 
 ## Toward mobile
 
@@ -270,7 +271,7 @@ app/Services/Mail/        polling, previews, notifications, SMTP testing
 app/Services/Desktop/     tray, window actions
 app/Http/Controllers/     shell, account wizard, settings
 resources/views/desktop/  shell, wizard, settings, about, error views
-extras/roundcube/         official Roundcube archive and desktop plugin
+extras/roundcube/         official Roundcube release and desktop plugin
 public/tray/              generated unread-badge icons
 scripts/                  helper scripts
 ```

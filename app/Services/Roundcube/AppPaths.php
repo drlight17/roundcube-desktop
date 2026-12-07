@@ -3,29 +3,38 @@
 namespace App\Services\Roundcube;
 
 use App\Models\Account;
+use Illuminate\Support\Facades\Storage;
 
 class AppPaths
 {
-    public function __construct(protected ?string $root = null) {}
+    public function __construct(
+        protected ?string $root = null,
+        protected ?string $extras = null,
+    ) {}
 
     public function root(): string
     {
         return $this->root ?? storage_path('roundcube-desktop');
     }
 
-    public function roundcubeRoot(): string
+    public function extrasRoot(): string
     {
-        return $this->root() . DIRECTORY_SEPARATOR . 'roundcube';
+        if ($this->extras !== null) {
+            return rtrim($this->extras, DIRECTORY_SEPARATOR);
+        }
+
+        $configured = env('NATIVEPHP_EXTRAS_PATH');
+
+        if (is_string($configured) && $configured !== '') {
+            return rtrim($configured, DIRECTORY_SEPARATOR);
+        }
+
+        return rtrim(Storage::disk('extras')->path(''), DIRECTORY_SEPARATOR);
     }
 
     public function roundcubeCore(): string
     {
-        return $this->roundcubeRoot() . DIRECTORY_SEPARATOR . 'roundcubemail-1.7.7';
-    }
-
-    public function roundcubeTarball(): string
-    {
-        return 'roundcubemail-1.7.7-complete.tar.gz';
+        return $this->extrasRoot() . DIRECTORY_SEPARATOR . 'roundcube' . DIRECTORY_SEPARATOR . 'roundcubemail-' . RoundcubeInstaller::VERSION;
     }
 
     public function accountRoot(Account|int $account): string

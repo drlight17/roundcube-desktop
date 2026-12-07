@@ -12,19 +12,25 @@ class RoundcubeConfigWriterTest extends TestCase
 {
     protected string $root;
 
+    protected string $extras;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->root = sys_get_temp_dir() . '/rcdesk-config-' . bin2hex(random_bytes(5));
-        File::ensureDirectoryExists((new AppPaths($this->root))->roundcubeCore() . '/config', 0755, true);
-        file_put_contents((new AppPaths($this->root))->roundcubeCore() . '/config/defaults.inc.php', "<?php\n");
-        file_put_contents((new AppPaths($this->root))->roundcubeCore() . '/config/mimetypes.php', "<?php\n");
+        $this->extras = sys_get_temp_dir() . '/rcdesk-extras-' . bin2hex(random_bytes(5));
+
+        $paths = new AppPaths($this->root, $this->extras);
+        File::ensureDirectoryExists($paths->roundcubeCore() . '/config', 0755, true);
+        file_put_contents($paths->roundcubeCore() . '/config/defaults.inc.php', "<?php\n");
+        file_put_contents($paths->roundcubeCore() . '/config/mimetypes.php', "<?php\n");
     }
 
     protected function tearDown(): void
     {
         File::deleteDirectory($this->root);
+        File::deleteDirectory($this->extras);
 
         parent::tearDown();
     }
@@ -49,7 +55,7 @@ class RoundcubeConfigWriterTest extends TestCase
         ]);
         $account->forceFill(['id' => 7]);
 
-        $writer = new RoundcubeConfigWriter(new AppPaths($this->root));
+        $writer = new RoundcubeConfigWriter(new AppPaths($this->root, $this->extras));
         $path = $writer->write($account);
 
         $this->assertFileExists($path);
@@ -65,7 +71,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
-        $this->assertFileExists((new AppPaths($this->root))->accountConfigDir($account) . '/defaults.inc.php');
-        $this->assertFileExists((new AppPaths($this->root))->accountConfigDir($account) . '/mimetypes.php');
+        $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');
+        $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/mimetypes.php');
     }
 }

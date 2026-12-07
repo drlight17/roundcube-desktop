@@ -16,7 +16,8 @@ class BuildDesktop extends Command
 {
     protected $signature = 'desktop:build
         {target=build : build, build-win, build-linux, build-mac, or a single format target}
-        {--force : Skip host platform checks}';
+        {--force : Skip host platform checks}
+        {--fresh : Force a fresh Electron dependency install}';
 
     protected $description = 'Build the Roundcube Desktop installers for Windows, Linux, and macOS';
 
@@ -141,9 +142,15 @@ class BuildDesktop extends Command
             $this->patchElectronPackage();
         });
 
-        $this->components->task('Installing Electron dependencies', function () use ($environment) {
-            $this->runProcess([$this->npm(), 'ci'], $environment);
-        });
+        $electronDependencies = ElectronServiceProvider::electronPath('node_modules/electron/path.txt');
+
+        if ($this->option('fresh') || ! is_file($electronDependencies)) {
+            $this->components->task('Installing Electron dependencies', function () use ($environment) {
+                $this->runProcess([$this->npm(), 'ci'], $environment);
+            });
+        } else {
+            $this->components->task('Electron dependencies already installed', fn () => null);
+        }
 
         $this->components->task('Copying application into the Electron build', function () use ($builder) {
             if ($builder->hasBundled()) {
