@@ -29,6 +29,9 @@ class DesktopShellTest extends TestCase
             ->assertOk()
             ->assertSee('http://127.0.0.1:1234/?_desktop_token=abc', false)
             ->assertSee('images/roundcube-logo.svg', false)
+            ->assertSee('☰')
+            ->assertSee(route('desktop.settings'))
+            ->assertSee(__('app.menu.quit'))
             ->assertSee('Work');
     }
 

@@ -287,6 +287,55 @@
 
         .webmail iframe { width: 100%; height: 100%; border: 0; display: block; }
 
+        .app-menu { position: relative; }
+
+        .app-menu-toggle {
+            width: 38px;
+            height: 34px;
+            padding: 0;
+            font-size: 17px;
+            line-height: 1;
+            list-style: none;
+            cursor: pointer;
+        }
+
+        .app-menu-toggle::-webkit-details-marker { display: none; }
+
+        .app-menu-menu {
+            position: absolute;
+            z-index: 30;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 220px;
+            display: grid;
+            padding: 6px;
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+        }
+
+        .app-menu-menu a,
+        .app-menu-menu button {
+            display: block;
+            width: 100%;
+            padding: 9px 11px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .app-menu-menu a:hover,
+        .app-menu-menu button:hover {
+            background: rgba(96, 165, 250, .12);
+            text-decoration: none;
+        }
+
         .multiselect { position: relative; }
 
         .multiselect summary {

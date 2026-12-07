@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShellController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,9 @@ Route::get('/accounts/{account}/message/{uid}/{mailbox?}', [ShellController::cla
     ->whereNumber('uid')
     ->name('desktop.message');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
+
+Route::post('/desktop/window/toggle', [DesktopController::class, 'toggleWindow'])->name('desktop.window.toggle');
+Route::post('/desktop/quit', [DesktopController::class, 'quit'])->name('desktop.quit');
 
 Route::get('/settings', [SettingsController::class, 'index'])->name('desktop.settings');
 Route::post('/settings', [SettingsController::class, 'update'])->name('desktop.settings.update');

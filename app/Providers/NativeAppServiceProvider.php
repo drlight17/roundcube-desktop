@@ -14,7 +14,9 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 {
     public function boot(): void
     {
-        Menu::default();
+        // Remove the standard Electron application menu; navigation lives in
+        // the in-window toolbar and the tray menu.
+        Menu::create();
 
         Window::open('main')
             ->title('Roundcube Desktop')
@@ -22,6 +24,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->height(860)
             ->minWidth(860)
             ->minHeight(560)
+            ->hideMenu()
             ->rememberState();
 
         try {

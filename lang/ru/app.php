@@ -22,6 +22,13 @@ return [
     'unread_suffix' => 'непрочитано',
     'selected_count' => 'выбрано :selected из :total',
 
+    'menu' => [
+        'label' => 'Главное меню',
+        'about' => 'О программе',
+        'show_hide' => 'Показать / скрыть',
+        'quit' => 'Выйти',
+    ],
+
     'flash' => [
         'account_added' => 'Аккаунт добавлен.',
         'account_updated' => 'Аккаунт обновлён.',

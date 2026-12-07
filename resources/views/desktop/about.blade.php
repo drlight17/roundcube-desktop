@@ -4,6 +4,11 @@
 
 @section('content')
     <div class="page">
+        <div class="topbar">
+            <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
+        </div>
+
         <div class="panel" style="text-align:center">
             <div class="brand" style="justify-content:center; margin-bottom:16px">
                 <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">

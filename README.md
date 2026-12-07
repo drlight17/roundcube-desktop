@@ -21,6 +21,9 @@ supported by NativePHP.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
 - English and Russian interface, selectable in Preferences; the selected app
   language also forces the embedded Roundcube UI language.
+- No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
+  About, Show/Hide, and Quit.
+- Settings and About are pages in the main window; no secondary app windows.
 - Roundcube's own logo and language control are hidden inside the iframe; the
   desktop shell owns branding and language selection.
 - System tray / menu bar icon with:
@@ -228,7 +231,7 @@ Unread counting is configurable in **Settings → Preferences**:
   list, and account names in brackets.
 
 A `mail:watch` process polls accounts every 15 seconds while the app is running;
-open shell and settings windows refresh their counters every 3 seconds, and the
+open shell and settings pages refresh their counters every 3 seconds, and the
 tray badge/menu updates after each poll. The Laravel scheduler keeps a once-a-
 minute fallback check, plus the on-demand "Check mail now" action.
 

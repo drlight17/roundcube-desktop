@@ -22,6 +22,13 @@ return [
     'unread_suffix' => 'unread',
     'selected_count' => ':selected of :total selected',
 
+    'menu' => [
+        'label' => 'Main menu',
+        'about' => 'About',
+        'show_hide' => 'Show / Hide',
+        'quit' => 'Quit',
+    ],
+
     'flash' => [
         'account_added' => 'Account added.',
         'account_updated' => 'Account updated.',

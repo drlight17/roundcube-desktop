@@ -48,6 +48,7 @@ class DesktopActions
             ->height(860)
             ->minWidth(860)
             ->minHeight(560)
+            ->hideMenu()
             ->rememberState();
 
         if ($url !== null) {
@@ -82,24 +83,13 @@ class DesktopActions
 
     public function openSettings(): void
     {
-        Window::open('settings')
-            ->route('desktop.settings')
-            ->title('Roundcube Desktop — Settings')
-            ->width(960)
-            ->height(780)
-            ->minWidth(720)
-            ->minHeight(560)
-            ->rememberState();
+        // Settings is a page in the main window, never a second window.
+        $this->openMainWindow(route('desktop.settings'));
     }
 
     public function openAbout(): void
     {
-        Window::open('about')
-            ->route('desktop.about')
-            ->title('About Roundcube Desktop')
-            ->width(460)
-            ->height(420)
-            ->resizable(false);
+        $this->openMainWindow(route('desktop.about'));
     }
 
     public function openSetup(): void

@@ -27,8 +27,17 @@
 
             <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
             <button type="button" class="btn small ghost" onclick="window.location.reload()">{{ __('app.reload') }}</button>
-            <a class="btn small" href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
-            <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
+
+            <details class="app-menu" id="app-menu">
+                <summary class="btn small ghost app-menu-toggle" aria-label="{{ __('app.menu.label') }}">☰</summary>
+                <div class="app-menu-menu">
+                    <a href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
+                    <a href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
+                    <a href="{{ route('desktop.about') }}">{{ __('app.menu.about') }}</a>
+                    <button type="button" data-app-action="{{ route('desktop.window.toggle') }}">{{ __('app.menu.show_hide') }}</button>
+                    <button type="button" data-app-action="{{ route('desktop.quit') }}">{{ __('app.menu.quit') }}</button>
+                </div>
+            </details>
         </header>
 
         @if (session('status'))
@@ -54,6 +63,30 @@
             const switcher = document.getElementById('account-switcher');
             const total = document.getElementById('unread-total');
             const unreadLabel = @json(__('app.unread_suffix'));
+            const appMenu = document.getElementById('app-menu');
+            const csrf = document.querySelector('meta[name="csrf-token"]').content;
+
+            document.addEventListener('click', (event) => {
+                if (appMenu && !appMenu.contains(event.target)) {
+                    appMenu.open = false;
+                }
+            });
+
+            document.querySelectorAll('[data-app-action]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (appMenu) {
+                        appMenu.open = false;
+                    }
+
+                    await fetch(button.dataset.appAction, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Accept': 'application/json',
+                        },
+                    });
+                });
+            });
 
             switcher.addEventListener('change', () => {
                 window.location.href = switcher.value;
