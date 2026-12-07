@@ -5,6 +5,7 @@ namespace App\Services\Mail;
 use App\Models\Account;
 use App\Models\SeenMessage;
 use App\Services\Desktop\TrayManager;
+use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -16,6 +17,7 @@ class MailboxPoller
         protected ImapAccountClient $imap,
         protected MailNotifier $notifier,
         protected TrayManager $tray,
+        protected ?UnreadPreferences $preferences = null,
     ) {}
 
     /**
@@ -24,7 +26,8 @@ class MailboxPoller
     public function poll(Account $account, bool $notify = true, int $notifyLimit = 5): array
     {
         try {
-            $data = $this->imap->fetch($account, 100);
+            $allFolders = ($this->preferences ?? app(UnreadPreferences::class))->countsAllFolders();
+            $data = $this->imap->fetch($account, 100, $allFolders);
         } catch (Throwable $e) {
             $account->forceFill([
                 'last_polled_at' => now(),

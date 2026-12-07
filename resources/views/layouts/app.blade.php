@@ -284,6 +284,46 @@
 
         .webmail iframe { width: 100%; height: 100%; border: 0; display: block; }
 
+        .multiselect { position: relative; }
+
+        .multiselect summary {
+            list-style: none;
+            cursor: pointer;
+            width: 100%;
+            background: #0b1424;
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 10px;
+            padding: 10px 12px;
+            font: inherit;
+            user-select: none;
+        }
+
+        .multiselect summary::-webkit-details-marker { display: none; }
+
+        .multiselect summary::after {
+            content: '▾';
+            float: right;
+            color: var(--muted);
+        }
+
+        .multiselect[open] summary { border-color: var(--accent); }
+
+        .multiselect-menu {
+            position: absolute;
+            z-index: 20;
+            top: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            display: grid;
+            gap: 10px;
+            padding: 14px;
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, .4);
+        }
+
         .footer-note { margin-top: 18px; color: var(--muted); font-size: 12px; }
 
         .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px 14px; font-size: 13px; }

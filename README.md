@@ -217,8 +217,16 @@ does not produce a notification flood.
 - Notifications carry a reference containing account, mailbox, and UID. The
   click handler navigates the main window to the matching Roundcube message URL.
 
-Polling runs once per minute through the Laravel scheduler while the app is
-running, plus an on-demand "Check mail now" action.
+Unread counting is configurable in **Settings → Preferences**:
+
+- **Scope** — count only INBOX, or count every non-special folder (the default).
+- **Display** — choose any combination of tray icon, toolbar, settings account
+  list, and account names in brackets.
+
+A `mail:watch` process polls accounts every 15 seconds while the app is running;
+open shell and settings windows refresh their counters every 3 seconds, and the
+tray badge/menu updates after each poll. The Laravel scheduler keeps a once-a-
+minute fallback check, plus the on-demand "Check mail now" action.
 
 ## Security notes for the prototype
 

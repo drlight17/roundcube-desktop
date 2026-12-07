@@ -50,7 +50,11 @@
                             @endif
                         </div>
 
-                        <span class="pill">{{ (int) $account->unread_count }} unread</span>
+                        <span
+                            class="pill unread-pill"
+                            data-account-id="{{ $account->getKey() }}"
+                            @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
+                        >{{ (int) $account->unread_count }} unread</span>
 
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">Edit</a>
 
@@ -79,6 +83,32 @@
                     Show operating system notifications for new mail
                 </label>
 
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="unread_scope" value="0">
+                    <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
+                    Count unread messages in all non-special folders, not only INBOX
+                </label>
+                <p class="small muted" style="margin:6px 0 18px">
+                    Trash, Sent, Drafts, Outbox, Archive, All Mail, and Templates are excluded.
+                    Junk/Spam is included.
+                </p>
+
+                <div class="field">
+                    <span>Show unread counter in</span>
+                    <details class="multiselect">
+                        <summary>{{ count($unreadDisplays) }} of {{ count($unreadPlaces) }} selected</summary>
+                        <div class="multiselect-menu">
+                            @foreach ($unreadPlaces as $value => $label)
+                                <label class="check">
+                                    <input type="checkbox" name="unread_display[]" value="{{ $value }}" @checked(in_array($value, $unreadDisplays, true))>
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                    </details>
+                    <p class="small muted">Choose any combination of tray, toolbar, settings list, and account brackets.</p>
+                </div>
+
                 <div class="actions">
                     <button type="submit" class="btn primary">Save preferences</button>
                 </div>
@@ -102,4 +132,55 @@
             </dl>
         </div>
     </div>
+
+    @push('scripts')
+        <script>
+            const unreadPills = Array.from(document.querySelectorAll('[data-unread-pill]'));
+            const multi = document.querySelector('.multiselect');
+            const summary = multi?.querySelector('summary');
+
+            const updateSummary = () => {
+                if (!summary || !multi) {
+                    return;
+                }
+
+                const boxes = Array.from(multi.querySelectorAll('input[type="checkbox"]'));
+                const selected = boxes.filter((box) => box.checked).length;
+                summary.textContent = `${selected} of ${boxes.length} selected`;
+            };
+
+            multi?.addEventListener('change', updateSummary);
+
+            const refreshUnread = async () => {
+                try {
+                    const response = await fetch('{{ route('desktop.status') }}', {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store',
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const data = await response.json();
+                    const show = data.display?.settings === true;
+
+                    unreadPills.forEach((pill) => {
+                        const account = data.accounts.find((item) => String(item.id) === pill.dataset.accountId);
+
+                        if (account) {
+                            pill.textContent = `${account.unread} unread`;
+                        }
+
+                        pill.hidden = !show;
+                    });
+                } catch (error) {
+                    // Ignore transient status failures.
+                }
+            };
+
+            refreshUnread();
+            setInterval(refreshUnread, 3000);
+        </script>
+    @endpush
 @endsection

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeManager;
 use Throwable;
 
@@ -38,20 +39,22 @@ class ShellController extends Controller
             return $this->errorView($account, $e);
         }
 
-        return view('desktop.shell', [
-            'accounts' => $this->accounts(),
-            'currentAccount' => $account,
-            'iframeUrl' => $iframeUrl,
-            'unreadTotal' => $this->unreadTotal(),
-        ]);
+        return $this->shellView($account, $iframeUrl);
     }
 
-    public function status()
+    public function status(UnreadPreferences $preferences)
     {
         $accounts = $this->accounts();
 
         return response()->json([
             'total' => (int) $accounts->sum('unread_count'),
+            'scope' => $preferences->scope(),
+            'display' => [
+                UnreadPreferences::PLACE_TRAY => $preferences->shows(UnreadPreferences::PLACE_TRAY),
+                UnreadPreferences::PLACE_TOOLBAR => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
+                UnreadPreferences::PLACE_SETTINGS => $preferences->shows(UnreadPreferences::PLACE_SETTINGS),
+                UnreadPreferences::PLACE_ACCOUNTS => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
+            ],
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,
@@ -68,11 +71,21 @@ class ShellController extends Controller
             return $this->errorView($account, $e);
         }
 
+        return $this->shellView($account, $iframeUrl, $accounts);
+    }
+
+    protected function shellView(Account $account, string $iframeUrl, $accounts = null)
+    {
+        $preferences = app(UnreadPreferences::class);
+        $accounts ??= $this->accounts();
+
         return view('desktop.shell', [
             'accounts' => $accounts,
             'currentAccount' => $account,
             'iframeUrl' => $iframeUrl,
             'unreadTotal' => (int) $accounts->sum('unread_count'),
+            'showToolbarCounter' => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
+            'showAccountCounts' => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
         ]);
     }
 

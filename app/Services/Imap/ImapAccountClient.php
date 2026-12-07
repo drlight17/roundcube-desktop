@@ -13,7 +13,7 @@ class ImapAccountClient
     /**
      * @return array{unread: int, messages: MessageCollection}
      */
-    public function fetch(Account $account, int $limit = 50): array
+    public function fetch(Account $account, int $limit = 50, bool $allFolders = true): array
     {
         $client = $this->client($account);
 
@@ -32,7 +32,10 @@ class ImapAccountClient
                 ->limit($limit)
                 ->get();
 
-            return ['unread' => $this->countUnread($client), 'messages' => $messages];
+            return [
+                'unread' => $allFolders ? $this->countUnread($client) : $this->inboxUnread($folder),
+                'messages' => $messages,
+            ];
         } finally {
             try {
                 $client->disconnect();
@@ -101,6 +104,15 @@ class ImapAccountClient
             } catch (\Throwable) {
                 // Connection may already be closed.
             }
+        }
+    }
+
+    protected function inboxUnread(\Webklex\PHPIMAP\Folder $folder): int
+    {
+        try {
+            return (int) ($folder->getStatus()['unseen'] ?? 0);
+        } catch (\Throwable) {
+            return 0;
         }
     }
 

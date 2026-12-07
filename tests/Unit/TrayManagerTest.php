@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\Desktop\TrayIcon;
 use App\Services\Desktop\TrayManager;
+use App\Services\Desktop\UnreadPreferences;
 use Illuminate\Support\Facades\Cache;
 use ReflectionProperty;
 use Tests\TestCase;
@@ -50,13 +51,13 @@ class TrayManagerTest extends TestCase
 
     protected function tray(): TrayManager
     {
-        return new class(new TrayIcon()) extends TrayManager
+        return new class(new TrayIcon(), new UnreadPreferences()) extends TrayManager
         {
             public array $createdCalls = [];
 
             public array $refreshedCalls = [];
 
-            protected function createMenuBar(int $unread): void
+            protected function createMenuBar(int $unread, bool $showTray = true): void
             {
                 $this->createdCalls[] = $unread;
             }

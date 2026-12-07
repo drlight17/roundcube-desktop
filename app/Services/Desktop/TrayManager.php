@@ -19,7 +19,10 @@ class TrayManager
 {
     protected static bool $created = false;
 
-    public function __construct(protected TrayIcon $icons) {}
+    public function __construct(
+        protected TrayIcon $icons,
+        protected UnreadPreferences $preferences,
+    ) {}
 
     public function boot(int $unread): void
     {
@@ -43,7 +46,9 @@ class TrayManager
         }
 
         try {
-            $this->createMenuBar($unread);
+            $showTray = $this->preferences->shows(UnreadPreferences::PLACE_TRAY);
+
+            $this->createMenuBar($unread, $showTray);
 
             self::$created = true;
         } catch (Throwable $e) {
@@ -52,12 +57,12 @@ class TrayManager
         }
     }
 
-    protected function createMenuBar(int $unread): void
+    protected function createMenuBar(int $unread, bool $showTray = true): void
     {
         MenuBar::create()
-            ->icon($this->icons->pathFor($unread))
-            ->label($this->label($unread))
-            ->tooltip($this->tooltip($unread))
+            ->icon($this->icons->pathFor($showTray ? $unread : 0))
+            ->label($showTray ? $this->label($unread) : '')
+            ->tooltip($showTray ? $this->tooltip($unread) : 'Roundcube Desktop')
             ->showDockIcon()
             ->onlyShowContextMenu()
             ->withContextMenu($this->menu());
@@ -71,17 +76,19 @@ class TrayManager
             return;
         }
 
+        $showTray = $this->preferences->shows(UnreadPreferences::PLACE_TRAY);
+
         try {
-            MenuBar::icon($this->icons->pathFor($unread));
-            MenuBar::label($this->label($unread));
-            MenuBar::tooltip($this->tooltip($unread));
+            MenuBar::icon($this->icons->pathFor($showTray ? $unread : 0));
+            MenuBar::label($showTray ? $this->label($unread) : '');
+            MenuBar::tooltip($showTray ? $this->tooltip($unread) : 'Roundcube Desktop');
             MenuBar::contextMenu($this->menu());
         } catch (Throwable $e) {
             report($e);
         }
 
         try {
-            App::badgeCount(max(0, $unread));
+            App::badgeCount($showTray ? max(0, $unread) : 0);
         } catch (Throwable) {
             // Badge counts are not available on every platform.
         }
@@ -106,8 +113,10 @@ class TrayManager
         $accounts = [];
 
         try {
+            $showAccountCounts = $this->preferences->shows(UnreadPreferences::PLACE_ACCOUNTS);
+
             foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
-                $suffix = $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '';
+                $suffix = $showAccountCounts && $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '';
                 $accounts[] = Menu::label($account->name . $suffix)
                     ->id('account:' . $account->getKey())
                     ->event(SwitchAccount::class);

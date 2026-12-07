@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Account;
 use App\Services\Desktop\TrayManager;
 use Native\Desktop\Contracts\ProvidesPhpIni;
+use Native\Desktop\Facades\ChildProcess;
 use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\Window;
 use Throwable;
@@ -30,6 +31,13 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         }
 
         app(TrayManager::class)->boot($unread);
+
+        try {
+            // Keep unread counts and tray badges current between UI refreshes.
+            ChildProcess::artisan(['mail:watch', '--interval=15'], 'mail-watch', persistent: true);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     public function phpIni(): array

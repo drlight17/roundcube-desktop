@@ -1,0 +1,43 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\PollAccountsJob;
+use App\Models\Setting;
+use App\Services\Desktop\TrayManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class SettingsPreferencesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_unread_preferences_are_saved_and_applied(): void
+    {
+        Queue::fake();
+
+        $this->mock(TrayManager::class, function ($mock) {
+            $mock->shouldReceive('refreshFromAccounts')->once();
+        });
+
+        $this->post(route('desktop.settings.update'), [
+            'notifications_enabled' => '1',
+            'unread_scope' => '0',
+            'unread_display' => ['toolbar', 'accounts'],
+        ])->assertRedirect();
+
+        $this->assertSame('1', Setting::get('notifications_enabled'));
+        $this->assertSame('inbox', Setting::get('unread_scope'));
+        $this->assertSame(['toolbar', 'accounts'], json_decode((string) Setting::get('unread_display'), true));
+
+        Queue::assertPushed(PollAccountsJob::class);
+    }
+
+    public function test_invalid_display_place_is_rejected(): void
+    {
+        $this->post(route('desktop.settings.update'), [
+            'unread_display' => ['tray', 'bogus'],
+        ])->assertSessionHasErrors('unread_display.1');
+    }
+}

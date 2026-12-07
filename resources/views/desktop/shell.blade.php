@@ -19,13 +19,13 @@
                         data-name="{{ $account->name }}"
                         data-unread="{{ (int) $account->unread_count }}"
                         @selected($account->getKey() === $currentAccount->getKey())
-                    >{{ $account->name }}{{ $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '' }}</option>
+                    >{{ $account->name }}{{ $showAccountCounts && $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '' }}</option>
                 @endforeach
             </select>
 
             <span class="spacer"></span>
 
-            <span class="pill" id="unread-total">{{ $unreadTotal }} unread</span>
+            <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ $unreadTotal }} unread</span>
             <button type="button" class="btn small ghost" onclick="window.location.reload()">Reload</button>
             <a class="btn small" href="{{ route('desktop.setup') }}">Add account</a>
             <a class="btn small" href="{{ route('desktop.settings') }}">Settings</a>
@@ -58,7 +58,7 @@
                 window.location.href = switcher.value;
             });
 
-            const renderAccount = (id, unread) => {
+            const renderAccount = (id, unread, showCount) => {
                 const option = switcher.querySelector(`option[data-id="${id}"]`);
 
                 if (!option) {
@@ -66,7 +66,7 @@
                 }
 
                 option.dataset.unread = unread;
-                option.textContent = option.dataset.name + (unread > 0 ? ` (${unread})` : '');
+                option.textContent = option.dataset.name + (showCount && unread > 0 ? ` (${unread})` : '');
             };
 
             const refreshStatus = async () => {
@@ -83,15 +83,17 @@
                     const data = await response.json();
 
                     total.textContent = `${data.total} unread`;
+                    total.hidden = !data.display.toolbar;
                     document.title = `${switcher.options[switcher.selectedIndex]?.dataset.name || 'Roundcube'} — Roundcube Desktop`;
 
-                    data.accounts.forEach((account) => renderAccount(account.id, account.unread));
+                    data.accounts.forEach((account) => renderAccount(account.id, account.unread, data.display.accounts));
                 } catch (error) {
                     // The status endpoint is optional; ignore transient failures.
                 }
             };
 
-            setInterval(refreshStatus, 30000);
+            refreshStatus();
+            setInterval(refreshStatus, 3000);
         </script>
     @endpush
 @endsection
