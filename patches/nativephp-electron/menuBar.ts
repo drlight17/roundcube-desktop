@@ -10,10 +10,6 @@ import { compileMenu } from './helper/index.js';
 
 const router = express.Router();
 
-// Latest context menu sent by Laravel. On Linux/Windows the tray must not have
-// an Electron context menu assigned, otherwise the click event is suppressed.
-let trayContextMenu = null;
-
 router.post('/label', (req, res) => {
     res.sendStatus(200);
 
@@ -43,19 +39,13 @@ router.post('/context-menu', (req, res) => {
 
     const { contextMenu } = req.body;
 
-    trayContextMenu = contextMenu;
-
-    // macOS uses the native tray context menu. On Linux/Windows a menu must not
-    // be attached or left-click would open it instead of toggling the window.
-    if (process.platform === 'darwin' || state.activeMenuBar) {
-        state.tray?.setContextMenu(buildMenu(contextMenu));
-    }
+    state.tray?.setContextMenu(buildMenu(contextMenu));
 });
 
 router.post('/show-context-menu', (req, res) => {
     res.sendStatus(200);
 
-    state.tray?.popUpContextMenu(buildMenu(trayContextMenu));
+    state.tray?.popUpContextMenu();
 });
 
 router.post('/show', (req, res) => {
@@ -116,14 +106,8 @@ router.post('/create', (req, res) => {
         // Create a tray icon
         const tray = new Tray(icon || state.icon.replace('icon.png', 'IconTemplate.png'));
 
-        trayContextMenu = contextMenu;
-
-        // macOS: left-click opens the menu, matching native menu-bar behavior.
-        // Linux/Windows: leave the menu detached so click events reach Laravel.
-        if (process.platform === 'darwin') {
-            tray.setContextMenu(buildMenu(contextMenu));
-        }
-
+        // Keep the native tray menu for right-click on every platform.
+        tray.setContextMenu(buildMenu(contextMenu));
         tray.setToolTip(tooltip);
         tray.setTitle(label);
 
@@ -230,15 +214,9 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
             },
         });
 
-        if (onlyShowContextMenu) {
-            // macOS already has a native context menu attached. On Linux and
-            // Windows the menu is detached, so show the latest menu explicitly.
-            if (process.platform !== 'darwin') {
-                tray.popUpContextMenu(buildMenu(trayContextMenu));
-            }
-        } else {
+        if (!onlyShowContextMenu) {
             state.activeMenuBar.hideWindow();
-            tray.popUpContextMenu(buildMenu(trayContextMenu));
+            tray.popUpContextMenu(buildMenu(contextMenu));
         }
     });
 

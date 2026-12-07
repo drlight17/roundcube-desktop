@@ -214,9 +214,10 @@ does not produce a notification flood.
   Left-click toggles the main window on Linux/Windows; on macOS left-click opens
   the menu like a native menu-bar icon. Right-click opens the menu on every
   platform.
-- NativePHP's stock tray always attaches a menu, which suppresses click events
-  on Linux. A small patch under `patches/nativephp-electron/` keeps macOS
-  menu-only behavior while enabling the Linux/Windows toggle. It is applied by
+- The native tray context menu is kept attached, so right-click works on every
+  platform. A small patch under `patches/nativephp-electron/` adds the platform
+  flag to tray click events so the shell toggles the main window on Linux and
+  Windows but leaves the macOS menu-bar behavior alone. It is applied by
   Composer scripts, `scripts/run-native.sh`, and the build command.
 - The icon is generated from pre-rendered PNG badges (`public/tray/`) for counts
   0–99 and `99+`.

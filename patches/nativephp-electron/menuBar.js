@@ -7,7 +7,6 @@ import { notifyLaravel } from '../utils.js';
 import mergePreferences from '../webPreferences.js';
 import { compileMenu } from './helper/index.js';
 const router = express.Router();
-let trayContextMenu = null;
 router.post('/label', (req, res) => {
     var _a;
     res.sendStatus(200);
@@ -30,15 +29,12 @@ router.post('/context-menu', (req, res) => {
     var _a;
     res.sendStatus(200);
     const { contextMenu } = req.body;
-    trayContextMenu = contextMenu;
-    if (process.platform === 'darwin' || state.activeMenuBar) {
-        (_a = state.tray) === null || _a === void 0 ? void 0 : _a.setContextMenu(buildMenu(contextMenu));
-    }
+    (_a = state.tray) === null || _a === void 0 ? void 0 : _a.setContextMenu(buildMenu(contextMenu));
 });
 router.post('/show-context-menu', (req, res) => {
     var _a;
     res.sendStatus(200);
-    (_a = state.tray) === null || _a === void 0 ? void 0 : _a.popUpContextMenu(buildMenu(trayContextMenu));
+    (_a = state.tray) === null || _a === void 0 ? void 0 : _a.popUpContextMenu();
 });
 router.post('/show', (req, res) => {
     res.sendStatus(200);
@@ -63,10 +59,7 @@ router.post('/create', (req, res) => {
     const { width, height, minWidth, minHeight, maxWidth, maxHeight, url, label, alwaysOnTop, vibrancy, backgroundColor, transparency, icon, showDockIcon, onlyShowContextMenu, windowPosition, showOnAllWorkspaces, contextMenu, tooltip, resizable, webPreferences, } = req.body;
     if (onlyShowContextMenu) {
         const tray = new Tray(icon || state.icon.replace('icon.png', 'IconTemplate.png'));
-        trayContextMenu = contextMenu;
-        if (process.platform === 'darwin') {
-            tray.setContextMenu(buildMenu(contextMenu));
-        }
+        tray.setContextMenu(buildMenu(contextMenu));
         tray.setToolTip(tooltip);
         tray.setTitle(label);
         eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreatedEvent);
@@ -151,14 +144,9 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
                 bounds,
             },
         });
-        if (onlyShowContextMenu) {
-            if (process.platform !== 'darwin') {
-                tray.popUpContextMenu(buildMenu(trayContextMenu));
-            }
-        }
-        else {
+        if (!onlyShowContextMenu) {
             state.activeMenuBar.hideWindow();
-            tray.popUpContextMenu(buildMenu(trayContextMenu));
+            tray.popUpContextMenu(buildMenu(contextMenu));
         }
     });
     tray.on('double-click', (combo, bounds) => {
