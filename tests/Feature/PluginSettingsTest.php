@@ -21,6 +21,9 @@ class PluginSettingsTest extends TestCase
         $this->assertSame(4190, $settings->get('managesieve.port'));
         $this->assertSame(400, $settings->get('contextmenu.mouseover_timeout'));
         $this->assertSame('delete', $settings->get('swipe.left'));
+        $this->assertTrue($settings->get('avatars.enabled'));
+        $this->assertTrue($settings->get('avatars.gravatar'));
+        $this->assertTrue($settings->get('avatars.letters'));
     }
 
     public function test_partial_settings_merge_with_defaults(): void
@@ -76,6 +79,11 @@ class PluginSettingsTest extends TestCase
             'zipdownload_attachments' => 2,
             'zipdownload_selection' => '25MB',
             'zipdownload_charset' => 'UTF-8',
+            'avatars_enabled' => '1',
+            'avatars_gravatar' => '1',
+            'avatars_letters' => '1',
+            'avatars_custom_source' => 'https://avatars.example.com/%m?s=%z',
+            'avatars_size' => 160,
         ])->assertRedirect();
 
         $settings = new PluginSettings();
@@ -86,5 +94,7 @@ class PluginSettingsTest extends TestCase
         $this->assertSame('Archive', $settings->get('archive.mailbox'));
         $this->assertSame('25MB', $settings->get('zipdownload.selection'));
         $this->assertSame('UTF-8', $settings->get('zipdownload.charset'));
+        $this->assertSame('https://avatars.example.com/%m?s=%z', $settings->get('avatars.custom_source'));
+        $this->assertSame(160, $settings->get('avatars.size'));
     }
 }

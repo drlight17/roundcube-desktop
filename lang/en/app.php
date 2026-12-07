@@ -109,6 +109,15 @@ return [
             'swipe-select' => 'Select',
             'checkmail' => 'Check mail',
         ],
+        'avatars' => [
+            'name' => 'Sender avatars',
+            'enabled' => 'Show sender avatars',
+            'gravatar' => 'Try Gravatar when no contact photo is available',
+            'custom_source' => 'Custom avatar URL template',
+            'custom_source_help' => 'Optional. Tried before Gravatar. Supports %s (scheme), %e (email), %m (MD5), %a (SHA1), %z (size), %r (rating).',
+            'size' => 'Avatar size (px)',
+            'letters' => 'Use a coloured initial when no avatar is found',
+        ],
         'encryption' => [
             'starttls' => 'STARTTLS',
             'ssl' => 'SSL / TLS (implicit)',

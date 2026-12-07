@@ -64,6 +64,8 @@ class SettingsController extends Controller
             'zipdownload_attachments' => ['required', 'integer', 'between:-1,1000'],
             'zipdownload_selection' => ['required', 'string', 'max:20'],
             'zipdownload_charset' => ['required', 'string', 'max:50'],
+            'avatars_custom_source' => ['nullable', 'string', 'max:500'],
+            'avatars_size' => ['required', 'integer', 'between:32,512'],
         ]);
 
         $enabled = [];
@@ -114,6 +116,13 @@ class SettingsController extends Controller
                 'attachments' => (int) $request->input('zipdownload_attachments', 1),
                 'selection' => (string) $request->input('zipdownload_selection', '50MB'),
                 'charset' => (string) $request->input('zipdownload_charset', 'ISO-8859-1'),
+            ],
+            'avatars' => [
+                'enabled' => $request->boolean('avatars_enabled'),
+                'gravatar' => $request->boolean('avatars_gravatar'),
+                'custom_source' => (string) $request->input('avatars_custom_source', ''),
+                'size' => (int) $request->input('avatars_size', 128),
+                'letters' => $request->boolean('avatars_letters'),
             ],
         ];
 

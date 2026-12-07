@@ -73,7 +73,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['dont_override'] = array (\n  0 => 'language',\n);", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
 
-        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload'] as $plugin) {
+        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'desktop_avatars', 'gravatar'] as $plugin) {
             $this->assertStringContainsString("'{$plugin}'", $contents);
         }
 
@@ -83,6 +83,9 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['attachment_reminder'] = true;", $contents);
         $this->assertStringContainsString("\$config['acl_advanced_mode'] = false;", $contents);
         $this->assertStringContainsString("\$config['zipdownload_selection'] = '50MB';", $contents);
+        $this->assertStringContainsString("\$config['gravatar_enabled'] = true;", $contents);
+        $this->assertStringContainsString("\$config['gravatar_size'] = 128;", $contents);
+        $this->assertStringContainsString("\$config['desktop_avatar_size'] = 128;", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');

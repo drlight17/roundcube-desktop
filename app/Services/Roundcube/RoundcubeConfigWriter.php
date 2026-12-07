@@ -101,6 +101,17 @@ class RoundcubeConfigWriter
             }
         }
 
+        if ($preferences->get('avatars.enabled', true)) {
+            if ($preferences->get('avatars.letters', true)) {
+                $plugins[] = 'desktop_avatars';
+            }
+
+            if ($preferences->get('avatars.gravatar', true) || trim((string) $preferences->get('avatars.custom_source', '')) !== '') {
+                // Gravatar must remain the last address-book plugin.
+                $plugins[] = 'gravatar';
+            }
+        }
+
         return $plugins;
     }
 
@@ -165,6 +176,28 @@ class RoundcubeConfigWriter
             $config['zipdownload_attachments'] = (int) $preferences->get('zipdownload.attachments', 1);
             $config['zipdownload_selection'] = (string) $preferences->get('zipdownload.selection', '50MB');
             $config['zipdownload_charset'] = (string) $preferences->get('zipdownload.charset', 'ISO-8859-1');
+        }
+
+        if ($preferences->get('avatars.enabled', true)) {
+            $size = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
+            $custom = trim((string) $preferences->get('avatars.custom_source', ''));
+            $useGravatar = (bool) $preferences->get('avatars.gravatar', true);
+
+            if ($useGravatar || $custom !== '') {
+                $config['gravatar_enabled'] = $useGravatar;
+                $config['gravatar_size'] = $size;
+                $config['gravatar_rating'] = 'g';
+                $config['gravatar_https'] = true;
+
+                if ($custom !== '') {
+                    $config['gravatar_custom'] = true;
+                    $config['gravatar_custom_photo_api'] = $custom;
+                }
+            }
+
+            if ($preferences->get('avatars.letters', true)) {
+                $config['desktop_avatar_size'] = $size;
+            }
         }
 
         return $config;

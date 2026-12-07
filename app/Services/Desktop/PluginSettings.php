@@ -93,6 +93,13 @@ class PluginSettings
             'selection' => '50MB',
             'charset' => 'ISO-8859-1',
         ],
+        'avatars' => [
+            'enabled' => true,
+            'gravatar' => true,
+            'custom_source' => '',
+            'size' => 128,
+            'letters' => true,
+        ],
     ];
 
     public function all(): array

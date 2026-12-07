@@ -46,6 +46,37 @@
             </div>
 
             <div class="panel">
+                <h2>{{ __('app.plugins.avatars.name') }}</h2>
+                <label class="check">
+                    <input type="hidden" name="avatars_enabled" value="0">
+                    <input type="checkbox" name="avatars_enabled" value="1" @checked((bool) old('avatars_enabled', $settings['avatars']['enabled']))>
+                    {{ __('app.plugins.avatars.enabled') }}
+                </label>
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="avatars_gravatar" value="0">
+                    <input type="checkbox" name="avatars_gravatar" value="1" @checked((bool) old('avatars_gravatar', $settings['avatars']['gravatar']))>
+                    {{ __('app.plugins.avatars.gravatar') }}
+                </label>
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="avatars_letters" value="0">
+                    <input type="checkbox" name="avatars_letters" value="1" @checked((bool) old('avatars_letters', $settings['avatars']['letters']))>
+                    {{ __('app.plugins.avatars.letters') }}
+                </label>
+
+                <div class="grid two" style="margin-top:14px">
+                    <label class="field">
+                        <span>{{ __('app.plugins.avatars.custom_source') }}</span>
+                        <input type="text" name="avatars_custom_source" value="{{ old('avatars_custom_source', $settings['avatars']['custom_source']) }}" placeholder="https://example.com/avatar/%m?s=%z">
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.avatars.size') }}</span>
+                        <input type="number" name="avatars_size" value="{{ old('avatars_size', $settings['avatars']['size']) }}" min="32" max="512" required>
+                    </label>
+                </div>
+                <p class="small muted">{{ __('app.plugins.avatars.custom_source_help') }}</p>
+            </div>
+
+            <div class="panel">
                 <h2>{{ __('app.plugins.managesieve.name') }}</h2>
                 <div class="grid two">
                     <label class="field">
