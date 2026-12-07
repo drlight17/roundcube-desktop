@@ -24,8 +24,9 @@ supported by NativePHP.
 - System/light/dark theme for the shell and the embedded Roundcube interface.
 - Bundled Roundcube extensions: ManageSieve, Infinite Scroll, ContextMenu,
   Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
-- Toolbar zoom buttons (`−`/`+`) scale the whole app window; the zoom level is
-  persisted and restored on next launch.
+- Toolbar zoom buttons (`−`/`+`) scale the whole app window. The same value is
+  available as **Default zoom** in Preferences, updated by the buttons and
+  restored on next launch for every account.
 - Plugin backend settings are editable under Settings → Plugins: enable/disable
   each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
   folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.

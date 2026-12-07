@@ -9,15 +9,17 @@ use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\PluginSettings;
 use App\Services\Desktop\TrayManager;
+use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\System;
+use Native\Desktop\Facades\Window;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
 {
-    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme)
+    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom)
     {
         return view('desktop.settings', [
             'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
@@ -29,6 +31,7 @@ class SettingsController extends Controller
             'appLocales' => AppLocale::SUPPORTED,
             'appTheme' => $theme->preference(),
             'appThemes' => AppTheme::SUPPORTED,
+            'uiZoom' => $zoom->current(),
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
     }
@@ -132,6 +135,7 @@ class SettingsController extends Controller
         $request->validate([
             'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::SUPPORTED))],
             'app_theme' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppTheme::SUPPORTED))],
+            'ui_zoom' => ['nullable', 'numeric', 'between:0.5,2.0'],
             'unread_display' => ['nullable', 'array'],
             'unread_display.*' => ['string', 'in:' . implode(',', array_keys(UnreadPreferences::PLACES))],
         ]);
@@ -151,6 +155,17 @@ class SettingsController extends Controller
 
         if ($request->filled('app_theme')) {
             Setting::set('app_theme', (string) $request->input('app_theme'));
+        }
+
+        if ($request->filled('ui_zoom')) {
+            $zoom = round(max(0.5, min(2.0, (float) $request->input('ui_zoom'))), 2);
+            Setting::set('ui_zoom', (string) $zoom);
+
+            try {
+                Window::get('main')->zoomFactor($zoom);
+            } catch (\Throwable) {
+                // The zoom is persisted and applied when the window is created.
+            }
         }
 
         app(AppLocale::class)->apply();

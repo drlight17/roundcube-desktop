@@ -99,6 +99,16 @@
                 </div>
                 <p class="small muted" style="margin:-10px 0 18px">{{ __('app.language_help') }}</p>
 
+                <label class="field" style="max-width:320px; margin-bottom:6px">
+                    <span>{{ __('app.default_zoom') }}</span>
+                    <select name="ui_zoom">
+                        @for ($percent = 50; $percent <= 200; $percent += 10)
+                            <option value="{{ number_format($percent / 100, 2, '.', '') }}" @selected(abs($uiZoom - ($percent / 100)) < 0.001)>{{ $percent }}%</option>
+                        @endfor
+                    </select>
+                </label>
+                <p class="small muted" style="margin:0 0 18px">{{ __('app.default_zoom_help') }}</p>
+
                 <label class="check">
                     <input type="hidden" name="notifications_enabled" value="0">
                     <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>

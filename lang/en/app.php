@@ -22,6 +22,9 @@ return [
     'unread_suffix' => 'unread',
     'selected_count' => ':selected of :total selected',
 
+    'default_zoom' => 'Default zoom',
+    'default_zoom_help' => 'Applied to the whole app and every account. The toolbar + and − buttons update this value.',
+
     'theme' => 'Theme',
     'themes' => [
         'system' => 'System',
