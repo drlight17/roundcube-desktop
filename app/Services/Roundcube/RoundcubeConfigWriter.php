@@ -46,7 +46,19 @@ class RoundcubeConfigWriter
             'smtp_user' => $account->smtp_username,
             'smtp_pass' => $account->smtp_password,
             'username_domain' => '',
-            'plugins' => ['desktop_auth'],
+            'plugins' => [
+                'desktop_auth',
+                'managesieve',
+                'infinitescroll',
+                'contextmenu',
+                'attachment_reminder',
+                'acl',
+                'archive',
+                'markasjunk',
+                'swipe',
+                'zipdownload',
+            ],
+            'managesieve_host' => 'tls://' . $account->imap_host,
             'session_lifetime' => 60,
             'refresh_interval' => 60,
             'min_refresh_interval' => 30,
@@ -60,6 +72,7 @@ class RoundcubeConfigWriter
 
         if (!$account->imap_verify_tls) {
             $config['imap_conn_options'] = $this->insecureTlsOptions();
+            $config['managesieve_conn_options'] = $this->insecureTlsOptions();
         }
 
         if (!$account->smtp_verify_tls) {

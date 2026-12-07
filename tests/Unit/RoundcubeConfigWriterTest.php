@@ -72,6 +72,10 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['desktop_theme'] = 'system';", $contents);
         $this->assertStringContainsString("\$config['dont_override'] = array (\n  0 => 'language',\n);", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
+
+        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload'] as $plugin) {
+            $this->assertStringContainsString("'{$plugin}'", $contents);
+        }
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');

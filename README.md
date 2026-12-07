@@ -22,6 +22,8 @@ supported by NativePHP.
 - English and Russian interface, selectable in Preferences; the selected app
   language also forces the embedded Roundcube UI language.
 - System/light/dark theme for the shell and the embedded Roundcube interface.
+- Bundled Roundcube extensions: ManageSieve, Infinite Scroll, ContextMenu,
+  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
 - No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
   About, Show/Hide, and Quit.
 - Settings and About are pages in the main window; no secondary app windows.
@@ -346,6 +348,11 @@ PNG/ICO/ICNS and unread-badge tray icons from it.
 The `desktop_auth` plugin loads `desktop.css`, which hides `#logo` inside the
 embedded Roundcube interface because the shell already shows the logo in its
 toolbar.
+
+The bundled release also enables ManageSieve, Infinite Scroll, ContextMenu,
+Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
+Third-party plugin sources and versions are recorded in
+`extras/roundcube/THIRD_PARTY_PLUGINS.md`.
 
 ## License
 
