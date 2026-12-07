@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Jobs\PollAccountsJob;
+use App\Models\Account;
+use App\Services\Imap\ImapAccountClient;
+use App\Services\Mail\SmtpConnectionTester;
+use App\Services\Roundcube\RoundcubeServer;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class AccountController extends Controller
+{
+    public function create()
+    {
+        return view('desktop.account-form', [
+            'account' => new Account([
+                'imap_port' => 993,
+                'imap_encryption' => 'ssl',
+                'imap_verify_tls' => true,
+                'smtp_port' => 465,
+                'smtp_encryption' => 'ssl',
+                'smtp_verify_tls' => true,
+            ]),
+            'action' => route('desktop.setup.store'),
+            'method' => 'POST',
+            'creating' => true,
+        ]);
+    }
+
+    public function store(Request $request, RoundcubeServer $server)
+    {
+        $data = $this->validated($request, null, true);
+        $data['sort_order'] = ((int) Account::query()->max('sort_order')) + 1;
+
+        $account = Account::create($data);
+
+        $this->afterSave($account, $server);
+
+        return redirect()
+            ->route('desktop.account', ['account' => $account])
+            ->with('status', 'Account added.');
+    }
+
+    public function edit(Account $account)
+    {
+        return view('desktop.account-form', [
+            'account' => $account,
+            'action' => route('desktop.accounts.update', ['account' => $account]),
+            'method' => 'PUT',
+            'creating' => false,
+        ]);
+    }
+
+    public function update(Request $request, Account $account, RoundcubeServer $server)
+    {
+        $data = $this->validated($request, $account, false);
+
+        $account->update($data);
+
+        $this->afterSave($account, $server);
+
+        $target = $request->input('return') === 'settings'
+            ? route('desktop.settings')
+            : route('desktop.account', ['account' => $account]);
+
+        return redirect($target)->with('status', 'Account updated.');
+    }
+
+    public function destroy(Request $request, Account $account, RoundcubeServer $server)
+    {
+        $server->stop($account);
+        $account->delete();
+
+        if ((int) session('current_account_id') === (int) $account->getKey()) {
+            session()->forget('current_account_id');
+        }
+
+        $target = $request->input('return') === 'settings' || Account::query()->exists()
+            ? route('desktop.settings')
+            : route('desktop.setup');
+
+        return redirect($target)->with('status', 'Account removed.');
+    }
+
+    public function testImap(Request $request, ImapAccountClient $imap)
+    {
+        $data = $request->validate([
+            'account_id' => ['nullable', 'integer'],
+            'imap_host' => ['required', 'string'],
+            'imap_port' => ['required', 'integer', 'between:1,65535'],
+            'imap_encryption' => ['required', 'in:none,starttls,ssl'],
+            'imap_username' => ['required', 'string'],
+            'imap_password' => ['nullable', 'string'],
+            'imap_verify_tls' => ['nullable'],
+        ]);
+
+        $password = (string) ($data['imap_password'] ?? '');
+
+        if ($password === '' && !empty($data['account_id'])) {
+            $password = (string) Account::query()->findOrFail($data['account_id'])->imap_password;
+        }
+
+        try {
+            $imap->test([
+                'host' => $this->normalizeHost($data['imap_host']),
+                'port' => (int) $data['imap_port'],
+                'encryption' => $data['imap_encryption'],
+                'username' => $data['imap_username'],
+                'password' => $password,
+                'verify_tls' => $request->boolean('imap_verify_tls'),
+            ]);
+
+            return response()->json(['ok' => true, 'message' => 'IMAP connection successful.']);
+        } catch (Throwable $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function testSmtp(Request $request, SmtpConnectionTester $smtp)
+    {
+        $data = $request->validate([
+            'account_id' => ['nullable', 'integer'],
+            'smtp_host' => ['required', 'string'],
+            'smtp_port' => ['required', 'integer', 'between:1,65535'],
+            'smtp_encryption' => ['required', 'in:none,starttls,ssl'],
+            'smtp_username' => ['required', 'string'],
+            'smtp_password' => ['nullable', 'string'],
+            'smtp_verify_tls' => ['nullable'],
+        ]);
+
+        $password = (string) ($data['smtp_password'] ?? '');
+
+        if ($password === '' && !empty($data['account_id'])) {
+            $password = (string) Account::query()->findOrFail($data['account_id'])->smtp_password;
+        }
+
+        try {
+            $smtp->test([
+                'host' => $this->normalizeHost($data['smtp_host']),
+                'port' => (int) $data['smtp_port'],
+                'encryption' => $data['smtp_encryption'],
+                'username' => $data['smtp_username'],
+                'password' => $password,
+                'verify_tls' => $request->boolean('smtp_verify_tls'),
+            ]);
+
+            return response()->json(['ok' => true, 'message' => 'SMTP connection and authentication successful.']);
+        } catch (Throwable $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    protected function validated(Request $request, ?Account $account, bool $creating): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'imap_host' => ['required', 'string', 'max:190'],
+            'imap_port' => ['required', 'integer', 'between:1,65535'],
+            'imap_encryption' => ['required', 'in:none,starttls,ssl'],
+            'imap_username' => ['required', 'string', 'max:190'],
+            'imap_password' => [$creating ? 'required' : 'nullable', 'string'],
+            'smtp_host' => ['required', 'string', 'max:190'],
+            'smtp_port' => ['required', 'integer', 'between:1,65535'],
+            'smtp_encryption' => ['required', 'in:none,starttls,ssl'],
+            'smtp_username' => ['required', 'string', 'max:190'],
+            'smtp_password' => ['nullable', 'string'],
+            'use_imap_credentials' => ['nullable'],
+        ]);
+
+        $data['imap_host'] = $this->normalizeHost($data['imap_host']);
+        $data['smtp_host'] = $this->normalizeHost($data['smtp_host']);
+        $data['imap_verify_tls'] = $request->boolean('imap_verify_tls');
+        $data['smtp_verify_tls'] = $request->boolean('smtp_verify_tls');
+
+        $useImapCredentials = $request->boolean('use_imap_credentials');
+
+        if ($useImapCredentials) {
+            $data['smtp_username'] = $data['imap_username'];
+
+            if (empty($data['smtp_password'])) {
+                if (!empty($data['imap_password'])) {
+                    $data['smtp_password'] = $data['imap_password'];
+                } else {
+                    unset($data['smtp_password']);
+                }
+            }
+        }
+
+        if ($creating && empty($data['smtp_password'])) {
+            throw ValidationException::withMessages([
+                'smtp_password' => 'The SMTP password is required unless you use the IMAP credentials.',
+            ]);
+        }
+
+        if (!$creating) {
+            if (empty($data['imap_password'])) {
+                unset($data['imap_password']);
+            }
+
+            if (empty($data['smtp_password'])) {
+                unset($data['smtp_password']);
+            }
+        }
+
+        unset($data['use_imap_credentials']);
+
+        return $data;
+    }
+
+    protected function afterSave(Account $account, RoundcubeServer $server): void
+    {
+        session(['current_account_id' => $account->getKey()]);
+
+        try {
+            $server->ensureRunning($account);
+        } catch (Throwable $e) {
+            report($e);
+            session()->flash('roundcube_warning', 'The account was saved, but Roundcube could not be started: ' . $e->getMessage());
+        }
+
+        PollAccountsJob::dispatch($account->getKey(), true);
+    }
+
+    protected function normalizeHost(string $host): string
+    {
+        $host = trim($host);
+        $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $host) ?? $host;
+        $host = preg_replace('#/.*$#', '', $host) ?? $host;
+        $host = preg_replace('#:\d+$#', '', $host) ?? $host;
+
+        return trim($host);
+    }
+}

@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Services\Desktop;
+
+use App\Events\Desktop\OpenAbout;
+use App\Events\Desktop\OpenSettings;
+use App\Events\Desktop\OpenSetup;
+use App\Events\Desktop\PollNow;
+use App\Events\Desktop\SwitchAccount;
+use App\Events\Desktop\ToggleWindow;
+use App\Models\Account;
+use Native\Desktop\Facades\App;
+use Native\Desktop\Facades\Menu;
+use Native\Desktop\Facades\MenuBar;
+use Throwable;
+
+class TrayManager
+{
+    protected static bool $created = false;
+
+    public function __construct(protected TrayIcon $icons) {}
+
+    public function boot(int $unread): void
+    {
+        if (self::$created) {
+            $this->refresh($unread);
+
+            return;
+        }
+
+        try {
+            MenuBar::create()
+                ->icon($this->icons->pathFor($unread))
+                ->label($this->label($unread))
+                ->tooltip($this->tooltip($unread))
+                ->showDockIcon()
+                ->onlyShowContextMenu()
+                ->withContextMenu($this->menu());
+
+            self::$created = true;
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    public function refresh(int $unread): void
+    {
+        if (!self::$created) {
+            $this->boot($unread);
+
+            return;
+        }
+
+        try {
+            MenuBar::icon($this->icons->pathFor($unread));
+            MenuBar::label($this->label($unread));
+            MenuBar::tooltip($this->tooltip($unread));
+            MenuBar::contextMenu($this->menu());
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
+            App::badgeCount(max(0, $unread));
+        } catch (Throwable) {
+            // Badge counts are not available on every platform.
+        }
+    }
+
+    public function refreshFromAccounts(): void
+    {
+        try {
+            $this->refresh((int) Account::query()->active()->sum('unread_count'));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    protected function menu(): \Native\Desktop\Menu\Menu
+    {
+        $items = [
+            Menu::label('Show / Hide Roundcube Desktop')->event(ToggleWindow::class),
+            Menu::separator(),
+        ];
+
+        $accounts = [];
+
+        try {
+            foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
+                $suffix = $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '';
+                $accounts[] = Menu::label($account->name . $suffix)
+                    ->id('account:' . $account->getKey())
+                    ->event(SwitchAccount::class);
+            }
+        } catch (Throwable) {
+            // The database may not be ready during the very first boot.
+        }
+
+        if ($accounts === []) {
+            $accounts[] = Menu::label('No accounts configured')->disabled();
+        }
+
+        $accounts[] = Menu::separator();
+        $accounts[] = Menu::label('Add account…')->event(OpenSetup::class);
+
+        $items[] = Menu::make(...$accounts)->label('Accounts');
+        $items[] = Menu::label('Check mail now')->event(PollNow::class);
+        $items[] = Menu::separator();
+        $items[] = Menu::label('Settings…')->event(OpenSettings::class);
+        $items[] = Menu::label('About Roundcube Desktop')->event(OpenAbout::class);
+        $items[] = Menu::separator();
+        $items[] = Menu::quit('Quit Roundcube Desktop');
+
+        return Menu::make(...$items);
+    }
+
+    protected function label(int $unread): string
+    {
+        return $unread > 0 ? (string) $unread : '';
+    }
+
+    protected function tooltip(int $unread): string
+    {
+        return $unread > 0
+            ? "Roundcube Desktop — {$unread} unread"
+            : 'Roundcube Desktop';
+    }
+}

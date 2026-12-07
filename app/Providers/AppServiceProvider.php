@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Providers;
+
+use App\Events\Desktop\OpenAbout;
+use App\Events\Desktop\OpenSettings;
+use App\Events\Desktop\OpenSetup;
+use App\Events\Desktop\PollNow;
+use App\Events\Desktop\SwitchAccount;
+use App\Events\Desktop\ToggleWindow;
+use App\Events\Notifications\MailNotificationClicked;
+use App\Models\Account;
+use App\Models\Setting;
+use App\Services\Desktop\DesktopActions;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\ServiceProvider;
+use Native\Desktop\Events\Windows\WindowHidden;
+use Native\Desktop\Events\Windows\WindowShown;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        //
+    }
+
+    public function boot(): void
+    {
+        Event::listen(ToggleWindow::class, fn () => app(DesktopActions::class)->toggleMainWindow());
+
+        Event::listen(SwitchAccount::class, function (SwitchAccount $event) {
+            $id = $event->item['id'] ?? null;
+
+            if (!is_string($id) || !str_starts_with($id, 'account:')) {
+                return;
+            }
+
+            $account = Account::query()->find((int) substr($id, 8));
+
+            if ($account) {
+                app(DesktopActions::class)->openAccount($account);
+            }
+        });
+
+        Event::listen(OpenSettings::class, fn () => app(DesktopActions::class)->openSettings());
+        Event::listen(OpenAbout::class, fn () => app(DesktopActions::class)->openAbout());
+        Event::listen(OpenSetup::class, fn () => app(DesktopActions::class)->openSetup());
+        Event::listen(PollNow::class, fn () => app(DesktopActions::class)->pollNow());
+
+        Event::listen(MailNotificationClicked::class, function (MailNotificationClicked $event) {
+            app(DesktopActions::class)->openMessageReference($event->reference);
+        });
+
+        Event::listen(WindowHidden::class, function (WindowHidden $event) {
+            if ($event->id === 'main') {
+                $this->rememberWindowVisibility(true);
+            }
+        });
+
+        Event::listen(WindowShown::class, function (WindowShown $event) {
+            if ($event->id === 'main') {
+                $this->rememberWindowVisibility(false);
+            }
+        });
+    }
+
+    protected function rememberWindowVisibility(bool $hidden): void
+    {
+        try {
+            Setting::set('window.hidden', $hidden ? '1' : '0');
+        } catch (\Throwable) {
+            // The database may not be available during the first native boot.
+        }
+    }
+}

@@ -1,0 +1,29 @@
+<?php
+
+use App\Http\Controllers\AccountController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ShellController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [ShellController::class, 'index'])->name('desktop.home');
+Route::get('/status', [ShellController::class, 'status'])->name('desktop.status');
+
+Route::get('/setup', [AccountController::class, 'create'])->name('desktop.setup');
+Route::post('/setup', [AccountController::class, 'store'])->name('desktop.setup.store');
+Route::post('/accounts/test-imap', [AccountController::class, 'testImap'])->name('desktop.accounts.test-imap');
+Route::post('/accounts/test-smtp', [AccountController::class, 'testSmtp'])->name('desktop.accounts.test-smtp');
+
+Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('desktop.accounts.edit');
+Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
+Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
+
+Route::get('/accounts/{account}/message/{uid}/{mailbox?}', [ShellController::class, 'message'])
+    ->whereNumber('uid')
+    ->name('desktop.message');
+Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
+
+Route::get('/settings', [SettingsController::class, 'index'])->name('desktop.settings');
+Route::post('/settings', [SettingsController::class, 'update'])->name('desktop.settings.update');
+Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
+
+Route::view('/about', 'desktop.about')->name('desktop.about');

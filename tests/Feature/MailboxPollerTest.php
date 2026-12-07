@@ -1,0 +1,117 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\SeenMessage;
+use App\Services\Desktop\TrayManager;
+use App\Services\Imap\ImapAccountClient;
+use App\Services\Mail\MailboxPoller;
+use App\Services\Mail\MailNotifier;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
+use Tests\TestCase;
+use Webklex\PHPIMAP\Message;
+
+class MailboxPollerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_new_unseen_messages_are_recorded_and_notified_once(): void
+    {
+        $account = $this->account();
+
+        $message = Mockery::mock(Message::class);
+        $message->shouldReceive('getUid')->andReturn(42);
+
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('fetch')->twice()->andReturn(['unread' => 1, 'messages' => collect([$message])]);
+        $imap->shouldReceive('fetchMessages')->once()->with($account, [42])->andReturn([42 => $message]);
+
+        $notifier = Mockery::mock(MailNotifier::class);
+        $notifier->shouldReceive('notify')->once()->with($account, $message);
+
+        $tray = Mockery::mock(TrayManager::class);
+        $tray->shouldReceive('refreshFromAccounts')->twice();
+
+        $poller = new MailboxPoller($imap, $notifier, $tray);
+
+        $result = $poller->poll($account, true);
+
+        $this->assertSame(1, $result['new']);
+        $this->assertSame(1, $result['notified']);
+        $this->assertSame(1, $account->fresh()->unread_count);
+        $this->assertDatabaseHas('seen_messages', [
+            'account_id' => $account->getKey(),
+            'uid' => 42,
+        ]);
+
+        $second = $poller->poll($account->fresh(), true);
+
+        $this->assertSame(0, $second['new']);
+        $this->assertSame(0, $second['notified']);
+        $this->assertSame(1, SeenMessage::query()->count());
+    }
+
+    public function test_silent_poll_records_messages_without_notifying(): void
+    {
+        $account = $this->account();
+
+        $message = Mockery::mock(Message::class);
+        $message->shouldReceive('getUid')->andReturn(7);
+
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('fetch')->once()->andReturn(['unread' => 1, 'messages' => collect([$message])]);
+
+        $notifier = Mockery::mock(MailNotifier::class);
+        $notifier->shouldNotReceive('notify');
+
+        $tray = Mockery::mock(TrayManager::class);
+        $tray->shouldReceive('refreshFromAccounts')->once();
+
+        $poller = new MailboxPoller($imap, $notifier, $tray);
+        $poller->poll($account, false);
+
+        $this->assertDatabaseHas('seen_messages', ['account_id' => $account->getKey(), 'uid' => 7]);
+    }
+
+    public function test_poll_errors_are_stored_on_the_account(): void
+    {
+        $account = $this->account();
+
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('fetch')->once()->andThrow(new \RuntimeException('Connection refused'));
+
+        $notifier = Mockery::mock(MailNotifier::class);
+        $notifier->shouldNotReceive('notify');
+
+        $tray = Mockery::mock(TrayManager::class);
+        $tray->shouldReceive('refreshFromAccounts')->once();
+
+        $poller = new MailboxPoller($imap, $notifier, $tray);
+        $result = $poller->poll($account, true);
+
+        $this->assertSame('Connection refused', $result['error']);
+        $this->assertSame('Connection refused', $account->fresh()->last_poll_error);
+    }
+
+    protected function account(): Account
+    {
+        return Account::create([
+            'name' => 'Work',
+            'email' => 'work@example.com',
+            'imap_host' => 'imap.example.com',
+            'imap_port' => 993,
+            'imap_encryption' => 'ssl',
+            'imap_username' => 'work@example.com',
+            'imap_password' => 'secret',
+            'imap_verify_tls' => true,
+            'smtp_host' => 'smtp.example.com',
+            'smtp_port' => 465,
+            'smtp_encryption' => 'ssl',
+            'smtp_username' => 'work@example.com',
+            'smtp_password' => 'secret',
+            'smtp_verify_tls' => true,
+        ]);
+    }
+}

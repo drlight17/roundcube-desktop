@@ -1,0 +1,70 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Models\Account;
+use App\Services\Roundcube\AppPaths;
+use App\Services\Roundcube\RoundcubeConfigWriter;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+
+class RoundcubeConfigWriterTest extends TestCase
+{
+    protected string $root;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->root = sys_get_temp_dir() . '/rcdesk-config-' . bin2hex(random_bytes(5));
+        File::ensureDirectoryExists((new AppPaths($this->root))->roundcubeCore() . '/config', 0755, true);
+        file_put_contents((new AppPaths($this->root))->roundcubeCore() . '/config/defaults.inc.php', "<?php\n");
+        file_put_contents((new AppPaths($this->root))->roundcubeCore() . '/config/mimetypes.php', "<?php\n");
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->root);
+
+        parent::tearDown();
+    }
+
+    public function test_it_writes_a_secure_roundcube_config_for_an_account(): void
+    {
+        $account = new Account([
+            'name' => 'Work',
+            'imap_host' => 'imap.example.com',
+            'imap_port' => 993,
+            'imap_encryption' => 'ssl',
+            'imap_username' => 'work@example.com',
+            'imap_password' => 'imap-secret',
+            'imap_verify_tls' => true,
+            'smtp_host' => 'smtp.example.com',
+            'smtp_port' => 587,
+            'smtp_encryption' => 'starttls',
+            'smtp_username' => 'work@example.com',
+            'smtp_password' => 'smtp-secret',
+            'smtp_verify_tls' => true,
+            'desktop_token' => 'test-token',
+        ]);
+        $account->forceFill(['id' => 7]);
+
+        $writer = new RoundcubeConfigWriter(new AppPaths($this->root));
+        $path = $writer->write($account);
+
+        $this->assertFileExists($path);
+        $this->assertSame('0600', substr(sprintf('%o', fileperms($path)), -4));
+
+        $contents = file_get_contents($path);
+
+        $this->assertStringContainsString("'desktop_auth'", $contents);
+        $this->assertStringContainsString("'token' => 'test-token'", $contents);
+        $this->assertStringContainsString("\$config['imap_host'] = 'ssl://imap.example.com:993';", $contents);
+        $this->assertStringContainsString("\$config['smtp_host'] = 'tls://smtp.example.com:587';", $contents);
+        $this->assertStringContainsString("\$config['plugins'] = array", $contents);
+        $this->assertStringContainsString("'desktop_auth'", $contents);
+
+        $this->assertFileExists((new AppPaths($this->root))->accountConfigDir($account) . '/defaults.inc.php');
+        $this->assertFileExists((new AppPaths($this->root))->accountConfigDir($account) . '/mimetypes.php');
+    }
+}
