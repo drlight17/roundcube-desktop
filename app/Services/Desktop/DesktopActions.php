@@ -12,11 +12,8 @@ class DesktopActions
 {
     public function toggleMainWindow(): void
     {
-        try {
-            Window::get('main');
-        } catch (Throwable) {
+        if (! $this->mainWindowExists()) {
             $this->openMainWindow();
-            Setting::set('window.hidden', '0');
 
             return;
         }
@@ -32,7 +29,7 @@ class DesktopActions
 
     public function openMainWindow(?string $url = null): void
     {
-        try {
+        if ($this->mainWindowExists()) {
             $window = Window::get('main');
 
             if ($url !== null) {
@@ -40,10 +37,9 @@ class DesktopActions
             }
 
             Window::show('main');
+            Setting::set('window.hidden', '0');
 
             return;
-        } catch (Throwable) {
-            // The window may have been closed; create it again.
         }
 
         $window = Window::open('main')
@@ -59,6 +55,24 @@ class DesktopActions
         }
 
         Setting::set('window.hidden', '0');
+    }
+
+    public function mainWindowExists(): bool
+    {
+        try {
+            // Window::get() does not throw for a missing runtime window; it
+            // returns a fresh Window object populated with defaults. Listing
+            // all runtime windows is the reliable existence check.
+            foreach (Window::all() as $window) {
+                if ($window->getId() === 'main') {
+                    return true;
+                }
+            }
+        } catch (Throwable) {
+            // NativePHP is not running (for example in a web preview).
+        }
+
+        return false;
     }
 
     public function openAccount(Account $account): void
