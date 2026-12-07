@@ -25,8 +25,6 @@ class ImapAccountClient
                 throw new \RuntimeException('The INBOX folder could not be opened.');
             }
 
-            $unread = $folder->search()->unseen()->setFetchBody(false)->count();
-
             $messages = $folder->search()
                 ->unseen()
                 ->setFetchBody(false)
@@ -34,7 +32,7 @@ class ImapAccountClient
                 ->limit($limit)
                 ->get();
 
-            return ['unread' => $unread, 'messages' => $messages];
+            return ['unread' => $this->countUnread($client), 'messages' => $messages];
         } finally {
             try {
                 $client->disconnect();
@@ -104,6 +102,69 @@ class ImapAccountClient
                 // Connection may already be closed.
             }
         }
+    }
+
+    /**
+     * Sum unread messages across real mail folders. Trash, drafts, sent,
+     * outbox, archive, and templates are excluded because their unread state
+     * does not represent mail waiting to be read.
+     */
+    protected function countUnread(Client $client): int
+    {
+        $total = 0;
+
+        try {
+            foreach ($client->getFolders(false) as $folder) {
+                if ($folder->no_select || $this->isExcludedFolder($folder)) {
+                    continue;
+                }
+
+                try {
+                    $total += (int) ($folder->getStatus()['unseen'] ?? 0);
+                } catch (\Throwable) {
+                    // Some servers expose namespace nodes that cannot be selected.
+                }
+            }
+        } catch (\Throwable) {
+            try {
+                return (int) ($client->getFolder('INBOX')?->getStatus()['unseen'] ?? 0);
+            } catch (\Throwable) {
+                return 0;
+            }
+        }
+
+        return $total;
+    }
+
+    protected function isExcludedFolder(\Webklex\PHPIMAP\Folder $folder): bool
+    {
+        return $this->isExcludedFolderName($folder->name !== '' ? $folder->name : $folder->path);
+    }
+
+    public function isExcludedFolderName(string $name): bool
+    {
+        $value = strtolower(trim($name));
+        $segments = preg_split('#[/.]#', $value) ?: [$value];
+        $leaf = trim((string) end($segments));
+
+        $excluded = [
+            'trash',
+            'deleted',
+            'deleted items',
+            'deleted messages',
+            'drafts',
+            'draft',
+            'sent',
+            'sent items',
+            'sent mail',
+            'sent messages',
+            'outbox',
+            'archive',
+            'all mail',
+            'templates',
+        ];
+
+        return in_array($leaf, $excluded, true);
     }
 
     /**

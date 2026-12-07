@@ -209,6 +209,9 @@ does not produce a notification flood.
   0–99 and `99+`.
 - The tooltip and, where supported, the platform badge show the total unread
   count.
+- The unread total sums every selectable mailbox except Trash, Drafts, Sent,
+  Outbox, Archive, All Mail, and Templates. Junk/Spam unread messages are
+  included. New-mail notifications are still generated from INBOX.
 - New mail is detected by an IMAP `UNSEEN` search. Each message UID is recorded
   in `seen_messages` to prevent duplicate notifications.
 - Notifications carry a reference containing account, mailbox, and UID. The
