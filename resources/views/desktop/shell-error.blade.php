@@ -5,7 +5,7 @@
 @section('content')
     <div class="page">
         <div class="topbar">
-            <div class="brand"><span class="mark">✉</span><span>Roundcube Desktop</span></div>
+            <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
             <a class="btn small" href="{{ route('desktop.settings') }}">Settings</a>
         </div>

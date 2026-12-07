@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" href="{{ asset('favicon.ico') }}">
     <title>@yield('title', 'Roundcube Desktop')</title>
     <style>
         :root {
@@ -69,14 +70,14 @@
         }
 
         .brand .mark {
-            display: grid;
-            place-items: center;
+            flex: 0 0 auto;
             width: 30px;
             height: 30px;
             border-radius: 9px;
-            background: linear-gradient(145deg, #60a5fa, #2563eb);
-            box-shadow: 0 6px 18px rgba(37, 99, 235, .35);
-            font-size: 15px;
+            background: #f4f8ff;
+            padding: 3px;
+            object-fit: contain;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, .35);
         }
 
         .panel {

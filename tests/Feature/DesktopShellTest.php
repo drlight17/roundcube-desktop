@@ -28,6 +28,7 @@ class DesktopShellTest extends TestCase
         $this->get(route('desktop.account', ['account' => $account]))
             ->assertOk()
             ->assertSee('http://127.0.0.1:1234/?_desktop_token=abc', false)
+            ->assertSee('images/roundcube-logo.svg', false)
             ->assertSee('Work');
     }
 

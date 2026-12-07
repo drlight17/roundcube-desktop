@@ -6,7 +6,7 @@
     <div class="page">
         <div class="panel" style="text-align:center">
             <div class="brand" style="justify-content:center; margin-bottom:16px">
-                <span class="mark">✉</span>
+                <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
                 <span>Roundcube Desktop</span>
             </div>
 

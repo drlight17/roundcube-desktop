@@ -287,6 +287,14 @@ public/tray/              generated unread-badge icons
 scripts/                  helper scripts
 ```
 
+## Branding
+
+Application, installer, tray, favicon, and in-app brand icons use the official
+Roundcube logo bundled with the 1.7.7 release
+(`skins/elastic/images/logo.svg`). The SVG is copied to
+`public/images/roundcube-logo.svg`; `scripts/generate-tray-icons.py` derives the
+PNG/ICO/ICNS and unread-badge tray icons from it.
+
 ## License
 
 GNU General Public License v3.0. Roundcube Webmail is also distributed under the

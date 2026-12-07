@@ -6,7 +6,7 @@
     <div class="shell">
         <header class="toolbar">
             <div class="brand">
-                <span class="mark">✉</span>
+                <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
                 <span>Roundcube Desktop</span>
             </div>
 
