@@ -210,8 +210,14 @@ does not produce a notification flood.
 
 ## Tray, notifications, and unread counts
 
-- The tray/menu-bar item is implemented with NativePHP's `MenuBar` API and
-  `onlyShowContextMenu()`, so clicking it opens the menu.
+- The tray/menu-bar item is implemented with NativePHP's `MenuBar` API.
+  Left-click toggles the main window on Linux/Windows; on macOS left-click opens
+  the menu like a native menu-bar icon. Right-click opens the menu on every
+  platform.
+- NativePHP's stock tray always attaches a menu, which suppresses click events
+  on Linux. A small patch under `patches/nativephp-electron/` keeps macOS
+  menu-only behavior while enabling the Linux/Windows toggle. It is applied by
+  Composer scripts, `scripts/run-native.sh`, and the build command.
 - The icon is generated from pre-rendered PNG badges (`public/tray/`) for counts
   0–99 and `99+`.
 - The tooltip and, where supported, the platform badge show the total unread
@@ -290,6 +296,7 @@ app/Services/Desktop/     tray, window actions
 app/Http/Controllers/     shell, account wizard, settings
 resources/views/desktop/  shell, wizard, settings, about, error views
 lang/                     English and Russian interface translations
+patches/nativephp-electron/  tray click-behavior patch for NativePHP's Electron plugin
 extras/roundcube/         official Roundcube release and desktop plugin
 public/tray/              generated unread-badge icons
 scripts/                  helper scripts

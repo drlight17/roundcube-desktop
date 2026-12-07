@@ -78,6 +78,8 @@ class BuildDesktop extends Command
             return self::FAILURE;
         }
 
+        $this->applyElectronPatch();
+
         $skipped = [];
         $plan = self::PLANS[$target];
 
@@ -130,6 +132,15 @@ class BuildDesktop extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    protected function applyElectronPatch(): void
+    {
+        $result = Process::path(base_path())->run([PHP_BINARY, base_path('scripts/patch-nativephp-electron.php')]);
+
+        if ($result->failed()) {
+            throw new \RuntimeException('Unable to apply the NativePHP tray patch: ' . $result->errorOutput());
+        }
     }
 
     protected function buildFor(string $os, string $arch, array $targets): bool
