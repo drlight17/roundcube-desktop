@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\PluginSettings;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeConfigWriter;
@@ -30,6 +31,100 @@ class SettingsController extends Controller
             'appThemes' => AppTheme::SUPPORTED,
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
+    }
+
+    public function plugins(PluginSettings $plugins)
+    {
+        return view('desktop.plugins', [
+            'settings' => $plugins->all(),
+            'pluginOrder' => PluginSettings::ORDER,
+            'swipeActions' => PluginSettings::SWIPE_ACTIONS,
+            'swipeDownActions' => PluginSettings::SWIPE_DOWN_ACTIONS,
+        ]);
+    }
+
+    public function updatePlugins(Request $request, RoundcubeConfigWriter $writer)
+    {
+        $request->validate([
+            'managesieve_host' => ['nullable', 'string', 'max:190'],
+            'managesieve_port' => ['required', 'integer', 'between:1,65535'],
+            'managesieve_encryption' => ['required', 'in:starttls,ssl,none'],
+            'contextmenu_timeout' => ['required', 'integer', 'between:0,10000'],
+            'archive_mailbox' => ['nullable', 'string', 'max:190'],
+            'markasjunk_spam_mailbox' => ['nullable', 'string', 'max:190'],
+            'markasjunk_ham_mailbox' => ['nullable', 'string', 'max:190'],
+            'markasjunk_spam_flag' => ['nullable', 'string', 'max:50'],
+            'markasjunk_ham_flag' => ['nullable', 'string', 'max:50'],
+            'swipe_left' => ['required', 'in:' . implode(',', array_keys(PluginSettings::SWIPE_ACTIONS))],
+            'swipe_right' => ['required', 'in:' . implode(',', array_keys(PluginSettings::SWIPE_ACTIONS))],
+            'swipe_down' => ['required', 'in:' . implode(',', array_keys(PluginSettings::SWIPE_DOWN_ACTIONS))],
+            'zipdownload_attachments' => ['required', 'integer', 'between:-1,1000'],
+            'zipdownload_selection' => ['required', 'string', 'max:20'],
+            'zipdownload_charset' => ['required', 'string', 'max:50'],
+        ]);
+
+        $enabled = [];
+
+        foreach (PluginSettings::ORDER as $plugin) {
+            $enabled[$plugin] = $request->boolean('enabled.' . $plugin);
+        }
+
+        $settings = [
+            'enabled' => $enabled,
+            'managesieve' => [
+                'host' => (string) $request->input('managesieve_host', ''),
+                'port' => (int) $request->input('managesieve_port', 4190),
+                'encryption' => (string) $request->input('managesieve_encryption', 'starttls'),
+                'verify_tls' => $request->boolean('managesieve_verify_tls'),
+            ],
+            'infinitescroll' => [
+                'default' => $request->boolean('infinitescroll_default'),
+            ],
+            'contextmenu' => [
+                'mouseover_timeout' => (int) $request->input('contextmenu_timeout', 400),
+            ],
+            'attachment_reminder' => [
+                'default' => $request->boolean('attachment_reminder_default'),
+            ],
+            'acl' => [
+                'advanced_mode' => $request->boolean('acl_advanced_mode'),
+            ],
+            'archive' => [
+                'mailbox' => (string) $request->input('archive_mailbox', ''),
+            ],
+            'markasjunk' => [
+                'spam_mailbox' => (string) $request->input('markasjunk_spam_mailbox', ''),
+                'ham_mailbox' => (string) $request->input('markasjunk_ham_mailbox', ''),
+                'spam_flag' => (string) $request->input('markasjunk_spam_flag', ''),
+                'ham_flag' => (string) $request->input('markasjunk_ham_flag', ''),
+                'read_spam' => $request->boolean('markasjunk_read_spam'),
+                'move_spam' => $request->boolean('markasjunk_move_spam'),
+                'move_ham' => $request->boolean('markasjunk_move_ham'),
+                'spam_only' => $request->boolean('markasjunk_spam_only'),
+            ],
+            'swipe' => [
+                'left' => (string) $request->input('swipe_left', 'delete'),
+                'right' => (string) $request->input('swipe_right', 'archive'),
+                'down' => (string) $request->input('swipe_down', 'none'),
+            ],
+            'zipdownload' => [
+                'attachments' => (int) $request->input('zipdownload_attachments', 1),
+                'selection' => (string) $request->input('zipdownload_selection', '50MB'),
+                'charset' => (string) $request->input('zipdownload_charset', 'ISO-8859-1'),
+            ],
+        ];
+
+        app(PluginSettings::class)->save($settings);
+
+        foreach (Account::query()->get() as $account) {
+            try {
+                $writer->write($account);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return back()->with('status', __('app.plugins.saved'));
     }
 
     public function update(Request $request, TrayManager $tray)

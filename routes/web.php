@@ -29,6 +29,8 @@ Route::post('/desktop/theme', [DesktopController::class, 'theme'])->name('deskto
 
 Route::get('/settings', [SettingsController::class, 'index'])->name('desktop.settings');
 Route::post('/settings', [SettingsController::class, 'update'])->name('desktop.settings.update');
+Route::get('/settings/plugins', [SettingsController::class, 'plugins'])->name('desktop.settings.plugins');
+Route::post('/settings/plugins', [SettingsController::class, 'updatePlugins'])->name('desktop.settings.plugins.update');
 Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
 
 Route::view('/about', 'desktop.about')->name('desktop.about');

@@ -24,6 +24,8 @@ class RoundcubeConfigWriter
         $database = $this->paths->accountDatabase($account);
         File::ensureDirectoryExists(dirname($database), 0700, true);
 
+        $preferences = app(\App\Services\Desktop\PluginSettings::class);
+
         $config = [
             'db_dsnw' => $this->sqliteDsn($database),
             'db_persistent' => false,
@@ -46,19 +48,7 @@ class RoundcubeConfigWriter
             'smtp_user' => $account->smtp_username,
             'smtp_pass' => $account->smtp_password,
             'username_domain' => '',
-            'plugins' => [
-                'desktop_auth',
-                'managesieve',
-                'infinitescroll',
-                'contextmenu',
-                'attachment_reminder',
-                'acl',
-                'archive',
-                'markasjunk',
-                'swipe',
-                'zipdownload',
-            ],
-            'managesieve_host' => 'tls://' . $account->imap_host,
+            'plugins' => $this->enabledPlugins($preferences),
             'session_lifetime' => 60,
             'refresh_interval' => 60,
             'min_refresh_interval' => 30,
@@ -70,9 +60,10 @@ class RoundcubeConfigWriter
             ],
         ];
 
+        $config = array_merge($config, $this->pluginOptions($account, $preferences));
+
         if (!$account->imap_verify_tls) {
             $config['imap_conn_options'] = $this->insecureTlsOptions();
-            $config['managesieve_conn_options'] = $this->insecureTlsOptions();
         }
 
         if (!$account->smtp_verify_tls) {
@@ -95,6 +86,124 @@ class RoundcubeConfigWriter
         @chmod($configDir, 0700);
 
         return $path;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function enabledPlugins(\App\Services\Desktop\PluginSettings $preferences): array
+    {
+        $plugins = ['desktop_auth'];
+
+        foreach (\App\Services\Desktop\PluginSettings::ORDER as $plugin) {
+            if ($preferences->enabled($plugin)) {
+                $plugins[] = $plugin;
+            }
+        }
+
+        return $plugins;
+    }
+
+    protected function pluginOptions(Account $account, \App\Services\Desktop\PluginSettings $preferences): array
+    {
+        $config = [];
+
+        if ($preferences->enabled('managesieve')) {
+            $config['managesieve_host'] = $this->managesieveHost($account, $preferences);
+
+            if (!$preferences->get('managesieve.verify_tls', true)) {
+                $config['managesieve_conn_options'] = $this->insecureTlsOptions();
+            }
+        }
+
+        if ($preferences->enabled('contextmenu')) {
+            $config['contextmenu_mouseover_timeout'] = (int) $preferences->get('contextmenu.mouseover_timeout', 400);
+        }
+
+        if ($preferences->enabled('infinitescroll')) {
+            $config['use_infinite_scroll'] = (bool) $preferences->get('infinitescroll.default', true);
+        }
+
+        if ($preferences->enabled('attachment_reminder')) {
+            $config['attachment_reminder'] = (bool) $preferences->get('attachment_reminder.default', true);
+        }
+
+        if ($preferences->enabled('acl')) {
+            $config['acl_advanced_mode'] = (bool) $preferences->get('acl.advanced_mode', false);
+        }
+
+        if ($preferences->enabled('archive')) {
+            $mailbox = trim((string) $preferences->get('archive.mailbox', ''));
+
+            if ($mailbox !== '') {
+                $config['archive_mbox'] = $mailbox;
+            }
+        }
+
+        if ($preferences->enabled('markasjunk')) {
+            $config['markasjunk_spam_mbox'] = $this->nullableString($preferences->get('markasjunk.spam_mailbox'));
+            $config['markasjunk_ham_mbox'] = $this->nullableString($preferences->get('markasjunk.ham_mailbox'));
+            $config['markasjunk_spam_flag'] = $this->flagValue($preferences->get('markasjunk.spam_flag'));
+            $config['markasjunk_ham_flag'] = $this->flagValue($preferences->get('markasjunk.ham_flag'));
+            $config['markasjunk_read_spam'] = (bool) $preferences->get('markasjunk.read_spam', false);
+            $config['markasjunk_move_spam'] = (bool) $preferences->get('markasjunk.move_spam', false);
+            $config['markasjunk_move_ham'] = (bool) $preferences->get('markasjunk.move_ham', false);
+            $config['markasjunk_spam_only'] = (bool) $preferences->get('markasjunk.spam_only', false);
+        }
+
+        if ($preferences->enabled('swipe')) {
+            $config['swipe_actions'] = [
+                'messagelist' => [
+                    'left' => (string) $preferences->get('swipe.left', 'delete'),
+                    'right' => (string) $preferences->get('swipe.right', 'archive'),
+                    'down' => (string) $preferences->get('swipe.down', 'none'),
+                ],
+            ];
+        }
+
+        if ($preferences->enabled('zipdownload')) {
+            $config['zipdownload_attachments'] = (int) $preferences->get('zipdownload.attachments', 1);
+            $config['zipdownload_selection'] = (string) $preferences->get('zipdownload.selection', '50MB');
+            $config['zipdownload_charset'] = (string) $preferences->get('zipdownload.charset', 'ISO-8859-1');
+        }
+
+        return $config;
+    }
+
+    protected function managesieveHost(Account $account, \App\Services\Desktop\PluginSettings $preferences): string
+    {
+        $host = trim((string) $preferences->get('managesieve.host', ''));
+
+        if ($host === '') {
+            $host = $account->imap_host;
+        }
+
+        $port = (int) $preferences->get('managesieve.port', 4190);
+        $scheme = match ($preferences->get('managesieve.encryption', 'starttls')) {
+            'ssl' => 'ssl://',
+            'none' => '',
+            default => 'tls://',
+        };
+
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $host)) {
+            return $host;
+        }
+
+        return $scheme . $host . (preg_match('/:\d+$/', $host) ? '' : ':' . $port);
+    }
+
+    protected function nullableString(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    protected function flagValue(mixed $value): string|false
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? false : $value;
     }
 
     protected function insecureTlsOptions(): array

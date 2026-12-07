@@ -1,0 +1,206 @@
+@extends('layouts.app')
+
+@section('title', __('app.plugins.title') . ' — Roundcube Desktop')
+
+@section('content')
+    <div class="page">
+        <div class="topbar">
+            <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
+            <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.settings_page.preferences') }}</a>
+            <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
+        </div>
+
+        @if (session('status'))
+            <div class="alert success">{{ session('status') }}</div>
+        @endif
+
+        @if ($errors->any())
+            <div class="alert error">
+                <ul>
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('desktop.settings.plugins.update') }}">
+            @csrf
+
+            <div class="panel">
+                <h1>{{ __('app.plugins.title') }}</h1>
+                <p>{{ __('app.plugins.intro') }}</p>
+                <h2 style="font-size:15px; margin-top:18px">{{ __('app.plugins.enabled') }}</h2>
+                <p class="small muted">{{ __('app.plugins.enabled_help') }}</p>
+
+                <div class="grid two" style="margin-top:10px">
+                    @foreach ($pluginOrder as $plugin)
+                        <label class="check">
+                            <input type="hidden" name="enabled[{{ $plugin }}]" value="0">
+                            <input type="checkbox" name="enabled[{{ $plugin }}]" value="1" @checked((bool) ($settings['enabled'][$plugin] ?? true))>
+                            {{ __('app.plugins.' . $plugin . '.name') }}
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.managesieve.name') }}</h2>
+                <div class="grid two">
+                    <label class="field">
+                        <span>{{ __('app.plugins.managesieve.host') }}</span>
+                        <input type="text" name="managesieve_host" value="{{ old('managesieve_host', $settings['managesieve']['host']) }}" placeholder="{{ $settings['managesieve']['host'] === '' ? 'Auto: IMAP host' : 'sieve.example.com' }}">
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.managesieve.port') }}</span>
+                        <input type="number" name="managesieve_port" value="{{ old('managesieve_port', $settings['managesieve']['port']) }}" min="1" max="65535" required>
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.managesieve.encryption') }}</span>
+                        <select name="managesieve_encryption" required>
+                            @foreach (['starttls', 'ssl', 'none'] as $value)
+                                <option value="{{ $value }}" @selected(old('managesieve_encryption', $settings['managesieve']['encryption']) === $value)>{{ __('app.plugins.encryption.' . $value) }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="managesieve_verify_tls" value="0">
+                    <input type="checkbox" name="managesieve_verify_tls" value="1" @checked((bool) old('managesieve_verify_tls', $settings['managesieve']['verify_tls']))>
+                    {{ __('app.plugins.managesieve.verify_tls') }}
+                </label>
+                <p class="small muted">{{ __('app.plugins.managesieve.host_help') }}</p>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.contextmenu.name') }}</h2>
+                <label class="field" style="max-width:320px">
+                    <span>{{ __('app.plugins.contextmenu.timeout') }}</span>
+                    <input type="number" name="contextmenu_timeout" value="{{ old('contextmenu_timeout', $settings['contextmenu']['mouseover_timeout']) }}" min="0" max="10000" required>
+                </label>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.infinitescroll.name') }}</h2>
+                <label class="check">
+                    <input type="hidden" name="infinitescroll_default" value="0">
+                    <input type="checkbox" name="infinitescroll_default" value="1" @checked((bool) old('infinitescroll_default', $settings['infinitescroll']['default']))>
+                    {{ __('app.plugins.infinitescroll.default') }}
+                </label>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.attachment_reminder.name') }}</h2>
+                <label class="check">
+                    <input type="hidden" name="attachment_reminder_default" value="0">
+                    <input type="checkbox" name="attachment_reminder_default" value="1" @checked((bool) old('attachment_reminder_default', $settings['attachment_reminder']['default']))>
+                    {{ __('app.plugins.attachment_reminder.default') }}
+                </label>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.acl.name') }}</h2>
+                <label class="check">
+                    <input type="hidden" name="acl_advanced_mode" value="0">
+                    <input type="checkbox" name="acl_advanced_mode" value="1" @checked((bool) old('acl_advanced_mode', $settings['acl']['advanced_mode']))>
+                    {{ __('app.plugins.acl.advanced') }}
+                </label>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.archive.name') }}</h2>
+                <label class="field" style="max-width:420px">
+                    <span>{{ __('app.plugins.archive.mailbox') }}</span>
+                    <input type="text" name="archive_mailbox" value="{{ old('archive_mailbox', $settings['archive']['mailbox']) }}" placeholder="Archive">
+                </label>
+                <p class="small muted">{{ __('app.plugins.archive.mailbox_help') }}</p>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.markasjunk.name') }}</h2>
+                <div class="grid two">
+                    <label class="field">
+                        <span>{{ __('app.plugins.markasjunk.spam_mailbox') }}</span>
+                        <input type="text" name="markasjunk_spam_mailbox" value="{{ old('markasjunk_spam_mailbox', $settings['markasjunk']['spam_mailbox']) }}" placeholder="Junk">
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.markasjunk.ham_mailbox') }}</span>
+                        <input type="text" name="markasjunk_ham_mailbox" value="{{ old('markasjunk_ham_mailbox', $settings['markasjunk']['ham_mailbox']) }}" placeholder="INBOX">
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.markasjunk.spam_flag') }}</span>
+                        <input type="text" name="markasjunk_spam_flag" value="{{ old('markasjunk_spam_flag', $settings['markasjunk']['spam_flag']) }}" placeholder="Junk">
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.markasjunk.ham_flag') }}</span>
+                        <input type="text" name="markasjunk_ham_flag" value="{{ old('markasjunk_ham_flag', $settings['markasjunk']['ham_flag']) }}" placeholder="NonJunk">
+                    </label>
+                </div>
+                <p class="small muted">{{ __('app.plugins.markasjunk.spam_mailbox_help') }}</p>
+
+                <div class="grid two" style="margin-top:10px">
+                    <label class="check">
+                        <input type="hidden" name="markasjunk_read_spam" value="0">
+                        <input type="checkbox" name="markasjunk_read_spam" value="1" @checked((bool) old('markasjunk_read_spam', $settings['markasjunk']['read_spam']))>
+                        {{ __('app.plugins.markasjunk.read_spam') }}
+                    </label>
+                    <label class="check">
+                        <input type="hidden" name="markasjunk_spam_only" value="0">
+                        <input type="checkbox" name="markasjunk_spam_only" value="1" @checked((bool) old('markasjunk_spam_only', $settings['markasjunk']['spam_only']))>
+                        {{ __('app.plugins.markasjunk.spam_only') }}
+                    </label>
+                    <label class="check">
+                        <input type="hidden" name="markasjunk_move_spam" value="0">
+                        <input type="checkbox" name="markasjunk_move_spam" value="1" @checked((bool) old('markasjunk_move_spam', $settings['markasjunk']['move_spam']))>
+                        {{ __('app.plugins.markasjunk.move_spam') }}
+                    </label>
+                    <label class="check">
+                        <input type="hidden" name="markasjunk_move_ham" value="0">
+                        <input type="checkbox" name="markasjunk_move_ham" value="1" @checked((bool) old('markasjunk_move_ham', $settings['markasjunk']['move_ham']))>
+                        {{ __('app.plugins.markasjunk.move_ham') }}
+                    </label>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.swipe.name') }}</h2>
+                <div class="grid two">
+                    @foreach (['left' => 'left', 'right' => 'right', 'down' => 'down'] as $direction => $translation)
+                        <label class="field">
+                            <span>{{ __('app.plugins.swipe.' . $translation) }}</span>
+                            <select name="swipe_{{ $direction }}" required>
+                                @foreach (($direction === 'down' ? $swipeDownActions : $swipeActions) as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('swipe_' . $direction, $settings['swipe'][$direction]) === $value)>{{ __('app.plugins.swipe_actions.' . $value) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.plugins.zipdownload.name') }}</h2>
+                <div class="grid two">
+                    <label class="field">
+                        <span>{{ __('app.plugins.zipdownload.attachments') }}</span>
+                        <input type="number" name="zipdownload_attachments" value="{{ old('zipdownload_attachments', $settings['zipdownload']['attachments']) }}" min="-1" max="1000" required>
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.zipdownload.selection') }}</span>
+                        <input type="text" name="zipdownload_selection" value="{{ old('zipdownload_selection', $settings['zipdownload']['selection']) }}" placeholder="50MB" required>
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.plugins.zipdownload.charset') }}</span>
+                        <input type="text" name="zipdownload_charset" value="{{ old('zipdownload_charset', $settings['zipdownload']['charset']) }}" placeholder="ISO-8859-1" required>
+                    </label>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
+            </div>
+        </form>
+    </div>
+@endsection

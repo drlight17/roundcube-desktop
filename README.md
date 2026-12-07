@@ -24,6 +24,9 @@ supported by NativePHP.
 - System/light/dark theme for the shell and the embedded Roundcube interface.
 - Bundled Roundcube extensions: ManageSieve, Infinite Scroll, ContextMenu,
   Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
+- Plugin backend settings are editable under Settings → Plugins: enable/disable
+  each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
+  folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.
 - No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
   About, Show/Hide, and Quit.
 - Settings and About are pages in the main window; no secondary app windows.
@@ -322,6 +325,25 @@ language under **Settings → Preferences → Language**. Selecting a language:
 
 Add another language by adding `lang/<code>/app.php` and a mapping in
 `AppLocale`.
+
+## Plugin settings
+
+Settings → **Plugins** exposes the backend configuration for the bundled
+extensions. All settings are global and are written into every account's
+generated Roundcube config:
+
+- enable or disable each plugin;
+- ManageSieve host/port/encryption and TLS verification;
+- ContextMenu hover delay;
+- Infinite Scroll and Attachment Reminder defaults;
+- ACL advanced mode;
+- Archive mailbox;
+- Mark-as-Junk mailboxes, flags, and learning/move behavior;
+- Swipe actions for the message list;
+- Zip Download attachment threshold, selection limit, and filename charset.
+
+Disabling a plugin removes it from the generated config; return to mail to reload
+the embedded Roundcube instance.
 
 ## Appearance
 

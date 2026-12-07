@@ -7,6 +7,7 @@
         <div class="topbar">
             <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.settings.plugins') }}">{{ __('app.plugins.title') }}</a>
             <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
 

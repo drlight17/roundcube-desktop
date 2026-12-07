@@ -76,6 +76,13 @@ class RoundcubeConfigWriterTest extends TestCase
         foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload'] as $plugin) {
             $this->assertStringContainsString("'{$plugin}'", $contents);
         }
+
+        $this->assertStringContainsString("\$config['managesieve_host'] = 'tls://imap.example.com:4190';", $contents);
+        $this->assertStringContainsString("\$config['contextmenu_mouseover_timeout'] = 400;", $contents);
+        $this->assertStringContainsString("\$config['use_infinite_scroll'] = true;", $contents);
+        $this->assertStringContainsString("\$config['attachment_reminder'] = true;", $contents);
+        $this->assertStringContainsString("\$config['acl_advanced_mode'] = false;", $contents);
+        $this->assertStringContainsString("\$config['zipdownload_selection'] = '50MB';", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');
