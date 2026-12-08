@@ -4,34 +4,6 @@
 
 @section('content')
     <div class="shell">
-        <aside class="account-sidebar" aria-label="{{ __('app.accounts') }}">
-            <div class="sidebar-title">{{ __('app.accounts') }}</div>
-
-            @foreach ($accounts as $account)
-                <a
-                    class="account-item @if ($account->getKey() === $currentAccount->getKey()) active @endif"
-                    href="{{ route('desktop.account', ['account' => $account]) }}"
-                    data-account-item
-                    data-id="{{ $account->getKey() }}"
-                    data-name="{{ $account->name }}"
-                >
-                    <img
-                        class="account-icon"
-                        src="{{ route('desktop.account.icon', ['account' => $account]) }}"
-                        alt=""
-                        loading="lazy"
-                    >
-                    <span class="account-name">{{ $account->name }}</span>
-                    <span class="account-count" @if (! $showAccountCounts || $account->unread_count <= 0) hidden @endif>{{ (int) $account->unread_count }}</span>
-                </a>
-            @endforeach
-
-            <a class="account-item account-add" href="{{ route('desktop.setup') }}">
-                <span class="account-icon account-add-icon">+</span>
-                <span class="account-name">{{ __('app.add_account') }}</span>
-            </a>
-        </aside>
-
         <div class="shell-main">
             <header class="toolbar">
                 <div class="brand">
@@ -86,7 +58,10 @@
             const total = document.getElementById('unread-total');
             const unreadLabel = @json(__('app.unread_suffix'));
             const appMenu = document.getElementById('app-menu');
+            const webmailFrame = document.getElementById('webmail');
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
+            const accountUrls = @json($accounts->mapWithKeys(fn ($account) => [(string) $account->getKey() => route('desktop.account', ['account' => $account])]));
+            const setupUrl = @json(route('desktop.setup'));
 
             document.addEventListener('click', (event) => {
                 if (appMenu && !appMenu.contains(event.target)) {
@@ -107,7 +82,29 @@
 
                 const data = event.data;
 
-                if (!data || data.type !== 'roundcube-theme' || !['light', 'dark'].includes(data.mode)) {
+                if (!data) {
+                    return;
+                }
+
+                if (data.type === 'desktop-switch-account') {
+                    const url = accountUrls[String(data.accountId)];
+
+                    if (url) {
+                        window.showPageLoader?.();
+                        window.location.href = url;
+                    }
+
+                    return;
+                }
+
+                if (data.type === 'desktop-add-account') {
+                    window.showPageLoader?.();
+                    window.location.href = setupUrl;
+
+                    return;
+                }
+
+                if (data.type !== 'roundcube-theme' || !['light', 'dark'].includes(data.mode)) {
                     return;
                 }
 
@@ -159,16 +156,6 @@
                 });
             });
 
-            const renderAccount = (id, unread, showCount) => {
-                const item = document.querySelector(`[data-account-item][data-id="${id}"]`);
-                const count = item?.querySelector('.account-count');
-
-                if (count) {
-                    count.textContent = unread;
-                    count.hidden = !showCount || unread <= 0;
-                }
-            };
-
             const refreshStatus = async () => {
                 try {
                     const response = await fetch('{{ route('desktop.status') }}', {
@@ -197,7 +184,11 @@
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
 
-                    data.accounts.forEach((account) => renderAccount(account.id, account.unread, data.display.accounts));
+                    webmailFrame?.contentWindow?.postMessage({
+                        type: 'desktop-accounts',
+                        accounts: data.accounts,
+                        display: data.display,
+                    }, '*');
                 } catch (error) {
                     // The status endpoint is optional; ignore transient failures.
                 }

@@ -31,7 +31,8 @@ supported by NativePHP.
 - Compose and message views open in separate windows with Roundcube's task menu
   hidden; the in-page “open in new window” links are suppressed and the windows
   have a visible close button.
-- Left account sidebar with each account's mail-server icon and unread badge.
+- Account switcher in the Roundcube menu header: provider icon with the
+  current unread count, an account dropdown, and an Add-account entry.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
   domain.
 - Optional external-sender, spam and SPF warning banners in messages.

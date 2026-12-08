@@ -58,6 +58,8 @@ class RoundcubeConfigWriter
             'desktop_provider_icon' => $this->providerIconEnabled(),
             'desktop_provider_domain' => $this->providerDomain($account),
             'desktop_provider_label' => $this->providerLabel($account),
+            'desktop_account_id' => $account->getKey(),
+            'desktop_accounts' => $this->desktopAccounts($account),
             'max_message_size' => $account->smtp_max_message_size ? (string) $account->smtp_max_message_size : '100M',
             'desktop_auth' => [
                 'token' => $account->desktop_token,
@@ -220,6 +222,26 @@ class RoundcubeConfigWriter
         }
 
         return $config;
+    }
+
+    /**
+     * @return array<int, array{id:int,name:string,unread:int,domain:string,label:string}>
+     */
+    protected function desktopAccounts(Account $account): array
+    {
+        try {
+            $accounts = Account::query()->orderBy('sort_order')->orderBy('id')->get();
+        } catch (\Throwable) {
+            $accounts = collect([$account]);
+        }
+
+        return $accounts->map(fn (Account $item) => [
+            'id' => (int) $item->getKey(),
+            'name' => (string) $item->name,
+            'unread' => (int) $item->unread_count,
+            'domain' => $this->providerDomain($item),
+            'label' => $this->providerLabel($item),
+        ])->values()->all();
     }
 
     protected function providerIconEnabled(): bool

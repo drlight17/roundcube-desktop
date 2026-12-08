@@ -26,6 +26,10 @@ class desktop_auth extends rcube_plugin
 
     private string $providerLabel = '';
 
+    private int $currentAccountId = 0;
+
+    private array $accounts = [];
+
     public function init(): void
     {
         $config = rcmail::get_instance()->config;
@@ -34,7 +38,10 @@ class desktop_auth extends rcube_plugin
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
         $this->providerDomain = strtolower(trim((string) $config->get('desktop_provider_domain', '')));
         $this->providerLabel = strtolower(trim((string) $config->get('desktop_provider_label', '')));
+        $this->currentAccountId = (int) $config->get('desktop_account_id', 0);
+        $this->accounts = (array) $config->get('desktop_accounts', []);
 
+        $this->add_texts('localization/');
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
         $this->add_hook('login_after', [$this, 'on_login_after']);
@@ -44,45 +51,80 @@ class desktop_auth extends rcube_plugin
         $this->include_stylesheet('desktop.css');
         $this->include_script('desktop.js');
 
-        if ($this->providerIcon) {
-            $this->add_hook('template_object_logo', [$this, 'on_logo']);
-        }
+        $this->add_hook('template_object_logo', [$this, 'on_logo']);
     }
 
     public function on_logo(array $args): array
     {
-        $icon = $this->providerIconData();
-
-        if ($icon === null) {
+        if (empty($_SESSION['user_id']) || $this->accounts === []) {
             return $args;
         }
 
-        $uri = 'data:' . $icon['mime'] . ';base64,' . base64_encode($icon['data']);
-        $content = (string) ($args['content'] ?? '');
+        $current = null;
 
-        $content = preg_replace('/src="[^"]*"/', 'src="' . $uri . '"', $content, 1);
-        $content = preg_replace(
-            '/<img\s+/i',
-            '<img style="display:inline-block !important;width:auto;height:auto;max-width:32px;max-height:32px;object-fit:contain;" ',
-            $content,
-            1
-        );
+        foreach ($this->accounts as $account) {
+            if ((int) ($account['id'] ?? 0) === $this->currentAccountId) {
+                $current = $account;
+                break;
+            }
+        }
 
-        $args['src'] = $uri;
+        $current ??= reset($this->accounts);
+        $currentId = (int) ($current['id'] ?? 0);
+        $currentIcon = $this->accountIcon($current);
+        $currentUnread = (int) ($current['unread'] ?? 0);
+
+        $html = '<div class="desktop-accounts" id="desktop-accounts" data-current-account="' . $currentId . '">';
+        $html .= '<button type="button" class="desktop-accounts-toggle" aria-label="' . rcube::Q($this->gettext('desktop_accounts')) . '" aria-expanded="false">';
+        $html .= '<img class="desktop-accounts-icon" src="' . $this->dataUri($currentIcon) . '" alt="">';
+        $html .= '<span class="desktop-accounts-badge" data-account-badge' . ($currentUnread > 0 ? '' : ' hidden') . '>' . $currentUnread . '</span>';
+        $html .= '</button>';
+        $html .= '<div class="desktop-accounts-menu" hidden>';
+
+        foreach ($this->accounts as $account) {
+            $id = (int) ($account['id'] ?? 0);
+            $unread = (int) ($account['unread'] ?? 0);
+            $icon = $this->accountIcon($account);
+
+            $html .= '<button type="button" class="desktop-account-item' . ($id === $currentId ? ' selected' : '') . '" data-account-id="' . $id . '" data-account-unread="' . $unread . '">';
+            $html .= '<img class="desktop-account-icon" src="' . $this->dataUri($icon) . '" alt="">';
+            $html .= '<span class="desktop-account-name">' . rcube::Q((string) ($account['name'] ?? '')) . '</span>';
+            $html .= '<span class="desktop-account-count" data-account-count="' . $id . '"' . ($unread > 0 ? '' : ' hidden') . '>' . $unread . '</span>';
+            $html .= '</button>';
+        }
+
+        $html .= '<div class="desktop-accounts-separator"></div>';
+        $html .= '<button type="button" class="desktop-account-item desktop-account-add" data-add-account>+ ' . rcube::Q($this->gettext('desktop_add_account')) . '</button>';
+        $html .= '</div></div>';
+
+        $args['content'] = $html;
+        $args['src'] = '';
         $args['alt'] = '';
-        $args['content'] = $content;
 
         return $args;
+    }
+
+    private function accountIcon(array $account): array
+    {
+        return $this->providerIconFor(
+            (string) ($account['domain'] ?? ''),
+            (string) ($account['label'] ?? '')
+        );
+    }
+
+    private function dataUri(array $icon): string
+    {
+        return 'data:' . $icon['mime'] . ';base64,' . base64_encode($icon['data']);
     }
 
     /**
      * @return array{data: string, mime: string}|null
      */
-    private function providerIconData(): ?array
+    private function providerIconFor(string $domain, string $label): array
     {
         $domainBases = array_values(array_unique(array_filter([
-            $this->providerDomain,
-            $this->providerLabel,
+            strtolower(trim($domain)),
+            strtolower(trim($label)),
         ])));
 
         $domains = [];
@@ -120,7 +162,7 @@ class desktop_auth extends rcube_plugin
         }
 
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
-            return $this->fallbackIcon();
+            return $this->fallbackIcon(strtolower(trim($label)));
         }
 
         $context = stream_context_create([
@@ -239,9 +281,9 @@ class desktop_auth extends rcube_plugin
         return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
     }
 
-    private function fallbackIcon(): array
+    private function fallbackIcon(string $label = ''): array
     {
-        $label = $this->providerLabel !== '' ? $this->providerLabel : $this->providerDomain;
+        $label = $label !== '' ? $label : ($this->providerLabel !== '' ? $this->providerLabel : $this->providerDomain);
         $letter = mb_strtoupper(mb_substr($label, 0, 1, 'UTF-8'), 'UTF-8');
         $letter = $letter !== '' ? $letter : '?';
 

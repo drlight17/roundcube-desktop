@@ -110,3 +110,147 @@ html.dark-mode #message-content .notice.error {
 .desktop-window-close:hover {
     background: #ef4444;
 }
+
+/* Account switcher in the menu popover header. */
+.desktop-accounts {
+    position: relative;
+}
+
+.desktop-accounts-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.desktop-accounts-toggle:hover {
+    background: rgba(127, 127, 127, .14);
+}
+
+.desktop-accounts-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: contain;
+}
+
+.desktop-accounts-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.desktop-accounts-badge[hidden] {
+    display: none;
+}
+
+.desktop-accounts-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 1000;
+    width: 250px;
+    max-height: 60vh;
+    overflow: auto;
+    display: grid;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    background: #fff;
+    color: #111827;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .25);
+}
+
+html.dark-mode .desktop-accounts-menu {
+    border-color: #374151;
+    background: #1f2937;
+    color: #e5e7eb;
+}
+
+.desktop-accounts-menu[hidden] {
+    display: none;
+}
+
+.desktop-account-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.desktop-account-item:hover,
+.desktop-account-item.selected {
+    background: rgba(59, 130, 246, .14);
+}
+
+.desktop-account-icon {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    object-fit: contain;
+    background: rgba(127, 127, 127, .12);
+}
+
+.desktop-account-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.desktop-account-count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #3b82f6;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+
+.desktop-account-count[hidden] {
+    display: none;
+}
+
+.desktop-accounts-separator {
+    height: 1px;
+    margin: 4px 2px;
+    background: rgba(127, 127, 127, .25);
+}
+
+.desktop-account-add {
+    color: #2563eb;
+}

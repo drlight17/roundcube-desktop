@@ -62,3 +62,99 @@
         addCloseButton();
     }
 })();
+
+/* Account switcher in the Roundcube popover header. */
+(function () {
+    'use strict';
+
+    const setup = () => {
+        const root = document.getElementById('desktop-accounts');
+
+        if (!root || root.dataset.ready === '1') {
+            return;
+        }
+
+        root.dataset.ready = '1';
+
+        const toggle = root.querySelector('.desktop-accounts-toggle');
+        const menu = root.querySelector('.desktop-accounts-menu');
+        const currentId = Number(root.dataset.currentAccount || 0);
+
+        const close = () => {
+            menu.hidden = true;
+            toggle?.setAttribute('aria-expanded', 'false');
+        };
+
+        toggle?.addEventListener('click', (event) => {
+            event.stopPropagation();
+            menu.hidden = !menu.hidden;
+            toggle.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!root.contains(event.target)) {
+                close();
+            }
+        });
+
+        root.querySelectorAll('[data-account-id]').forEach((item) => {
+            item.addEventListener('click', () => {
+                close();
+                window.parent.postMessage({
+                    type: 'desktop-switch-account',
+                    accountId: Number(item.dataset.accountId),
+                }, '*');
+            });
+        });
+
+        root.querySelector('[data-add-account]')?.addEventListener('click', () => {
+            close();
+            window.parent.postMessage({ type: 'desktop-add-account' }, '*');
+        });
+
+        window.addEventListener('message', (event) => {
+            const data = event.data;
+
+            if (!data || data.type !== 'desktop-accounts' || !Array.isArray(data.accounts)) {
+                return;
+            }
+
+            const showCounts = data.display?.accounts !== false;
+            let currentUnread = 0;
+
+            data.accounts.forEach((account) => {
+                const id = Number(account.id);
+                const unread = Number(account.unread || 0);
+                const count = root.querySelector(`[data-account-count="${id}"]`);
+
+                if (count) {
+                    count.textContent = unread;
+                    count.hidden = !showCounts || unread <= 0;
+                }
+
+                const item = root.querySelector(`[data-account-id="${id}"]`);
+
+                if (item) {
+                    item.dataset.accountUnread = unread;
+                }
+
+                if (id === currentId) {
+                    currentUnread = unread;
+                }
+            });
+
+            const badge = root.querySelector('[data-account-badge]');
+
+            if (badge) {
+                badge.textContent = currentUnread;
+                badge.hidden = currentUnread <= 0;
+            }
+        });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setup);
+    } else {
+        setup();
+    }
+})();
