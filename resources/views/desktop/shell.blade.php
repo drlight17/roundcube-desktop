@@ -4,69 +4,85 @@
 
 @section('content')
     <div class="shell">
-        <header class="toolbar">
-            <div class="brand">
-                <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
-                <span>Roundcube Desktop</span>
-            </div>
+        <aside class="account-sidebar" aria-label="{{ __('app.accounts') }}">
+            <div class="sidebar-title">{{ __('app.accounts') }}</div>
 
-            <span class="label">{{ __('app.account') }}</span>
-            <select id="account-switcher" aria-label="{{ __('app.selected_account') }}">
-                @foreach ($accounts as $account)
-                    <option
-                        value="{{ route('desktop.account', ['account' => $account]) }}"
-                        data-id="{{ $account->getKey() }}"
-                        data-name="{{ $account->name }}"
-                        data-unread="{{ (int) $account->unread_count }}"
-                        @selected($account->getKey() === $currentAccount->getKey())
-                    >{{ $account->name }}{{ $showAccountCounts && $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '' }}</option>
-                @endforeach
-            </select>
+            @foreach ($accounts as $account)
+                <a
+                    class="account-item @if ($account->getKey() === $currentAccount->getKey()) active @endif"
+                    href="{{ route('desktop.account', ['account' => $account]) }}"
+                    data-account-item
+                    data-id="{{ $account->getKey() }}"
+                    data-name="{{ $account->name }}"
+                >
+                    <img
+                        class="account-icon"
+                        src="{{ route('desktop.account.icon', ['account' => $account]) }}"
+                        alt=""
+                        loading="lazy"
+                    >
+                    <span class="account-name">{{ $account->name }}</span>
+                    <span class="account-count" @if (! $showAccountCounts || $account->unread_count <= 0) hidden @endif>{{ (int) $account->unread_count }}</span>
+                </a>
+            @endforeach
 
-            <span class="spacer"></span>
+            <a class="account-item account-add" href="{{ route('desktop.setup') }}">
+                <span class="account-icon account-add-icon">+</span>
+                <span class="account-name">{{ __('app.add_account') }}</span>
+            </a>
+        </aside>
 
-            <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
-
-            <span class="zoom-controls">
-                <button type="button" class="btn small ghost" data-zoom="out" aria-label="{{ __('app.zoom_out') }}" title="{{ __('app.zoom_out') }}">−</button>
-                <button type="button" class="btn small ghost" data-zoom="in" aria-label="{{ __('app.zoom_in') }}" title="{{ __('app.zoom_in') }}">+</button>
-            </span>
-
-            <button type="button" class="btn small ghost" onclick="window.showPageLoader?.(); window.location.reload()">{{ __('app.reload') }}</button>
-
-            <details class="app-menu" id="app-menu">
-                <summary class="btn small ghost app-menu-toggle" aria-label="{{ __('app.menu.label') }}">☰</summary>
-                <div class="app-menu-menu">
-                    <a href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
-                    <a href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
-                    <a href="{{ route('desktop.about') }}">{{ __('app.menu.about') }}</a>
-                    <button type="button" data-app-action="{{ route('desktop.window.toggle') }}">{{ __('app.menu.show_hide') }}</button>
-                    <button type="button" data-app-action="{{ route('desktop.quit') }}">{{ __('app.menu.quit') }}</button>
+        <div class="shell-main">
+            <header class="toolbar">
+                <div class="brand">
+                    <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
+                    <span>Roundcube Desktop</span>
                 </div>
-            </details>
-        </header>
 
-        @if (session('status'))
-            <div class="alert success">{{ session('status') }}</div>
-        @endif
+                <span class="spacer"></span>
 
-        @if (session('roundcube_warning'))
-            <div class="alert warning">{{ session('roundcube_warning') }}</div>
-        @endif
+                <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
 
-        <div class="webmail">
-            <iframe
-                id="webmail"
-                src="{{ $iframeUrl }}"
-                title="Roundcube Webmail"
-                allow="clipboard-read; clipboard-write; notifications"
-            ></iframe>
+                <span class="zoom-controls">
+                    <button type="button" class="btn small ghost" data-zoom="out" aria-label="{{ __('app.zoom_out') }}" title="{{ __('app.zoom_out') }}">−</button>
+                    <button type="button" class="btn small ghost" data-zoom="in" aria-label="{{ __('app.zoom_in') }}" title="{{ __('app.zoom_in') }}">+</button>
+                </span>
+
+                <button type="button" class="btn small ghost" onclick="window.showPageLoader?.(); window.location.reload()">{{ __('app.reload') }}</button>
+
+                <details class="app-menu" id="app-menu">
+                    <summary class="btn small ghost app-menu-toggle" aria-label="{{ __('app.menu.label') }}">☰</summary>
+                    <div class="app-menu-menu">
+                        <a href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
+                        <a href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
+                        <a href="{{ route('desktop.about') }}">{{ __('app.menu.about') }}</a>
+                        <button type="button" data-app-action="{{ route('desktop.window.toggle') }}">{{ __('app.menu.show_hide') }}</button>
+                        <button type="button" data-app-action="{{ route('desktop.quit') }}">{{ __('app.menu.quit') }}</button>
+                    </div>
+                </details>
+            </header>
+
+            @if (session('status'))
+                <div class="alert success">{{ session('status') }}</div>
+            @endif
+
+            @if (session('roundcube_warning'))
+                <div class="alert warning">{{ session('roundcube_warning') }}</div>
+            @endif
+
+            <div class="webmail">
+                <iframe
+                    id="webmail"
+                    src="{{ $iframeUrl }}"
+                    title="Roundcube Webmail"
+                    allow="clipboard-read; clipboard-write; notifications"
+                ></iframe>
+            </div>
         </div>
     </div>
 
     @push('scripts')
         <script>
-            const switcher = document.getElementById('account-switcher');
             const total = document.getElementById('unread-total');
             const unreadLabel = @json(__('app.unread_suffix'));
             const appMenu = document.getElementById('app-menu');
@@ -143,20 +159,14 @@
                 });
             });
 
-            switcher.addEventListener('change', () => {
-                window.showPageLoader?.();
-                window.location.href = switcher.value;
-            });
-
             const renderAccount = (id, unread, showCount) => {
-                const option = switcher.querySelector(`option[data-id="${id}"]`);
+                const item = document.querySelector(`[data-account-item][data-id="${id}"]`);
+                const count = item?.querySelector('.account-count');
 
-                if (!option) {
-                    return;
+                if (count) {
+                    count.textContent = unread;
+                    count.hidden = !showCount || unread <= 0;
                 }
-
-                option.dataset.unread = unread;
-                option.textContent = option.dataset.name + (showCount && unread > 0 ? ` (${unread})` : '');
             };
 
             const refreshStatus = async () => {
@@ -186,7 +196,6 @@
 
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
-                    document.title = `${switcher.options[switcher.selectedIndex]?.dataset.name || 'Roundcube'} — Roundcube Desktop`;
 
                     data.accounts.forEach((account) => renderAccount(account.id, account.unread, data.display.accounts));
                 } catch (error) {

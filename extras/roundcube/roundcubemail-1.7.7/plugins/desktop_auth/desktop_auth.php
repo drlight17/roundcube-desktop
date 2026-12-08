@@ -24,6 +24,8 @@ class desktop_auth extends rcube_plugin
 
     private string $providerDomain = '';
 
+    private string $providerLabel = '';
+
     public function init(): void
     {
         $config = rcmail::get_instance()->config;
@@ -31,6 +33,7 @@ class desktop_auth extends rcube_plugin
         $this->theme = (string) $config->get('desktop_theme', 'system');
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
         $this->providerDomain = strtolower(trim((string) $config->get('desktop_provider_domain', '')));
+        $this->providerLabel = strtolower(trim((string) $config->get('desktop_provider_label', '')));
 
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
@@ -77,11 +80,10 @@ class desktop_auth extends rcube_plugin
      */
     private function providerIconData(): ?array
     {
-        $domain = $this->providerDomain;
-
-        if (!preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain)) {
-            return null;
-        }
+        $domains = array_values(array_unique(array_filter([
+            $this->providerDomain,
+            $this->providerLabel,
+        ])));
 
         $cacheDir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\')
             . '/desktop-provider-icons';
@@ -90,7 +92,7 @@ class desktop_auth extends rcube_plugin
             @mkdir($cacheDir, 0700, true);
         }
 
-        $cache = $cacheDir . '/' . sha1('provider-v1|' . $domain);
+        $cache = $cacheDir . '/' . sha1('provider-v2|' . implode('|', $domains));
         $miss = $cache . '.miss';
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
@@ -106,7 +108,7 @@ class desktop_auth extends rcube_plugin
         }
 
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
-            return null;
+            return $this->fallbackIcon();
         }
 
         $context = stream_context_create([
@@ -122,38 +124,66 @@ class desktop_auth extends rcube_plugin
             ],
         ]);
 
-        foreach ([
-            'https://' . $domain . '/apple-touch-icon.png',
-            'https://' . $domain . '/apple-touch-icon-precomposed.png',
-            'https://' . $domain . '/favicon.ico',
-        ] as $url) {
-            $data = $this->download($url, $context);
-
-            if ($data === null || $data === '') {
+        foreach ($domains as $domain) {
+            if (!preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/i', $domain)) {
                 continue;
             }
 
-            $mime = $this->imageMime($data);
+            foreach ([
+                'https://' . $domain . '/apple-touch-icon.png',
+                'https://' . $domain . '/apple-touch-icon-precomposed.png',
+                'https://' . $domain . '/favicon.ico',
+            ] as $url) {
+                $data = $this->download($url, $context);
 
-            if ($mime === null) {
-                continue;
+                if ($data === null || $data === '') {
+                    continue;
+                }
+
+                $mime = $this->imageMime($data);
+
+                if ($mime === null) {
+                    continue;
+                }
+
+                if (is_dir($cacheDir)) {
+                    $tmp = $cache . '.' . bin2hex(random_bytes(4));
+                    @file_put_contents($tmp, $data, LOCK_EX);
+                    @rename($tmp, $cache);
+                    @unlink($miss);
+                }
+
+                return ['data' => $data, 'mime' => $mime];
             }
-
-            if (is_dir($cacheDir)) {
-                $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                @file_put_contents($tmp, $data, LOCK_EX);
-                @rename($tmp, $cache);
-                @unlink($miss);
-            }
-
-            return ['data' => $data, 'mime' => $mime];
         }
 
         if (is_dir($cacheDir)) {
             @touch($miss);
         }
 
-        return null;
+        return $this->fallbackIcon();
+    }
+
+    /**
+     * @return array{data: string, mime: string}
+     */
+    private function fallbackIcon(): array
+    {
+        $label = $this->providerLabel !== '' ? $this->providerLabel : $this->providerDomain;
+        $letter = mb_strtoupper(mb_substr($label, 0, 1, 'UTF-8'), 'UTF-8');
+        $letter = $letter !== '' ? $letter : '?';
+
+        $hash = sha1('provider|' . $label);
+        $hue = hexdec(substr($hash, 0, 4)) % 360;
+
+        return [
+            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+                . '<circle cx="32" cy="32" r="32" fill="hsl(' . $hue . ',58%,55%)"/>'
+                . '<text x="32" y="43" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#fff">'
+                . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
+                . '</text></svg>',
+            'mime' => 'image/svg+xml',
+        ];
     }
 
     private function download(string $url, mixed $context): ?string

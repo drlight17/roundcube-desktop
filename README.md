@@ -29,7 +29,9 @@ supported by NativePHP.
   available as **Default zoom** in Preferences, updated by the buttons and
   reapplied on every window load, account switch, and launch.
 - Compose and message views open in separate windows with Roundcube's task menu
-  hidden; the in-page “open in new window” links are suppressed.
+  hidden; the in-page “open in new window” links are suppressed and the windows
+  have a visible close button.
+- Left account sidebar with each account's mail-server icon and unread badge.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
   domain.
 - Optional external-sender, spam and SPF warning banners in messages.
@@ -397,7 +399,9 @@ the next shell load.
 ## Appearance
 
 Preferences also include **Use the mail server's icon in place of the Roundcube
-logo**, which loads the account domain's apple-touch-icon/favicon and caches it.
+logo**, which loads the IMAP/email domain's apple-touch-icon/favicon and caches
+it. When no favicon is available, it falls back to a stable coloured initial so
+the icon is always visible.
 
 Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
 Theme**. The shell applies the theme immediately; `System` follows the OS.

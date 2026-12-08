@@ -275,10 +275,107 @@
 
         .shell {
             display: flex;
-            flex-direction: column;
+            flex-direction: row;
             height: 100vh;
             padding: 10px;
             gap: 10px;
+        }
+
+        .shell-main {
+            display: flex;
+            flex: 1;
+            min-width: 0;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .account-sidebar {
+            display: flex;
+            flex: 0 0 230px;
+            width: 230px;
+            flex-direction: column;
+            gap: 6px;
+            padding: 10px;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: rgba(16, 26, 44, .94);
+        }
+
+        html[data-theme="light"] .account-sidebar {
+            background: rgba(255, 255, 255, .94);
+        }
+
+        .sidebar-title {
+            padding: 4px 8px 8px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+
+        .account-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: var(--text);
+            text-decoration: none;
+            font-size: 13px;
+        }
+
+        .account-item:hover {
+            background: rgba(96, 165, 250, .10);
+            text-decoration: none;
+        }
+
+        .account-item.active {
+            border-color: rgba(96, 165, 250, .45);
+            background: rgba(59, 130, 246, .14);
+        }
+
+        .account-icon {
+            flex: 0 0 auto;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: rgba(127, 127, 127, .12);
+        }
+
+        .account-add-icon {
+            display: grid;
+            place-items: center;
+            border: 1px dashed var(--border);
+            color: var(--muted);
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .account-name {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        .account-count {
+            display: inline-flex;
+            min-width: 20px;
+            height: 20px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 999px;
+            padding: 0 6px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
         }
 
         .toolbar {

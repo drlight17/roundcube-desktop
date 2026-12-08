@@ -37,6 +37,7 @@
             <div class="list">
                 @forelse ($accounts as $account)
                     <div class="list-item">
+                        <img class="account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="" loading="lazy">
                         <div class="grow">
                             <div class="name">{{ $account->name }}</div>
                             <div class="meta">

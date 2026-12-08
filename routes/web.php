@@ -23,6 +23,7 @@ Route::get('/accounts/{account}/message/{uid}/{mailbox?}', [ShellController::cla
     ->whereNumber('uid')
     ->name('desktop.message');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
+Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
 
 Route::post('/desktop/window/toggle', [DesktopController::class, 'toggleWindow'])->name('desktop.window.toggle');
 Route::post('/desktop/quit', [DesktopController::class, 'quit'])->name('desktop.quit');

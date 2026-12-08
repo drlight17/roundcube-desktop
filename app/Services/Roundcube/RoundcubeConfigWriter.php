@@ -57,6 +57,7 @@ class RoundcubeConfigWriter
             'message_extwin' => true,
             'desktop_provider_icon' => $this->providerIconEnabled(),
             'desktop_provider_domain' => $this->providerDomain($account),
+            'desktop_provider_label' => $this->providerLabel($account),
             'max_message_size' => $account->smtp_max_message_size ? (string) $account->smtp_max_message_size : '100M',
             'desktop_auth' => [
                 'token' => $account->desktop_token,
@@ -232,16 +233,15 @@ class RoundcubeConfigWriter
 
     protected function providerDomain(Account $account): string
     {
-        $domain = $this->domainFromEmail($account->email);
-
-        if ($domain !== null) {
-            return $domain;
-        }
-
         $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $account->imap_host) ?? $account->imap_host;
         $host = preg_replace('#[:/].*$#', '', $host) ?? $host;
 
         return strtolower((string) $host);
+    }
+
+    protected function providerLabel(Account $account): string
+    {
+        return $this->domainFromEmail($account->email) ?? $this->providerDomain($account);
     }
 
     protected function orgEmailRegex(Account $account): string

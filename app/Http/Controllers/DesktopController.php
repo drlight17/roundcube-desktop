@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\DesktopActions;
+use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\UiZoom;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use Illuminate\Http\Request;
@@ -101,6 +102,15 @@ class DesktopController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    public function accountIcon(Account $account, ProviderIcon $icons)
+    {
+        $icon = $icons->forAccount($account);
+
+        return response($icon['data'])
+            ->header('Content-Type', $icon['mime'])
+            ->header('Cache-Control', 'public, max-age=86400');
     }
 
     public function quit()
