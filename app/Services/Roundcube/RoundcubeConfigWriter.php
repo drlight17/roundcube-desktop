@@ -55,9 +55,6 @@ class RoundcubeConfigWriter
             'min_refresh_interval' => 30,
             'compose_extwin' => true,
             'message_extwin' => true,
-            'desktop_provider_icon' => $this->providerIconEnabled(),
-            'desktop_provider_domain' => $this->providerDomain($account),
-            'desktop_provider_label' => $this->providerLabel($account),
             'desktop_account_id' => $account->getKey(),
             'desktop_accounts' => $this->desktopAccounts($account),
             'max_message_size' => $account->smtp_max_message_size ? (string) $account->smtp_max_message_size : '100M',
@@ -239,8 +236,7 @@ class RoundcubeConfigWriter
             'id' => (int) $item->getKey(),
             'name' => (string) $item->name,
             'unread' => (int) $item->unread_count,
-            'domain' => $this->providerDomain($item),
-            'label' => $this->providerLabel($item),
+            'icon' => route('desktop.account.icon', ['account' => $item]),
         ])->values()->all();
     }
 

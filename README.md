@@ -402,8 +402,9 @@ the next shell load.
 Preferences also include **Use the mail server's icon in place of the Roundcube
 logo**, which discovers icons declared by the site plus the apex/`www`
 apple-touch-icon and favicon paths, caching the result. When no icon can be
-fetched, the account icon slot is left empty rather than showing a generated
-placeholder.
+fetched — or when the option is disabled — a generated coloured-initial icon is
+used. The Roundcube switcher and the Settings account list both load the same
+icon endpoint, so they always match.
 
 Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
 Theme**. The shell applies the theme immediately; `System` follows the OS.

@@ -110,7 +110,7 @@ class DesktopController extends Controller
 
         return response($icon['data'])
             ->header('Content-Type', $icon['mime'])
-            ->header('Cache-Control', 'public, max-age=86400');
+            ->header('Cache-Control', 'no-cache, max-age=0, must-revalidate');
     }
 
     public function quit()

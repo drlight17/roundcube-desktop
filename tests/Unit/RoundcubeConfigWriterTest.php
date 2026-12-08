@@ -117,8 +117,6 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['max_message_size'] = '100M';", $contents);
         $this->assertStringContainsString("\$config['compose_extwin'] = true;", $contents);
         $this->assertStringContainsString("\$config['message_extwin'] = true;", $contents);
-        $this->assertStringContainsString("\$config['desktop_provider_icon'] = true;", $contents);
-        $this->assertStringContainsString("\$config['desktop_provider_domain'] = 'imap.example.com';", $contents);
         $this->assertStringContainsString("\$config['desktop_banner_external'] = true;", $contents);
         $this->assertStringContainsString("\$config['desktop_banner_spam'] = true;", $contents);
         $this->assertStringContainsString("\$config['desktop_banner_spf'] = true;", $contents);

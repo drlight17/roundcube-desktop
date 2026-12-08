@@ -3,6 +3,7 @@
 namespace App\Services\Desktop;
 
 use App\Models\Account;
+use App\Models\Setting;
 use Illuminate\Support\Facades\File;
 use Throwable;
 
@@ -14,6 +15,17 @@ class ProviderIcon
     public function forAccount(Account $account): array
     {
         $domains = $this->domains($account);
+
+        try {
+            $useFavicon = Setting::bool('provider_icon', true);
+        } catch (Throwable) {
+            $useFavicon = true;
+        }
+
+        if (!$useFavicon) {
+            return $this->fallback($account, $domains);
+        }
+
         $cacheDir = storage_path('roundcube-desktop/provider-icons');
         File::ensureDirectoryExists($cacheDir, 0700, true);
 
@@ -214,8 +226,17 @@ class ProviderIcon
      */
     protected function fallback(Account $account, array $domains): array
     {
+        $label = $domains[1] ?? $domains[0] ?? (string) $account->name;
+        $letter = mb_strtoupper(mb_substr($label !== '' ? $label : (string) $account->name, 0, 1, 'UTF-8'), 'UTF-8');
+        $letter = $letter !== '' ? $letter : '?';
+        $hue = hexdec(substr(sha1('provider|' . $label), 0, 4)) % 360;
+
         return [
-            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="none"/></svg>',
+            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+                . '<circle cx="32" cy="32" r="32" fill="hsl(' . $hue . ',58%,55%)"/>'
+                . '<text x="32" y="43" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#fff">'
+                . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
+                . '</text></svg>',
             'mime' => 'image/svg+xml',
         ];
     }
