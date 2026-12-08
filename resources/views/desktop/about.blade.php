@@ -30,11 +30,36 @@
             </dl>
 
             <div class="actions" style="justify-content:center; margin-top:24px">
-                <a class="btn" href="https://github.com/drlight17/roundcube-desktop" target="_blank" rel="noreferrer">{{ __('app.about.project') }}</a>
-                <a class="btn" href="https://roundcube.net" target="_blank" rel="noreferrer">{{ __('app.about.website') }}</a>
+                <a class="btn" href="https://github.com/drlight17/roundcube-desktop" data-external-url="https://github.com/drlight17/roundcube-desktop" rel="noreferrer">{{ __('app.about.project') }}</a>
+                <a class="btn" href="https://roundcube.net" data-external-url="https://roundcube.net" rel="noreferrer">{{ __('app.about.website') }}</a>
             </div>
 
             <p class="footer-note">{{ __('app.about.footer') }}</p>
         </div>
     </div>
+    @push('scripts')
+        <script>
+            document.querySelectorAll('[data-external-url]').forEach((link) => {
+                link.addEventListener('click', async (event) => {
+                    event.preventDefault();
+
+                    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                    if (!token) {
+                        return;
+                    }
+
+                    await fetch('{{ route('desktop.open-external') }}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': token,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ url: link.dataset.externalUrl }),
+                    }).catch(() => {});
+                });
+            });
+        </script>
+    @endpush
 @endsection

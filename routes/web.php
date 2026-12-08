@@ -25,6 +25,7 @@ Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('de
 
 Route::post('/desktop/window/toggle', [DesktopController::class, 'toggleWindow'])->name('desktop.window.toggle');
 Route::post('/desktop/quit', [DesktopController::class, 'quit'])->name('desktop.quit');
+Route::post('/desktop/open-external', [DesktopController::class, 'openExternal'])->name('desktop.open-external');
 Route::post('/desktop/theme', [DesktopController::class, 'theme'])->name('desktop.theme');
 Route::post('/desktop/zoom', [DesktopController::class, 'zoom'])->name('desktop.zoom');
 Route::post('/desktop/zoom/apply', [DesktopController::class, 'applyZoom'])->name('desktop.zoom.apply');

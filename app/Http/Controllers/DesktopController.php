@@ -11,6 +11,7 @@ use App\Services\Roundcube\RoundcubeConfigWriter;
 use Illuminate\Http\Request;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\App;
+use Native\Desktop\Facades\Shell;
 use Native\Desktop\Facades\System;
 use Native\Desktop\Facades\Window;
 
@@ -77,6 +78,29 @@ class DesktopController extends Controller
         }
 
         return response()->json(['zoom' => $factor]);
+    }
+
+    public function openExternal(Request $request)
+    {
+        $validated = $request->validate([
+            'url' => ['required', 'url:http,https'],
+        ]);
+
+        $host = strtolower((string) parse_url($validated['url'], PHP_URL_HOST));
+        $allowed = ['github.com', 'www.github.com', 'roundcube.net', 'www.roundcube.net'];
+
+        if (!in_array($host, $allowed, true)) {
+            abort(422, 'Unsupported external host.');
+        }
+
+        try {
+            Shell::openExternal($validated['url']);
+        } catch (\Throwable $e) {
+            // Web preview has no Electron shell.
+            report($e);
+        }
+
+        return response()->noContent();
     }
 
     public function quit()
