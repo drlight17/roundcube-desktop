@@ -28,8 +28,11 @@ supported by NativePHP.
 - Toolbar zoom buttons (`−`/`+`) scale the whole app window. The same value is
   available as **Default zoom** in Preferences, updated by the buttons and
   reapplied on every window load, account switch, and launch.
-- Compose opens in a separate window with Roundcube's task menu hidden; the
-  in-page “open in new window” link is suppressed.
+- Compose and message views open in separate windows with Roundcube's task menu
+  hidden; the in-page “open in new window” links are suppressed.
+- Optional provider icon in the Roundcube logo slot, fetched from the account
+  domain.
+- External-sender, spam and SPF warnings via the bundled Banner Warn plugin.
 - Sender avatars in the message view and the vertical/widescreen message list:
   address-book photo, optional custom avatar URL template, Gravatar, optional
   sender-domain icon/favicon, and a stable coloured-initial fallback.
@@ -384,12 +387,16 @@ generated Roundcube config:
 - Swipe actions for the message list;
 - Zip Download attachment threshold, selection limit, and filename charset;
 - sender avatar size, Gravatar use, custom avatar URL template, sender-domain
-  favicons, and initials fallback.
+  favicons, and initials fallback;
+- the external-mail warning plugin (Banner Warn).
 
 Disabling a plugin removes it from the generated config; return to mail to reload
 the embedded Roundcube instance.
 
 ## Appearance
+
+Preferences also include **Use the mail server's icon in place of the Roundcube
+logo**, which loads the account domain's apple-touch-icon/favicon and caches it.
 
 Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
 Theme**. The shell applies the theme immediately; `System` follows the OS.

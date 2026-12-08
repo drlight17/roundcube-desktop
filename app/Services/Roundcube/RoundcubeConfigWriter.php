@@ -3,6 +3,7 @@
 namespace App\Services\Roundcube;
 
 use App\Models\Account;
+use App\Models\Setting;
 use Illuminate\Support\Facades\File;
 
 class RoundcubeConfigWriter
@@ -53,6 +54,9 @@ class RoundcubeConfigWriter
             'refresh_interval' => 60,
             'min_refresh_interval' => 30,
             'compose_extwin' => true,
+            'message_extwin' => true,
+            'desktop_provider_icon' => $this->providerIconEnabled(),
+            'desktop_provider_domain' => $this->providerDomain($account),
             'max_message_size' => $account->smtp_max_message_size ? (string) $account->smtp_max_message_size : '100M',
             'desktop_auth' => [
                 'token' => $account->desktop_token,
@@ -180,6 +184,16 @@ class RoundcubeConfigWriter
             $config['zipdownload_charset'] = (string) $preferences->get('zipdownload.charset', 'ISO-8859-1');
         }
 
+        if ($preferences->enabled('banner_warn')) {
+            $config['org_email_regex'] = $this->orgEmailRegex($account);
+            $config['avatars'] = false;
+            $config['avatar_images'] = false;
+            $config['x_spam_status_header'] = 'x-spam-status';
+            $config['x_spam_level_header'] = 'x-spam-level';
+            $config['spam_level_threshold'] = 4;
+            $config['received_spf_header'] = 'received-spf';
+        }
+
         if ($preferences->get('avatars.enabled', true)) {
             $size = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
             $custom = trim((string) $preferences->get('avatars.custom_source', ''));
@@ -204,6 +218,78 @@ class RoundcubeConfigWriter
         }
 
         return $config;
+    }
+
+    protected function providerIconEnabled(): bool
+    {
+        try {
+            return Setting::bool('provider_icon', true);
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
+    protected function providerDomain(Account $account): string
+    {
+        $domain = $this->domainFromEmail($account->email);
+
+        if ($domain !== null) {
+            return $domain;
+        }
+
+        $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $account->imap_host) ?? $account->imap_host;
+        $host = preg_replace('#[:/].*$#', '', $host) ?? $host;
+
+        return strtolower((string) $host);
+    }
+
+    protected function orgEmailRegex(Account $account): string
+    {
+        $domains = [];
+
+        $current = $this->domainFromEmail($account->email);
+
+        if ($current === null) {
+            $current = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $account->imap_host) ?? $account->imap_host;
+            $current = preg_replace('#[:/].*$#', '', $current) ?? $current;
+        }
+
+        if ($current !== '') {
+            $domains[] = strtolower($current);
+        }
+
+        try {
+            foreach (Account::query()->pluck('email') as $email) {
+                $domain = $this->domainFromEmail($email);
+
+                if ($domain !== null) {
+                    $domains[] = $domain;
+                }
+            }
+        } catch (\Throwable) {
+            // No database (unit tests) — use the current account only.
+        }
+
+        $domains = array_values(array_unique(array_filter($domains)));
+
+        if ($domains === []) {
+            return '/@(?:[^@]*\.)?$/i';
+        }
+
+        $pattern = implode('|', array_map(fn ($domain) => preg_quote($domain, '/'), $domains));
+
+        return '/@(?:[^@]*\.)?(?:' . $pattern . ')$/i';
+    }
+
+    protected function domainFromEmail(?string $email): ?string
+    {
+        if (!is_string($email) || !str_contains($email, '@')) {
+            return null;
+        }
+
+        $domain = strtolower(trim(substr(strrchr($email, '@'), 1)));
+
+        return $domain !== '' ? $domain : null;
     }
 
     protected function managesieveHost(Account $account, \App\Services\Desktop\PluginSettings $preferences): string

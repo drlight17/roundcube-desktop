@@ -56,3 +56,8 @@ body.action-compose #layout-menu {
 body.action-compose .formbuttons .float-right .extwin {
     display: none !important;
 }
+
+/* Messages open in their own window; hide the in-page new-window link. */
+body.action-show #message-header .subject .extwin {
+    display: none !important;
+}

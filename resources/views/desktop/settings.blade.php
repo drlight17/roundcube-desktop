@@ -136,6 +136,13 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.start_hidden_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="provider_icon" value="0">
+                    <input type="checkbox" name="provider_icon" value="1" @checked($providerIcon)>
+                    {{ __('app.settings_page.provider_icon') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.provider_icon_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}

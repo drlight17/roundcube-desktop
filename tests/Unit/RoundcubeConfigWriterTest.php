@@ -100,7 +100,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['dont_override'] = array (\n  0 => 'language',\n);", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
 
-        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'desktop_avatars', 'gravatar'] as $plugin) {
+        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'banner_warn', 'desktop_avatars', 'gravatar'] as $plugin) {
             $this->assertStringContainsString("'{$plugin}'", $contents);
         }
 
@@ -116,6 +116,9 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['desktop_avatars_domain_icons'] = false;", $contents);
         $this->assertStringContainsString("\$config['max_message_size'] = '100M';", $contents);
         $this->assertStringContainsString("\$config['compose_extwin'] = true;", $contents);
+        $this->assertStringContainsString("\$config['message_extwin'] = true;", $contents);
+        $this->assertStringContainsString("\$config['desktop_provider_icon'] = true;", $contents);
+        $this->assertStringContainsString("\$config['desktop_provider_domain'] = 'imap.example.com';", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');

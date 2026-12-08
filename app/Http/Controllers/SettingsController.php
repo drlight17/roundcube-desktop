@@ -36,6 +36,7 @@ class SettingsController extends Controller
             'uiZoom' => $zoom->current(),
             'closeToTray' => $windows->closeToTray(),
             'runAtStartup' => $startup->runAtStartup(),
+            'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
             'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
@@ -163,6 +164,7 @@ class SettingsController extends Controller
         Setting::set('notifications_enabled', $request->boolean('notifications_enabled'));
         Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
         Setting::set('run_at_startup', $request->boolean('run_at_startup') ? '1' : '0');
+        Setting::set('provider_icon', $request->boolean('provider_icon') ? '1' : '0');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));

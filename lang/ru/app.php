@@ -120,6 +120,9 @@ return [
             'domain_icons_help' => 'Пробует apple-touch-icon и favicon домена после Gravatar, перед запасной буквой.',
             'letters' => 'Показывать цветную букву, если аватар не найден',
         ],
+        'banner_warn' => [
+            'name' => 'Предупреждение о внешней почте',
+        ],
         'encryption' => [
             'starttls' => 'STARTTLS',
             'ssl' => 'SSL / TLS (неявное)',
@@ -233,6 +236,8 @@ return [
         'core_release' => 'Официальный неизменённый выпуск 1.7.7',
         'close_to_tray' => 'Закрытие главного окна скрывает его в трей',
         'close_to_tray_help' => 'Для выхода из приложения используйте «Выйти» в меню трея.',
+        'provider_icon' => 'Показывать иконку почтового сервера вместо логотипа Roundcube',
+        'provider_icon_help' => 'Загружает apple-touch-icon или favicon домена аккаунта.',
         'run_at_startup' => 'Запускать Roundcube Desktop при входе в систему',
         'start_hidden' => 'Запускать скрытым в трее',
         'start_hidden_help' => 'Главное окно остаётся скрытым, пока вы не откроете его из трея.',

@@ -120,6 +120,9 @@ return [
             'domain_icons_help' => 'Tries the domain’s apple-touch-icon and favicon after Gravatar, before the initials fallback.',
             'letters' => 'Use a coloured initial when no avatar is found',
         ],
+        'banner_warn' => [
+            'name' => 'External Mail Warning',
+        ],
         'encryption' => [
             'starttls' => 'STARTTLS',
             'ssl' => 'SSL / TLS (implicit)',
@@ -233,6 +236,8 @@ return [
         'core_release' => 'Official unmodified release 1.7.7',
         'close_to_tray' => 'Closing the main window hides it to the tray',
         'close_to_tray_help' => 'Use Quit in the tray menu to exit the application.',
+        'provider_icon' => "Use the mail server's icon in place of the Roundcube logo",
+        'provider_icon_help' => 'Fetches apple-touch-icon or favicon from the account domain.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',
         'start_hidden' => 'Start hidden in the tray',
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',

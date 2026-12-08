@@ -11,6 +11,7 @@ the generated per-account config.
 | `plugins/infinitescroll` | Infinite Scroll | `master` `525d54685597947e77908b350320aa5656e4500c` (2026-03-11) | https://github.com/messagerie-melanie2/Roundcube-Plugin-Infinite-Scroll | GPL-3.0 |
 | `plugins/gravatar` | Gravatar | 1.7 (tag `v1.7`, `4eb0fe6bc99b7414335bb8fc45a1210ab78c9099`) | https://github.com/prodrigestivill/roundcube-gravatar | GPL-3.0 |
 | `plugins/desktop_avatars` | Desktop letter avatars | Local desktop plugin (bundles DejaVu Sans Bold for initials) | This repository | GPL-3.0 |
+| `plugins/banner_warn` | Banner Warn | `master` `02d1c8724f981499a153aa89db9a75a2a21209ff` (2026-09-19) | https://github.com/pulsejet/banner-warn | MIT |
 
 The following plugins requested for the desktop build are shipped in the
 official Roundcube 1.7.7 release itself: `managesieve`, `attachment_reminder`,
