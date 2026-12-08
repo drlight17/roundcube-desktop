@@ -21,8 +21,10 @@ class desktop_avatars extends rcube_plugin
     {
         $cols = (array) ($args['cols'] ?? []);
         $messages = $args['messages'] ?? [];
+        $layout = $_GET['_layout'] ?? $_SESSION['layout'] ?? 'widescreen';
+        $widescreen = $layout === 'widescreen';
 
-        if (!in_array('photo', $cols, true)) {
+        if (!$widescreen && !in_array('photo', $cols, true)) {
             $position = array_search('status', $cols, true);
 
             if ($position === false) {
@@ -36,23 +38,34 @@ class desktop_avatars extends rcube_plugin
 
         foreach ($messages as $header) {
             $email = $this->senderEmail($header);
+            $image = '';
 
-            if ($email === '') {
-                $header->list_cols['photo'] = '&nbsp;';
+            if ($email !== '') {
+                $url = $rcmail->url([
+                    '_task' => 'addressbook',
+                    '_action' => 'photo',
+                    '_email' => $email,
+                    '_error' => 1,
+                ]);
 
-                continue;
+                $image = '<img class="sender-avatar" src="'
+                    . rcube::Q($url)
+                    . '" alt="" loading="lazy" width="24" height="24">';
             }
 
-            $url = $rcmail->url([
-                '_task' => 'addressbook',
-                '_action' => 'photo',
-                '_email' => $email,
-                '_error' => 1,
-            ]);
+            if ($widescreen) {
+                // The widescreen row template does not support custom columns,
+                // so place the avatar in the subject cell next to the status.
+                $subject = trim(rcube_mime::decode_header((string) ($header->subject ?? ''), $header->charset ?? null));
 
-            $header->list_cols['photo'] = '<img class="sender-avatar" src="'
-                . rcube::Q($url)
-                . '" alt="" loading="lazy" width="24" height="24">';
+                if ($subject === '') {
+                    $subject = $rcmail->gettext('nosubject');
+                }
+
+                $header->list_cols['subject'] = $image . rcube::Q($subject);
+            } else {
+                $header->list_cols['photo'] = $image !== '' ? $image : '&nbsp;';
+            }
         }
 
         $args['cols'] = $cols;

@@ -29,7 +29,7 @@
     text-align: center;
 }
 
-#messagelist td.photo img.sender-avatar {
+#messagelist img.sender-avatar {
     display: inline-block;
     width: 24px;
     height: 24px;
@@ -37,5 +37,13 @@
     object-fit: cover;
     vertical-align: middle;
     background: rgba(127, 127, 127, .12);
+    pointer-events: none;
+}
+
+#messagelist span.subject img.sender-avatar {
+    margin-right: 6px;
+}
+
+#messagelist td.photo img.sender-avatar {
     pointer-events: none;
 }
