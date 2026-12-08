@@ -93,9 +93,9 @@
             flex: 0 0 auto;
             width: 30px;
             height: 30px;
-            border-radius: 9px;
-            background: #f4f8ff;
-            padding: 3px;
+            border-radius: 8px;
+            background: transparent;
+            padding: 0;
             object-fit: contain;
             box-shadow: 0 6px 18px rgba(15, 23, 42, .35);
         }
@@ -575,7 +575,7 @@
         }
 
         html[data-theme="light"] .brand .mark {
-            background: #ffffff;
+            background: transparent;
             box-shadow: 0 6px 18px rgba(30, 64, 175, .18);
         }
 

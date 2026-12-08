@@ -7,7 +7,7 @@
         <div class="shell-main">
             <header class="toolbar">
                 <div class="brand">
-                    <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
+                    <img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark">
                     <span>Roundcube Desktop</span>
                 </div>
 

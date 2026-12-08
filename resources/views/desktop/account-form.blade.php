@@ -6,7 +6,7 @@
     @php($isEdit = ! $creating)
     <div class="page">
         <div class="topbar">
-            <div class="brand"><img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark"><span>Roundcube Desktop</span></div>
+            <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
             @if ($isEdit)
                 <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>

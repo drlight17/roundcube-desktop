@@ -420,15 +420,14 @@ iframe; the desktop shell provides those actions.
 
 ## Branding
 
-Application, installer, tray, favicon, and in-app brand icons use the official
-Roundcube logo bundled with the 1.7.7 release
-(`skins/elastic/images/logo.svg`). The SVG is copied to
-`public/images/roundcube-logo.svg`; `scripts/generate-tray-icons.py` derives the
-PNG/ICO/ICNS and unread-badge tray icons from it.
+Application, installer, tray, favicon, and in-app brand icons use the desktop
+app icon copied from `media/icon.png` to `public/images/app-icon.png`.
+`scripts/generate-tray-icons.py` derives the PNG/ICO/ICNS, favicon, and
+unread-badge tray icons from it. The local `media/` source directory is ignored
+by git.
 
-The `desktop_auth` plugin loads `desktop.css`, which hides `#logo` inside the
-embedded Roundcube interface because the shell already shows the logo in its
-toolbar.
+The `desktop_auth` plugin loads `desktop.css`, which hides Roundcube's own
+`#logo`; the menu header uses the account switcher/provider icon instead.
 
 The bundled release also enables ManageSieve, Infinite Scroll, ContextMenu,
 Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.

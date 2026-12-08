@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate application and tray icons from the official Roundcube logo."""
+"""Generate application and tray icons from the app icon."""
 
 import struct
 from io import BytesIO
@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 OUT = PUBLIC / "tray"
-LOGO = PUBLIC / "images" / "roundcube-logo.png"
+LOGO = PUBLIC / "images" / "app-icon.png"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 BADGE = (239, 68, 68, 255)
@@ -25,7 +25,7 @@ def font(size: int) -> ImageFont.FreeTypeFont:
 
 def logo_image() -> Image.Image:
     if not LOGO.is_file():
-        raise SystemExit(f"Official Roundcube logo not found at {LOGO}")
+        raise SystemExit(f"App icon not found at {LOGO}")
 
     return Image.open(LOGO).convert("RGBA")
 
@@ -93,11 +93,15 @@ def main() -> None:
         draw_icon(base, 22, count).save(OUT / f"tray-{name}.png")
         draw_icon(base, 44, count).save(OUT / f"tray-{name}@2x.png")
 
-    app_icon = base.resize((1024, 1024), Image.LANCZOS)
+    app_icon = base.resize((512, 512), Image.LANCZOS)
     app_icon.save(PUBLIC / "icon.png")
     app_icon.save(
         PUBLIC / "icon.ico",
         sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
+    app_icon.save(
+        PUBLIC / "favicon.ico",
+        sizes=[(16, 16), (32, 32), (48, 48), (64, 64)],
     )
     write_icns(app_icon, PUBLIC / "icon.icns")
 

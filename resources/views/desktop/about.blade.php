@@ -11,7 +11,7 @@
 
         <div class="panel" style="text-align:center">
             <div class="brand" style="justify-content:center; margin-bottom:16px">
-                <img src="{{ asset('images/roundcube-logo.svg') }}" alt="Roundcube" class="mark">
+                <img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark">
                 <span>Roundcube Desktop</span>
             </div>
 
