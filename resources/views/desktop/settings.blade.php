@@ -37,7 +37,14 @@
             <div class="list">
                 @forelse ($accounts as $account)
                     <div class="list-item">
-                        <img class="account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="" loading="lazy">
+                        <a
+                            class="account-icon-link"
+                            href="{{ route('desktop.accounts.logo', ['account' => $account]) }}"
+                            title="{{ __('app.account_logo.title') }}"
+                            aria-label="{{ __('app.account_logo.title') }}"
+                        >
+                            <img class="account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="" loading="lazy">
+                        </a>
                         <div class="grow">
                             <div class="name">{{ $account->name }}</div>
                             <div class="meta">
@@ -58,7 +65,6 @@
                             @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
                         >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
 
-                        <a class="btn small" href="{{ route('desktop.accounts.logo', ['account' => $account]) }}">{{ __('app.account_logo.title') }}</a>
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
                         <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(@json(__('app.confirm_remove_account')));">

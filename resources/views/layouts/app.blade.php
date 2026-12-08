@@ -346,6 +346,42 @@
             background: transparent;
         }
 
+        .account-icon-link {
+            position: relative;
+            display: inline-flex;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            text-decoration: none;
+            transition: box-shadow .15s ease;
+        }
+
+        .account-icon-link:hover {
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, .28);
+            text-decoration: none;
+        }
+
+        .account-icon-link::after {
+            content: '✎';
+            position: absolute;
+            right: -4px;
+            bottom: -4px;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: #fff;
+            font-size: 9px;
+            line-height: 15px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity .15s ease;
+            pointer-events: none;
+        }
+
+        .account-icon-link:hover::after {
+            opacity: 1;
+        }
+
         .account-add-icon {
             display: grid;
             place-items: center;
