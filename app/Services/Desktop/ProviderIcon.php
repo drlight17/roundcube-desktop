@@ -17,7 +17,7 @@ class ProviderIcon
         $cacheDir = storage_path('roundcube-desktop/provider-icons');
         File::ensureDirectoryExists($cacheDir, 0700, true);
 
-        $cache = $cacheDir . '/' . sha1('provider-v2|' . implode('|', $domains));
+        $cache = $cacheDir . '/' . sha1('provider-v3|' . implode('|', $domains));
         $miss = $cache . '.miss';
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
@@ -35,25 +35,18 @@ class ProviderIcon
                     continue;
                 }
 
-                foreach ([
-                    'https://' . $domain . '/apple-touch-icon.png',
-                    'https://' . $domain . '/apple-touch-icon-precomposed.png',
-                    'https://' . $domain . '/favicon.ico',
-                ] as $url) {
-                    $data = $this->download($url);
-                    $mime = is_string($data) ? $this->imageMime($data) : null;
+                $icon = $this->discover($domain);
 
-                    if ($data === null || $mime === null) {
-                        continue;
-                    }
-
-                    $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                    @file_put_contents($tmp, $data, LOCK_EX);
-                    @rename($tmp, $cache);
-                    @unlink($miss);
-
-                    return ['data' => $data, 'mime' => $mime];
+                if ($icon === null) {
+                    continue;
                 }
+
+                $tmp = $cache . '.' . bin2hex(random_bytes(4));
+                @file_put_contents($tmp, $icon['data'], LOCK_EX);
+                @rename($tmp, $cache);
+                @unlink($miss);
+
+                return $icon;
             }
 
             @touch($miss);
@@ -75,7 +68,89 @@ class ProviderIcon
             $email = strtolower(trim(substr(strrchr($account->email, '@'), 1)));
         }
 
-        return array_values(array_unique(array_filter([strtolower(trim((string) $host)), $email])));
+        $domains = [];
+
+        foreach (array_filter([strtolower(trim((string) $host)), $email]) as $domain) {
+            $domains[] = $domain;
+
+            if (!str_starts_with($domain, 'www.')) {
+                $domains[] = 'www.' . $domain;
+            }
+        }
+
+        return array_values(array_unique($domains));
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    protected function discover(string $domain): ?array
+    {
+        $base = 'https://' . $domain . '/';
+        $html = $this->download($base);
+
+        if ($html !== null && stripos($html, '<html') !== false) {
+            preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+
+            foreach ($tags[0] as $tag) {
+                if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
+                    continue;
+                }
+
+                if (!preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) || str_starts_with($href[1], 'data:')) {
+                    continue;
+                }
+
+                $icon = $this->fetchIcon($this->resolveUrl($base, $href[1]));
+
+                if ($icon !== null) {
+                    return $icon;
+                }
+            }
+        }
+
+        foreach (['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico'] as $path) {
+            $icon = $this->fetchIcon($base . ltrim($path, '/'));
+
+            if ($icon !== null) {
+                return $icon;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    protected function fetchIcon(string $url): ?array
+    {
+        $data = $this->download($url);
+        $mime = is_string($data) ? $this->imageMime($data) : null;
+
+        return $data !== null && $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
+    }
+
+    protected function resolveUrl(string $base, string $href): string
+    {
+        if (preg_match('#^https?://#i', $href)) {
+            return $href;
+        }
+
+        if (str_starts_with($href, '//')) {
+            return 'https:' . $href;
+        }
+
+        $parts = parse_url($base);
+        $scheme = $parts['scheme'] ?? 'https';
+        $host = $parts['host'] ?? '';
+        $path = $parts['path'] ?? '/';
+
+        if (str_starts_with($href, '/')) {
+            return $scheme . '://' . $host . $href;
+        }
+
+        return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
     }
 
     protected function validDomain(string $domain): bool

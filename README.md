@@ -399,9 +399,10 @@ the next shell load.
 ## Appearance
 
 Preferences also include **Use the mail server's icon in place of the Roundcube
-logo**, which loads the IMAP/email domain's apple-touch-icon/favicon and caches
-it. When no favicon is available, it falls back to a stable coloured initial so
-the icon is always visible.
+logo**, which discovers icons declared by the site plus the apex/`www`
+apple-touch-icon and favicon paths, caching the result. When no favicon is
+available, it falls back to a stable coloured initial so the icon is always
+visible.
 
 Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
 Theme**. The shell applies the theme immediately; `System` follows the OS.

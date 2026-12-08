@@ -80,10 +80,22 @@ class desktop_auth extends rcube_plugin
      */
     private function providerIconData(): ?array
     {
-        $domains = array_values(array_unique(array_filter([
+        $domainBases = array_values(array_unique(array_filter([
             $this->providerDomain,
             $this->providerLabel,
         ])));
+
+        $domains = [];
+
+        foreach ($domainBases as $domain) {
+            $domains[] = $domain;
+
+            if (!str_starts_with($domain, 'www.')) {
+                $domains[] = 'www.' . $domain;
+            }
+        }
+
+        $domains = array_values(array_unique($domains));
 
         $cacheDir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\')
             . '/desktop-provider-icons';
@@ -92,7 +104,7 @@ class desktop_auth extends rcube_plugin
             @mkdir($cacheDir, 0700, true);
         }
 
-        $cache = $cacheDir . '/' . sha1('provider-v2|' . implode('|', $domains));
+        $cache = $cacheDir . '/' . sha1('provider-v3|' . implode('|', $domains));
         $miss = $cache . '.miss';
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
@@ -129,32 +141,20 @@ class desktop_auth extends rcube_plugin
                 continue;
             }
 
-            foreach ([
-                'https://' . $domain . '/apple-touch-icon.png',
-                'https://' . $domain . '/apple-touch-icon-precomposed.png',
-                'https://' . $domain . '/favicon.ico',
-            ] as $url) {
-                $data = $this->download($url, $context);
+            $icon = $this->discoverProviderIcon($domain, $context);
 
-                if ($data === null || $data === '') {
-                    continue;
-                }
-
-                $mime = $this->imageMime($data);
-
-                if ($mime === null) {
-                    continue;
-                }
-
-                if (is_dir($cacheDir)) {
-                    $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                    @file_put_contents($tmp, $data, LOCK_EX);
-                    @rename($tmp, $cache);
-                    @unlink($miss);
-                }
-
-                return ['data' => $data, 'mime' => $mime];
+            if ($icon === null) {
+                continue;
             }
+
+            if (is_dir($cacheDir)) {
+                $tmp = $cache . '.' . bin2hex(random_bytes(4));
+                @file_put_contents($tmp, $icon['data'], LOCK_EX);
+                @rename($tmp, $cache);
+                @unlink($miss);
+            }
+
+            return $icon;
         }
 
         if (is_dir($cacheDir)) {
@@ -167,6 +167,78 @@ class desktop_auth extends rcube_plugin
     /**
      * @return array{data: string, mime: string}
      */
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    private function discoverProviderIcon(string $domain, mixed $context): ?array
+    {
+        $base = 'https://' . $domain . '/';
+        $html = $this->download($base, $context);
+
+        if ($html !== null && stripos($html, '<html') !== false) {
+            preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+
+            foreach ($tags[0] as $tag) {
+                if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
+                    continue;
+                }
+
+                if (!preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) || str_starts_with($href[1], 'data:')) {
+                    continue;
+                }
+
+                $icon = $this->fetchProviderIcon($this->resolveProviderUrl($base, $href[1]), $context);
+
+                if ($icon !== null) {
+                    return $icon;
+                }
+            }
+        }
+
+        foreach (['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico'] as $path) {
+            $icon = $this->fetchProviderIcon($base . ltrim($path, '/'), $context);
+
+            if ($icon !== null) {
+                return $icon;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    private function fetchProviderIcon(string $url, mixed $context): ?array
+    {
+        $data = $this->download($url, $context);
+        $mime = is_string($data) ? $this->imageMime($data) : null;
+
+        return $data !== null && $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
+    }
+
+    private function resolveProviderUrl(string $base, string $href): string
+    {
+        if (preg_match('#^https?://#i', $href)) {
+            return $href;
+        }
+
+        if (str_starts_with($href, '//')) {
+            return 'https:' . $href;
+        }
+
+        $parts = parse_url($base);
+        $scheme = $parts['scheme'] ?? 'https';
+        $host = $parts['host'] ?? '';
+        $path = $parts['path'] ?? '/';
+
+        if (str_starts_with($href, '/')) {
+            return $scheme . '://' . $host . $href;
+        }
+
+        return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
+    }
+
     private function fallbackIcon(): array
     {
         $label = $this->providerLabel !== '' ? $this->providerLabel : $this->providerDomain;
