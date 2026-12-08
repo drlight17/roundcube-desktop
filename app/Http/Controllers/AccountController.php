@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Services\Imap\ImapAccountClient;
+use App\Services\Desktop\CredentialStore;
 use App\Services\Mail\AutoconfigResolver;
 use App\Services\Mail\SmtpConnectionTester;
 use App\Services\Roundcube\RoundcubeServer;
@@ -34,9 +35,16 @@ class AccountController extends Controller
     public function store(Request $request, RoundcubeServer $server)
     {
         $data = $this->validated($request, null, true);
+        $imapPassword = $data['imap_password'] ?? null;
+        $smtpPassword = $data['smtp_password'] ?? null;
+
+        unset($data['imap_password'], $data['smtp_password']);
+
         $data['sort_order'] = ((int) Account::query()->max('sort_order')) + 1;
 
         $account = Account::create($data);
+
+        $this->storePasswords($account, $imapPassword, $smtpPassword);
 
         $this->afterSave($account, $server);
 
@@ -58,8 +66,17 @@ class AccountController extends Controller
     public function update(Request $request, Account $account, RoundcubeServer $server)
     {
         $data = $this->validated($request, $account, false);
+        $imapPassword = $data['imap_password'] ?? null;
+        $smtpPassword = $data['smtp_password'] ?? null;
+
+        unset($data['imap_password'], $data['smtp_password']);
 
         $account->update($data);
+
+        $this->storePasswords($account, $imapPassword, $smtpPassword);
+
+        // Restart so new credentials and server settings are used immediately.
+        $server->stop($account);
 
         $this->afterSave($account, $server);
 
@@ -73,6 +90,11 @@ class AccountController extends Controller
     public function destroy(Request $request, Account $account, RoundcubeServer $server)
     {
         $server->stop($account);
+
+        $credentials = app(CredentialStore::class);
+        $credentials->forget($account, 'imap');
+        $credentials->forget($account, 'smtp');
+
         $account->delete();
 
         if ((int) session('current_account_id') === (int) $account->getKey()) {
@@ -219,6 +241,19 @@ class AccountController extends Controller
         unset($data['use_imap_credentials']);
 
         return $data;
+    }
+
+    protected function storePasswords(Account $account, ?string $imapPassword, ?string $smtpPassword): void
+    {
+        $credentials = app(CredentialStore::class);
+
+        if (is_string($imapPassword) && $imapPassword !== '') {
+            $credentials->put($account, 'imap', $imapPassword);
+        }
+
+        if (is_string($smtpPassword) && $smtpPassword !== '') {
+            $credentials->put($account, 'smtp', $smtpPassword);
+        }
     }
 
     protected function afterSave(Account $account, RoundcubeServer $server): void

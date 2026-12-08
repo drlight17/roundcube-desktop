@@ -3,6 +3,7 @@
 namespace App\Services\Roundcube;
 
 use App\Models\Account;
+use App\Services\Desktop\CredentialStore;
 use Illuminate\Support\Facades\Cache;
 use Native\Desktop\Facades\ChildProcess;
 use RuntimeException;
@@ -83,8 +84,12 @@ class RoundcubeServer
             '-t', $core . DIRECTORY_SEPARATOR . 'public_html',
         ];
 
+        $credentials = app(CredentialStore::class);
+
         $environment = [
             'ROUNDCUBE_CONFIG_DIR' => $configDir,
+            'DESKTOP_IMAP_PASSWORD' => (string) ($credentials->get($account, 'imap') ?? ''),
+            'DESKTOP_SMTP_PASSWORD' => (string) ($credentials->get($account, 'smtp') ?? ''),
         ];
 
         if (PHP_OS_FAMILY !== 'Windows') {

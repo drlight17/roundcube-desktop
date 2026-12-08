@@ -47,7 +47,6 @@ class RoundcubeConfigWriter
             'imap_host' => $account->imapHostUri(),
             'smtp_host' => $account->smtpHostUri(),
             'smtp_user' => $account->smtp_username,
-            'smtp_pass' => $account->smtp_password,
             'username_domain' => '',
             'plugins' => $this->enabledPlugins($preferences),
             'session_lifetime' => 60,
@@ -61,7 +60,6 @@ class RoundcubeConfigWriter
             'desktop_auth' => [
                 'token' => $account->desktop_token,
                 'user' => $account->imap_username,
-                'pass' => $account->imap_password,
                 'host' => $account->imapHostUri(),
             ],
         ];

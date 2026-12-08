@@ -36,6 +36,12 @@ class desktop_auth extends rcube_plugin
         $this->auth = (array) $config->get('desktop_auth', []);
         $this->theme = (string) $config->get('desktop_theme', 'system');
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
+
+        $smtpPassword = getenv('DESKTOP_SMTP_PASSWORD');
+
+        if (is_string($smtpPassword) && $smtpPassword !== '') {
+            $config->set('smtp_pass', $smtpPassword);
+        }
         $this->providerDomain = strtolower(trim((string) $config->get('desktop_provider_domain', '')));
         $this->providerLabel = strtolower(trim((string) $config->get('desktop_provider_label', '')));
         $this->currentAccountId = (int) $config->get('desktop_account_id', 0);
@@ -343,7 +349,10 @@ class desktop_auth extends rcube_plugin
         }
 
         $args['user'] = (string) ($this->auth['user'] ?? '');
-        $args['pass'] = (string) ($this->auth['pass'] ?? '');
+        $password = getenv('DESKTOP_IMAP_PASSWORD');
+        $args['pass'] = is_string($password) && $password !== ''
+            ? $password
+            : (string) ($this->auth['pass'] ?? '');
         $args['host'] = (string) ($this->auth['host'] ?? '');
         $args['cookiecheck'] = false;
         $args['error'] = null;

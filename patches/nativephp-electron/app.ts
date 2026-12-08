@@ -6,6 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 const router = express.Router();
 
+let keytarModule: any = null;
+
+async function keytar() {
+    if (!keytarModule) {
+        const imported: any = await import('keytar');
+        keytarModule = imported.default ?? imported;
+    }
+
+    return keytarModule;
+}
+
 router.post('/quit', (req, res) => {
     app.quit();
     res.sendStatus(200);
@@ -128,6 +139,33 @@ function setLinuxAutostart(open) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, contents, { mode: 0o644 });
 }
+
+router.post('/keytar/set', async (req, res) => {
+    try {
+        await (await keytar()).setPassword(String(req.body.service), String(req.body.account), String(req.body.password));
+        res.sendStatus(200);
+    } catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+});
+
+router.get('/keytar/get', async (req, res) => {
+    try {
+        const password = await (await keytar()).getPassword(String(req.query.service), String(req.query.account));
+        res.json({ password });
+    } catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+});
+
+router.delete('/keytar/delete', async (req, res) => {
+    try {
+        await (await keytar()).deletePassword(String(req.body.service), String(req.body.account));
+        res.sendStatus(200);
+    } catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+});
 
 router.post('/open-at-login', (req, res) => {
     if (process.platform === 'linux') {

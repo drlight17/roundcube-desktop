@@ -20,6 +20,8 @@ supported by NativePHP.
 - Each account runs an isolated official Roundcube instance on `127.0.0.1`.
 - Automatic local login into Roundcube; no second login prompt.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
+- Account passwords are kept in the operating system keychain via keytar, not in
+  SQLite or Roundcube config files.
 - English and Russian interface, selectable in Preferences; the selected app
   language also forces the embedded Roundcube UI language.
 - System/light/dark theme for the shell and the embedded Roundcube interface.
@@ -301,21 +303,22 @@ minute fallback check, plus the on-demand "Check mail now" action.
 
 ## Security notes for the prototype
 
-- IMAP/SMTP passwords are encrypted at rest in the Laravel database using the
-  application key (`APP_KEY`).
-- Roundcube needs plaintext credentials to authenticate to IMAP; the generated
-  per-account `config.inc.php` is therefore written with `0600` permissions in
-  the user's app-data directory.
+- IMAP/SMTP passwords are stored in the operating system keychain through
+  keytar (macOS Keychain, Windows Credential Manager, Linux Secret Service).
+  The SQLite database keeps only a nullable fallback ciphertext when the
+  keychain is unavailable.
+- Roundcube configs contain no passwords. Passwords are passed to each local
+  Roundcube process through its environment at launch, and the `desktop_auth`
+  plugin injects the SMTP password into Roundcube's runtime config.
 - The Roundcube servers bind to `127.0.0.1` only. Auto-login requires the
   per-account desktop token and a loopback remote address.
 - Roundcube's default `X-Frame-Options` is disabled in the generated config so
   the shell can embed it; the `desktop_auth` plugin adds a
   `Content-Security-Policy: frame-ancestors` header restricted to loopback
   origins to keep clickjacking protection.
-- The `APP_KEY` must be kept stable. Changing it makes stored passwords
-  unreadable.
-- For a production release, consider moving secrets to the OS credential store
-  (Keychain, Credential Manager, libsecret) and adding OAuth2 support.
+- The `APP_KEY` must be kept stable for the encrypted database fallback.
+- For a production release, consider adding OAuth2 support and moving more
+  transient credential handling into the OS keychain.
 
 ## Official Roundcube integration
 
@@ -338,7 +341,7 @@ the new official release and bumping `RoundcubeInstaller::VERSION`.
 
 ## Toward mobile
 
-The account model, encrypted credential storage, notification reference format,
+The account model, OS-keychain credential storage, notification reference format,
 and IMAP polling service are UI-agnostic and intended to be reused by a future
 NativePHP Mobile build. The desktop shell's local Roundcube server and iframe
 are desktop-specific and will need a mobile presentation layer; that is

@@ -1,9 +1,29 @@
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
 import { app } from 'electron';
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const router = express.Router();
+let keytarModule = null;
+function keytar() {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        if (!keytarModule) {
+            const imported = yield import('keytar');
+            keytarModule = (_a = imported.default) !== null && _a !== void 0 ? _a : imported;
+        }
+        return keytarModule;
+    });
+}
 router.post('/quit', (req, res) => {
     app.quit();
     res.sendStatus(200);
@@ -103,6 +123,33 @@ function setLinuxAutostart(open) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, contents, { mode: 0o644 });
 }
+router.post('/keytar/set', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        yield (yield keytar()).setPassword(String(req.body.service), String(req.body.account), String(req.body.password));
+        res.sendStatus(200);
+    }
+    catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+}));
+router.get('/keytar/get', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const password = yield (yield keytar()).getPassword(String(req.query.service), String(req.query.account));
+        res.json({ password });
+    }
+    catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+}));
+router.delete('/keytar/delete', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        yield (yield keytar()).deletePassword(String(req.body.service), String(req.body.account));
+        res.sendStatus(200);
+    }
+    catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+}));
 router.post('/open-at-login', (req, res) => {
     if (process.platform === 'linux') {
         setLinuxAutostart(Boolean(req.body.open));

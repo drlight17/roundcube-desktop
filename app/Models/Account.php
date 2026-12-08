@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\Desktop\CredentialStore;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
 class Account extends Model
@@ -13,11 +15,11 @@ class Account extends Model
 
     protected $guarded = [];
 
+    protected $hidden = ['imap_password', 'smtp_password', 'desktop_token'];
+
     protected function casts(): array
     {
         return [
-            'imap_password' => 'encrypted',
-            'smtp_password' => 'encrypted',
             'imap_verify_tls' => 'boolean',
             'smtp_verify_tls' => 'boolean',
             'is_active' => 'boolean',
@@ -33,6 +35,30 @@ class Account extends Model
                 $account->desktop_token = Str::random(48);
             }
         });
+    }
+
+    public function getImapPasswordAttribute(): ?string
+    {
+        return app(CredentialStore::class)->get($this, 'imap');
+    }
+
+    public function setImapPasswordAttribute($value): void
+    {
+        $this->attributes['imap_password'] = ($value === null || $value === '')
+            ? null
+            : Crypt::encryptString((string) $value);
+    }
+
+    public function getSmtpPasswordAttribute(): ?string
+    {
+        return app(CredentialStore::class)->get($this, 'smtp');
+    }
+
+    public function setSmtpPasswordAttribute($value): void
+    {
+        $this->attributes['smtp_password'] = ($value === null || $value === '')
+            ? null
+            : Crypt::encryptString((string) $value);
     }
 
     public function seenMessages(): HasMany

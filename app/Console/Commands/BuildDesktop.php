@@ -136,6 +136,12 @@ class BuildDesktop extends Command
 
     protected function applyElectronPatch(): void
     {
+        $keytar = Process::path(base_path())->run([PHP_BINARY, base_path('scripts/ensure-keytar.php')]);
+
+        if ($keytar->failed()) {
+            throw new \RuntimeException('Unable to install the keytar dependency: ' . $keytar->errorOutput());
+        }
+
         $result = Process::path(base_path())->run([PHP_BINARY, base_path('scripts/patch-nativephp-electron.php')]);
 
         if ($result->failed()) {

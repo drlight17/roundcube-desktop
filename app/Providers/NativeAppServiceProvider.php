@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Jobs\DetectSmtpSizesJob;
+use App\Jobs\MigrateCredentialsToKeytarJob;
 use App\Models\Account;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\StartupPreferences;
@@ -70,6 +71,13 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         try {
             // Detect SMTP SIZE limits for accounts created before this feature.
             DetectSmtpSizesJob::dispatch();
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
+            // Move legacy encrypted database passwords into the OS keychain.
+            MigrateCredentialsToKeytarJob::dispatch();
         } catch (Throwable $e) {
             report($e);
         }

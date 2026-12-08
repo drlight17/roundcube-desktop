@@ -64,7 +64,8 @@
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force",
             "@php artisan native:install --force --no-interaction --quiet",
-            "@php scripts/patch-nativephp-electron.php"
+            "@php scripts/patch-nativephp-electron.php",
+            "@php scripts/ensure-keytar.php"
         ],
         "post-root-package-install": [
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
@@ -95,7 +96,8 @@
         "build-targz": "@php artisan desktop:build build-targz",
         "build-dmg": "@php artisan desktop:build build-dmg",
         "post-install-cmd": [
-            "@php scripts/patch-nativephp-electron.php"
+            "@php scripts/patch-nativephp-electron.php",
+            "@php scripts/ensure-keytar.php"
         ]
     },
     "extra": {
