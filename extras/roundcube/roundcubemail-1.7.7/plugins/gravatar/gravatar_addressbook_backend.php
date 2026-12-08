@@ -63,12 +63,50 @@ class gravatar_addressbook_backend extends rcube_addressbook
     }
 
     private static function _get_contents_apis($urls){
+        $rcmail = rcmail::get_instance();
+        $cacheDir = rtrim((string) $rcmail->config->get('temp_dir', sys_get_temp_dir()), '/\\')
+            . '/desktop-avatars';
+
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0700, true);
+        }
+
         foreach ($urls as $url) {
+            $key = sha1($url);
+            $cache = $cacheDir . '/' . $key;
+            $miss = $cache . '.miss';
+
+            // Cache successful lookups for one day and misses for one hour.
+            if (is_file($cache) && filemtime($cache) > time() - 86400) {
+                $cached = @file_get_contents($cache);
+
+                if ($cached !== false) {
+                    return $cached;
+                }
+            }
+
+            if (is_file($miss) && filemtime($miss) > time() - 3600) {
+                continue;
+            }
+
             $str = @file_get_contents($url);
-            if ($str !== false){
+
+            if ($str !== false && @getimagesizefromstring($str) !== false) {
+                if (is_dir($cacheDir)) {
+                    $tmp = $cache . '.' . bin2hex(random_bytes(4));
+                    @file_put_contents($tmp, $str, LOCK_EX);
+                    @rename($tmp, $cache);
+                    @unlink($miss);
+                }
+
                 return $str;
             }
+
+            if (is_dir($cacheDir)) {
+                @touch($miss);
+            }
         }
+
         return false;
     }
 

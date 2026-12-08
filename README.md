@@ -27,8 +27,9 @@ supported by NativePHP.
 - Toolbar zoom buttons (`−`/`+`) scale the whole app window. The same value is
   available as **Default zoom** in Preferences, updated by the buttons and
   restored on next launch for every account.
-- Sender avatars: address-book photo, optional custom avatar URL template,
-  Gravatar, and a stable coloured-initial fallback.
+- Sender avatars in the message view and the vertical message list: address-book
+  photo, optional custom avatar URL template, Gravatar, and a stable
+  coloured-initial fallback.
 - Plugin backend settings are editable under Settings → Plugins: enable/disable
   each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
   folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.

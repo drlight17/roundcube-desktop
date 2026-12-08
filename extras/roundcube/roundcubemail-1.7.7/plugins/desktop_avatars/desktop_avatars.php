@@ -14,6 +14,50 @@ class desktop_avatars extends rcube_plugin
     public function init()
     {
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
+        $this->add_hook('messages_list', [$this, 'on_messages_list']);
+    }
+
+    public function on_messages_list(array $args): array
+    {
+        $cols = (array) ($args['cols'] ?? []);
+        $messages = $args['messages'] ?? [];
+
+        if (!in_array('photo', $cols, true)) {
+            $position = array_search('status', $cols, true);
+
+            if ($position === false) {
+                $position = array_search('subject', $cols, true);
+            }
+
+            array_splice($cols, $position === false ? 0 : $position, 0, ['photo']);
+        }
+
+        $rcmail = rcmail::get_instance();
+
+        foreach ($messages as $header) {
+            $email = $this->senderEmail($header);
+
+            if ($email === '') {
+                $header->list_cols['photo'] = '&nbsp;';
+
+                continue;
+            }
+
+            $url = $rcmail->url([
+                '_task' => 'addressbook',
+                '_action' => 'photo',
+                '_email' => $email,
+                '_error' => 1,
+            ]);
+
+            $header->list_cols['photo'] = '<img class="sender-avatar" src="'
+                . rcube::Q($url)
+                . '" alt="" loading="lazy" width="24" height="24">';
+        }
+
+        $args['cols'] = $cols;
+
+        return $args;
     }
 
     public function on_contact_photo(array $args): array
@@ -105,6 +149,34 @@ class desktop_avatars extends rcube_plugin
         imagedestroy($image);
 
         return is_string($data) ? $data : null;
+    }
+
+    private function senderEmail(object $header): string
+    {
+        $from = $header->from ?? null;
+
+        if (is_array($from)) {
+            $first = reset($from);
+
+            if (is_array($first)) {
+                $from = (string) ($first['mailto'] ?? $first['email'] ?? '');
+            } elseif (is_string($first)) {
+                $from = $first;
+            } else {
+                return '';
+            }
+        }
+
+        if (!is_string($from)) {
+            return '';
+        }
+
+        // Headers may contain the full display name, e.g. "Name <user@example.com>".
+        if (preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $from, $matches)) {
+            return trim($matches[0]);
+        }
+
+        return '';
     }
 
     private function initial(string $value): string
