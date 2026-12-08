@@ -32,7 +32,7 @@ supported by NativePHP.
   hidden; the in-page “open in new window” links are suppressed.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
   domain.
-- External-sender, spam and SPF warnings via the bundled Banner Warn plugin.
+- Optional external-sender, spam and SPF warning banners in messages.
 - Sender avatars in the message view and the vertical/widescreen message list:
   address-book photo, optional custom avatar URL template, Gravatar, optional
   sender-domain icon/favicon, and a stable coloured-initial fallback.
@@ -388,10 +388,11 @@ generated Roundcube config:
 - Zip Download attachment threshold, selection limit, and filename charset;
 - sender avatar size, Gravatar use, custom avatar URL template, sender-domain
   favicons, and initials fallback;
-- the external-mail warning plugin (Banner Warn).
+- external-sender, spam and SPF warning banners, each individually toggleable.
 
-Disabling a plugin removes it from the generated config; return to mail to reload
-the embedded Roundcube instance.
+Disabling a plugin removes it from the generated config. Saving plugin or
+appearance settings restarts the local Roundcube instances so changes apply on
+the next shell load.
 
 ## Appearance
 

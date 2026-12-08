@@ -14,6 +14,7 @@ use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Desktop\WindowPreferences;
 use App\Services\Roundcube\RoundcubeConfigWriter;
+use App\Services\Roundcube\RoundcubeServer;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\System;
 use Native\Desktop\Facades\Window;
@@ -82,6 +83,11 @@ class SettingsController extends Controller
 
         $settings = [
             'enabled' => $enabled,
+            'banner' => [
+                'external' => $request->boolean('banner_external'),
+                'spam' => $request->boolean('banner_spam'),
+                'spf' => $request->boolean('banner_spf'),
+            ],
             'managesieve' => [
                 'host' => (string) $request->input('managesieve_host', ''),
                 'port' => (int) $request->input('managesieve_port', 4190),
@@ -141,6 +147,8 @@ class SettingsController extends Controller
             } catch (\Throwable $e) {
                 report($e);
             }
+
+            app(RoundcubeServer::class)->stop($account);
         }
 
         return back()->with('status', __('app.plugins.saved'));
@@ -208,6 +216,10 @@ class SettingsController extends Controller
             } catch (\Throwable $e) {
                 report($e);
             }
+
+            // Roundcube caches its config per process; restart so plugin and
+            // appearance changes apply on the next shell load.
+            app(RoundcubeServer::class)->stop($account);
         }
 
         // Apply display changes to the tray immediately, then refresh counts in

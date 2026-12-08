@@ -76,6 +76,8 @@ class RoundcubeServer
             '-d', 'variables_order=EGPCS',
             '-d', 'upload_max_filesize=' . $uploadLimit,
             '-d', 'post_max_size=' . $uploadLimit,
+            '-d', 'opcache.validate_timestamps=1',
+            '-d', 'opcache.revalidate_freq=0',
             '-d', 'session.save_path=' . $this->paths->accountTempDir($account),
             '-S', '127.0.0.1:' . $port,
             '-t', $core . DIRECTORY_SEPARATOR . 'public_html',

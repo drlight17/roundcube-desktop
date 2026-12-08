@@ -84,6 +84,25 @@
             </div>
 
             <div class="panel">
+                <h2>{{ __('app.plugins.banner.title') }}</h2>
+                <label class="check">
+                    <input type="hidden" name="banner_external" value="0">
+                    <input type="checkbox" name="banner_external" value="1" @checked((bool) old('banner_external', $settings['banner']['external']))>
+                    {{ __('app.plugins.banner.external') }}
+                </label>
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="banner_spam" value="0">
+                    <input type="checkbox" name="banner_spam" value="1" @checked((bool) old('banner_spam', $settings['banner']['spam']))>
+                    {{ __('app.plugins.banner.spam') }}
+                </label>
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="banner_spf" value="0">
+                    <input type="checkbox" name="banner_spf" value="1" @checked((bool) old('banner_spf', $settings['banner']['spf']))>
+                    {{ __('app.plugins.banner.spf') }}
+                </label>
+            </div>
+
+            <div class="panel">
                 <h2>{{ __('app.plugins.managesieve.name') }}</h2>
                 <div class="grid two">
                     <label class="field">

@@ -120,8 +120,14 @@ return [
             'domain_icons_help' => 'Tries the domain’s apple-touch-icon and favicon after Gravatar, before the initials fallback.',
             'letters' => 'Use a coloured initial when no avatar is found',
         ],
-        'banner_warn' => [
-            'name' => 'External Mail Warning',
+        'desktop_banner' => [
+            'name' => 'Message warnings',
+        ],
+        'banner' => [
+            'title' => 'Message warnings',
+            'external' => 'Warn when the sender is outside your configured mail domains',
+            'spam' => 'Warn when the message looks like spam',
+            'spf' => 'Warn when the sender fails SPF verification',
         ],
         'encryption' => [
             'starttls' => 'STARTTLS',

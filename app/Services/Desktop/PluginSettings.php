@@ -19,7 +19,7 @@ class PluginSettings
         'markasjunk',
         'swipe',
         'zipdownload',
-        'banner_warn',
+        'desktop_banner',
     ];
 
     public const SWIPE_ACTIONS = [
@@ -52,7 +52,7 @@ class PluginSettings
             'markasjunk' => true,
             'swipe' => true,
             'zipdownload' => true,
-            'banner_warn' => true,
+            'desktop_banner' => true,
         ],
         'managesieve' => [
             'host' => '',
@@ -94,6 +94,11 @@ class PluginSettings
             'attachments' => 1,
             'selection' => '50MB',
             'charset' => 'ISO-8859-1',
+        ],
+        'banner' => [
+            'external' => true,
+            'spam' => true,
+            'spf' => true,
         ],
         'avatars' => [
             'enabled' => true,

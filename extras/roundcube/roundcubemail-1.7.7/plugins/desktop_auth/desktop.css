@@ -61,3 +61,32 @@ body.action-compose .formbuttons .float-right .extwin {
 body.action-show #message-header .subject .extwin {
     display: none !important;
 }
+
+/* Message banners (external sender, spam, SPF) */
+#message-content .notice {
+    padding: 10px 14px;
+    margin: 8px 0;
+    border: 1px solid #fcd34d;
+    border-radius: 8px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 13px;
+}
+
+#message-content .notice.error {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+html.dark-mode #message-content .notice {
+    border-color: #b45309;
+    background: rgba(180, 83, 9, .18);
+    color: #fde68a;
+}
+
+html.dark-mode #message-content .notice.error {
+    border-color: #b91c1c;
+    background: rgba(185, 28, 28, .18);
+    color: #fecaca;
+}

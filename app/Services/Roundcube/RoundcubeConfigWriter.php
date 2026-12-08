@@ -184,14 +184,15 @@ class RoundcubeConfigWriter
             $config['zipdownload_charset'] = (string) $preferences->get('zipdownload.charset', 'ISO-8859-1');
         }
 
-        if ($preferences->enabled('banner_warn')) {
-            $config['org_email_regex'] = $this->orgEmailRegex($account);
-            $config['avatars'] = false;
-            $config['avatar_images'] = false;
-            $config['x_spam_status_header'] = 'x-spam-status';
-            $config['x_spam_level_header'] = 'x-spam-level';
-            $config['spam_level_threshold'] = 4;
-            $config['received_spf_header'] = 'received-spf';
+        if ($preferences->enabled('desktop_banner')) {
+            $config['desktop_banner_org_regex'] = $this->orgEmailRegex($account);
+            $config['desktop_banner_external'] = (bool) $preferences->get('banner.external', true);
+            $config['desktop_banner_spam'] = (bool) $preferences->get('banner.spam', true);
+            $config['desktop_banner_spf'] = (bool) $preferences->get('banner.spf', true);
+            $config['desktop_banner_spam_status_header'] = 'x-spam-status';
+            $config['desktop_banner_spam_level_header'] = 'x-spam-level';
+            $config['desktop_banner_spam_threshold'] = 4;
+            $config['desktop_banner_spf_header'] = 'received-spf';
         }
 
         if ($preferences->get('avatars.enabled', true)) {

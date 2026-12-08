@@ -100,7 +100,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['dont_override'] = array (\n  0 => 'language',\n);", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
 
-        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'banner_warn', 'desktop_avatars', 'gravatar'] as $plugin) {
+        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'desktop_banner', 'desktop_avatars', 'gravatar'] as $plugin) {
             $this->assertStringContainsString("'{$plugin}'", $contents);
         }
 
@@ -119,6 +119,9 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['message_extwin'] = true;", $contents);
         $this->assertStringContainsString("\$config['desktop_provider_icon'] = true;", $contents);
         $this->assertStringContainsString("\$config['desktop_provider_domain'] = 'imap.example.com';", $contents);
+        $this->assertStringContainsString("\$config['desktop_banner_external'] = true;", $contents);
+        $this->assertStringContainsString("\$config['desktop_banner_spam'] = true;", $contents);
+        $this->assertStringContainsString("\$config['desktop_banner_spf'] = true;", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');
