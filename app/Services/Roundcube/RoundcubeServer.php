@@ -66,9 +66,16 @@ class RoundcubeServer
 
     protected function start(Account $account, string $core, string $configDir, int $port): void
     {
+        // Roundcube runs in a separate PHP process, so it needs its own upload
+        // limits. Keep them above the detected SMTP message size.
+        $uploadLimit = max(256 * 1024 * 1024, (int) $account->smtp_max_message_size);
+        $uploadLimit = min($uploadLimit, 1024 * 1024 * 1024);
+
         $command = [
             PHP_BINARY,
             '-d', 'variables_order=EGPCS',
+            '-d', 'upload_max_filesize=' . $uploadLimit,
+            '-d', 'post_max_size=' . $uploadLimit,
             '-d', 'session.save_path=' . $this->paths->accountTempDir($account),
             '-S', '127.0.0.1:' . $port,
             '-t', $core . DIRECTORY_SEPARATOR . 'public_html',

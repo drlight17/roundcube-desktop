@@ -219,8 +219,10 @@ Autostart uses Electron's login-item API on Windows/macOS and a generated
 When an account is saved, the SMTP server's EHLO `SIZE` capability is detected
 and stored per account. A background job fills in the value for existing
 accounts. The detected byte limit is written to Roundcube as
-`max_message_size`, which drives the compose attachment limit; the bundled PHP
-upload/post limits are raised to 256 MB so Roundcube's per-account limit governs.
+`max_message_size`, which drives the compose attachment limit. The local
+Roundcube PHP process gets upload/post limits of at least 256 MB or the detected
+server limit, so its per-account `max_message_size` governs instead of PHP's
+2 MB default.
 
 ## Automatic account discovery
 
