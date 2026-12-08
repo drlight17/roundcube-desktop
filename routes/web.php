@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AccountLogoController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShellController;
@@ -15,6 +16,8 @@ Route::post('/accounts/autoconfig', [AccountController::class, 'autoconfig'])->n
 Route::post('/accounts/test-imap', [AccountController::class, 'testImap'])->name('desktop.accounts.test-imap');
 Route::post('/accounts/test-smtp', [AccountController::class, 'testSmtp'])->name('desktop.accounts.test-smtp');
 
+Route::get('/accounts/{account}/logo', [AccountLogoController::class, 'edit'])->name('desktop.accounts.logo');
+Route::post('/accounts/{account}/logo', [AccountLogoController::class, 'update'])->name('desktop.accounts.logo.update');
 Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('desktop.accounts.edit');
 Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
@@ -24,6 +27,7 @@ Route::get('/accounts/{account}/message/{uid}/{mailbox?}', [ShellController::cla
     ->name('desktop.message');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
 Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
+Route::get('/desktop/accounts/{account}/icon/{key}', [DesktopController::class, 'accountIconCandidate'])->name('desktop.account.icon.candidate');
 
 Route::post('/desktop/window/toggle', [DesktopController::class, 'toggleWindow'])->name('desktop.window.toggle');
 Route::post('/desktop/quit', [DesktopController::class, 'quit'])->name('desktop.quit');

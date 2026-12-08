@@ -58,6 +58,7 @@
                             @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
                         >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
 
+                        <a class="btn small" href="{{ route('desktop.accounts.logo', ['account' => $account]) }}">{{ __('app.account_logo.title') }}</a>
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
                         <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(@json(__('app.confirm_remove_account')));">

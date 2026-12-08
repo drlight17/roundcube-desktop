@@ -9,13 +9,13 @@ use Throwable;
 
 class ProviderIcon
 {
+    private const CACHE_TTL = 86400;
+
     /**
      * @return array{data: string, mime: string}
      */
     public function forAccount(Account $account): array
     {
-        $domains = $this->domains($account);
-
         try {
             $useFavicon = Setting::bool('provider_icon', true);
         } catch (Throwable) {
@@ -23,48 +23,75 @@ class ProviderIcon
         }
 
         if (!$useFavicon) {
-            return $this->fallback($account, $domains);
+            return $this->fallback($account);
         }
 
-        $cacheDir = storage_path('roundcube-desktop/provider-icons');
-        File::ensureDirectoryExists($cacheDir, 0700, true);
+        $candidates = $this->candidates($account);
+        $selected = (string) ($account->provider_icon ?? '');
 
-        $cache = $cacheDir . '/' . sha1('provider-v3|' . implode('|', $domains));
-        $miss = $cache . '.miss';
-
-        if (is_file($cache) && filemtime($cache) > time() - 86400) {
-            $data = @file_get_contents($cache);
-            $mime = is_string($data) ? $this->imageMime($data) : null;
-
-            if ($mime !== null) {
-                return ['data' => $data, 'mime' => $mime];
+        foreach ($candidates as $candidate) {
+            if ($selected !== '' && $candidate['key'] === $selected) {
+                return ['data' => $candidate['data'], 'mime' => $candidate['mime']];
             }
         }
 
-        if (!is_file($miss) || filemtime($miss) <= time() - 3600) {
-            foreach ($domains as $domain) {
-                if (!$this->validDomain($domain)) {
-                    continue;
-                }
-
-                $icon = $this->discover($domain);
-
-                if ($icon === null) {
-                    continue;
-                }
-
-                $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                @file_put_contents($tmp, $icon['data'], LOCK_EX);
-                @rename($tmp, $cache);
-                @unlink($miss);
-
-                return $icon;
-            }
-
-            @touch($miss);
+        if ($candidates !== []) {
+            return ['data' => $candidates[0]['data'], 'mime' => $candidates[0]['mime']];
         }
 
-        return $this->fallback($account, $domains);
+        return $this->fallback($account);
+    }
+
+    /**
+     * @return array<int, array{key: string, url: string, mime: string, data: string}>
+     */
+    public function candidates(Account $account): array
+    {
+        $domains = $this->domains($account);
+        $cacheDir = $this->cacheDir();
+        $file = $cacheDir . '/provider-v3-account-' . $account->getKey() . '-' . sha1(implode('|', $domains)) . '.json';
+
+        if (is_file($file) && filemtime($file) > time() - self::CACHE_TTL) {
+            $decoded = json_decode((string) @file_get_contents($file), true);
+
+            if (is_array($decoded)) {
+                return array_map(fn ($item) => [
+                    'key' => (string) ($item['key'] ?? ''),
+                    'url' => (string) ($item['url'] ?? ''),
+                    'mime' => (string) ($item['mime'] ?? ''),
+                    'data' => base64_decode((string) ($item['data'] ?? ''), true) ?: '',
+                ], $decoded);
+            }
+        }
+
+        $candidates = $this->discover($domains);
+        $payload = array_map(fn ($item) => [
+            'key' => $item['key'],
+            'url' => $item['url'],
+            'mime' => $item['mime'],
+            'data' => base64_encode($item['data']),
+        ], $candidates);
+
+        $tmp = $file . '.' . bin2hex(random_bytes(4));
+        @file_put_contents($tmp, json_encode($payload), LOCK_EX);
+        @rename($tmp, $file);
+        @chmod($file, 0600);
+
+        return $candidates;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    public function candidate(Account $account, string $key): ?array
+    {
+        foreach ($this->candidates($account) as $candidate) {
+            if ($candidate['key'] === $key) {
+                return ['data' => $candidate['data'], 'mime' => $candidate['mime']];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -73,16 +100,17 @@ class ProviderIcon
     protected function domains(Account $account): array
     {
         $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $account->imap_host) ?? $account->imap_host;
-        $host = preg_replace('#[:/].*$#', '', $host) ?? $host;
+        $host = strtolower((string) (preg_replace('#[:/].*$#', '', $host) ?? $host));
         $email = null;
 
         if (is_string($account->email) && str_contains($account->email, '@')) {
             $email = strtolower(trim(substr(strrchr($account->email, '@'), 1)));
         }
 
+        $bases = array_filter([$host, $this->baseDomain($host), $email, $this->baseDomain((string) $email)]);
         $domains = [];
 
-        foreach (array_filter([strtolower(trim((string) $host)), $email]) as $domain) {
+        foreach ($bases as $domain) {
             $domains[] = $domain;
 
             if (!str_starts_with($domain, 'www.')) {
@@ -90,46 +118,84 @@ class ProviderIcon
             }
         }
 
-        return array_values(array_unique($domains));
+        return array_values(array_unique(array_filter($domains)));
+    }
+
+    protected function baseDomain(string $host): ?string
+    {
+        $host = trim(strtolower($host), '.');
+
+        if (!str_contains($host, '.') || !$this->validDomain($host)) {
+            return null;
+        }
+
+        $parts = explode('.', $host);
+
+        if (count($parts) < 3) {
+            return $host;
+        }
+
+        $secondLevel = $parts[count($parts) - 2];
+        $take = in_array($secondLevel, ['co', 'com', 'net', 'org', 'gov', 'edu', 'ac'], true) ? 3 : 2;
+
+        return implode('.', array_slice($parts, -$take));
+    }
+
+    protected function validDomain(string $domain): bool
+    {
+        return (bool) preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain);
     }
 
     /**
-     * @return array{data: string, mime: string}|null
+     * @param  array<int, string>  $domains
+     * @return array<int, array{key: string, url: string, mime: string, data: string}>
      */
-    protected function discover(string $domain): ?array
+    protected function discover(array $domains): array
     {
-        $base = 'https://' . $domain . '/';
-        $html = $this->download($base);
+        $urls = [];
+        $candidates = [];
 
-        if ($html !== null && stripos($html, '<html') !== false) {
-            preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+        foreach ($domains as $domain) {
+            if (!$this->validDomain($domain)) {
+                continue;
+            }
 
-            foreach ($tags[0] as $tag) {
-                if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
-                    continue;
+            $base = 'https://' . $domain . '/';
+            $html = $this->download($base);
+
+            if ($html !== null && stripos($html, '<link') !== false) {
+                preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+
+                foreach ($tags[0] as $tag) {
+                    if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
+                        continue;
+                    }
+
+                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
+                        $urls[] = $this->resolveUrl($base, $href[1]);
+                    }
                 }
+            }
 
-                if (!preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) || str_starts_with($href[1], 'data:')) {
-                    continue;
-                }
-
-                $icon = $this->fetchIcon($this->resolveUrl($base, $href[1]));
-
-                if ($icon !== null) {
-                    return $icon;
-                }
+            foreach (['apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'favicon.png', 'favicon.ico'] as $path) {
+                $urls[] = $base . $path;
             }
         }
 
-        foreach (['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico'] as $path) {
-            $icon = $this->fetchIcon($base . ltrim($path, '/'));
+        foreach (array_values(array_unique($urls)) as $url) {
+            $image = $this->fetchIcon($url);
 
-            if ($icon !== null) {
-                return $icon;
+            if ($image !== null) {
+                $candidates[] = [
+                    'key' => sha1($url),
+                    'url' => $url,
+                    'mime' => $image['mime'],
+                    'data' => $image['data'],
+                ];
             }
         }
 
-        return null;
+        return $candidates;
     }
 
     /**
@@ -137,7 +203,11 @@ class ProviderIcon
      */
     protected function fetchIcon(string $url): ?array
     {
-        $data = $this->download($url);
+        if (!preg_match('#^https?://#i', $url)) {
+            return null;
+        }
+
+        $data = $this->download($url, 10);
         $mime = is_string($data) ? $this->imageMime($data) : null;
 
         return $data !== null && $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
@@ -165,12 +235,7 @@ class ProviderIcon
         return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
     }
 
-    protected function validDomain(string $domain): bool
-    {
-        return (bool) preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain);
-    }
-
-    protected function download(string $url): ?string
+    protected function download(string $url, int $timeout = 4): ?string
     {
         if (function_exists('curl_init')) {
             $handle = curl_init($url);
@@ -180,7 +245,7 @@ class ProviderIcon
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 3,
                 CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 5,
+                CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_USERAGENT => 'Roundcube Desktop/0.1',
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
@@ -194,8 +259,8 @@ class ProviderIcon
         }
 
         $context = stream_context_create([
-            'http' => ['timeout' => 4, 'follow_location' => 1, 'max_redirects' => 3, 'user_agent' => 'Roundcube Desktop/0.1'],
-            'https' => ['timeout' => 4, 'user_agent' => 'Roundcube Desktop/0.1'],
+            'http' => ['timeout' => $timeout, 'follow_location' => 1, 'max_redirects' => 3, 'user_agent' => 'Roundcube Desktop/0.1'],
+            'https' => ['timeout' => $timeout, 'user_agent' => 'Roundcube Desktop/0.1'],
         ]);
 
         $data = @file_get_contents($url, false, $context);
@@ -205,6 +270,12 @@ class ProviderIcon
 
     protected function imageMime(string $data): ?string
     {
+        $trimmed = ltrim($data);
+
+        if (str_starts_with($trimmed, '<svg') || (str_starts_with($trimmed, '<?xml') && stripos($data, '<svg') !== false)) {
+            return 'image/svg+xml';
+        }
+
         $info = @getimagesizefromstring($data);
 
         if ($info === false) {
@@ -216,16 +287,25 @@ class ProviderIcon
             IMAGETYPE_GIF => 'image/gif',
             IMAGETYPE_JPEG => 'image/jpeg',
             IMAGETYPE_ICO => 'image/x-icon',
+            IMAGETYPE_WEBP => 'image/webp',
             default => null,
         };
     }
 
+    protected function cacheDir(): string
+    {
+        $dir = storage_path('roundcube-desktop/provider-icons');
+        File::ensureDirectoryExists($dir, 0700, true);
+
+        return $dir;
+    }
+
     /**
-     * @param  array<int, string>  $domains
      * @return array{data: string, mime: string}
      */
-    protected function fallback(Account $account, array $domains): array
+    protected function fallback(Account $account): array
     {
+        $domains = $this->domains($account);
         $label = $domains[1] ?? $domains[0] ?? (string) $account->name;
         $letter = mb_strtoupper(mb_substr($label !== '' ? $label : (string) $account->name, 0, 1, 'UTF-8'), 'UTF-8');
         $letter = $letter !== '' ? $letter : '?';

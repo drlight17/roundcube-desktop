@@ -506,6 +506,53 @@
             box-shadow: 0 18px 40px rgba(0, 0, 0, .4);
         }
 
+        .logo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+            margin: 18px 0;
+        }
+
+        .logo-option {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 9px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: rgba(10, 17, 32, .3);
+            cursor: pointer;
+            text-align: center;
+            min-width: 0;
+        }
+
+        html[data-theme="light"] .logo-option {
+            background: #f8fbff;
+        }
+
+        .logo-option:has(input:checked) {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, .18);
+        }
+
+        .logo-option img {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            object-fit: contain;
+            background: rgba(127, 127, 127, .08);
+        }
+
+        .logo-option span {
+            width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
         .footer-note { margin-top: 18px; color: var(--muted); font-size: 12px; }
 
         .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px 14px; font-size: 13px; }

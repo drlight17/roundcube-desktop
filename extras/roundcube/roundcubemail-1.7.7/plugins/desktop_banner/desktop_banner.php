@@ -23,9 +23,12 @@ class desktop_banner extends rcube_plugin
 
     private bool $warnSpf = true;
 
+    private rcmail $rc;
+
     public function init()
     {
         $rcmail = rcmail::get_instance();
+        $this->rc = $rcmail;
         $this->orgRegex = (string) $rcmail->config->get('desktop_banner_org_regex', '');
         $this->spamStatusHeader = strtolower((string) $rcmail->config->get('desktop_banner_spam_status_header', $this->spamStatusHeader));
         $this->spamLevelHeader = strtolower((string) $rcmail->config->get('desktop_banner_spam_level_header', $this->spamLevelHeader));
@@ -37,6 +40,9 @@ class desktop_banner extends rcube_plugin
 
         $this->add_hook('storage_init', [$this, 'storage_init']);
         $this->add_hook('message_objects', [$this, 'warn']);
+        $this->register_action('plugin.desktop_banner_trust', [$this, 'trust_sender']);
+        $this->include_script('desktop_banner.js');
+        $this->include_stylesheet('desktop_banner.css');
     }
 
     public function storage_init(array $args): array
@@ -62,8 +68,12 @@ class desktop_banner extends rcube_plugin
 
         $sender = $message->sender['mailto'] ?? null;
 
-        if ($this->warnExternal && $sender && $this->isExternal($sender)) {
-            $content[] = '<div class="notice warning">' . $this->gettext('from_outside') . '</div>';
+        if ($this->warnExternal && $sender && $this->isExternal($sender) && !$this->isTrusted($sender)) {
+            $content[] = '<div class="notice warning desktop-banner-external">'
+                . $this->gettext('from_outside')
+                . ' <button type="button" class="desktop-trust-sender" data-email="' . rcube::Q($sender) . '">'
+                . $this->gettext('trust_sender')
+                . '</button></div>';
         }
 
         if ($this->warnSpam && $this->isSpam($message->headers)) {
@@ -75,6 +85,56 @@ class desktop_banner extends rcube_plugin
         }
 
         return ['content' => $content];
+    }
+
+    public function trust_sender(): void
+    {
+        $email = strtolower(trim((string) rcube_utils::get_input_string('_email', rcube_utils::INPUT_POST)));
+
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->rc->output->command('display_message', 'Invalid sender address.', 'error');
+            $this->rc->output->send();
+
+            return;
+        }
+
+        $trusted = $this->trustedSenders();
+        $trusted[$email] = time();
+
+        $file = $this->trustedFile();
+        $tmp = $file . '.' . bin2hex(random_bytes(4));
+        @file_put_contents($tmp, json_encode($trusted, JSON_PRETTY_PRINT), LOCK_EX);
+        @rename($tmp, $file);
+        @chmod($file, 0600);
+
+        $this->rc->output->set_env('desktop_trusted_sender', $email);
+        $this->rc->output->send();
+    }
+
+    private function trustedFile(): string
+    {
+        return rtrim(RCUBE_CONFIG_DIR, '/\\') . '/trusted_senders.json';
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function trustedSenders(): array
+    {
+        $file = $this->trustedFile();
+
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $decoded = json_decode((string) @file_get_contents($file), true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function isTrusted(string $email): bool
+    {
+        return array_key_exists(strtolower(trim($email)), $this->trustedSenders());
     }
 
     private function isExternal(string $address): bool

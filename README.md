@@ -34,8 +34,10 @@ supported by NativePHP.
 - Account switcher in the Roundcube menu header: provider icon with the
   current unread count, an account dropdown, and an Add-account entry.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
-  domain.
-- Optional external-sender, spam and SPF warning banners in messages.
+  domain; Settings → Accounts → Logo lets you choose among all discovered
+  icons (IMAP host, email domain, second-level domain, and `www` variants).
+- Optional external-sender, spam and SPF warning banners in messages, with a
+  per-account “remember this sender as trusted” action.
 - Email timestamps follow the operating system timezone.
 - Sender avatars in the message view and the vertical/widescreen message list:
   address-book photo, optional custom avatar URL template, Gravatar, optional

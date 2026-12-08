@@ -1,0 +1,62 @@
+@extends('layouts.app')
+
+@section('title', __('app.account_logo.title') . ' — Roundcube Desktop')
+
+@section('content')
+    <div class="page">
+        <div class="topbar">
+            <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>Roundcube Desktop</span></div>
+            <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.back_to_mail') }}</a>
+        </div>
+
+        @if ($errors->any())
+            <div class="alert error">
+                <ul>
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="panel">
+            <h1>{{ __('app.account_logo.title') }}</h1>
+            <p>{{ __('app.account_logo.intro', ['account' => $account->name]) }}</p>
+
+            @if (! \App\Models\Setting::bool('provider_icon', true))
+                <div class="alert warning">{{ __('app.account_logo.provider_off') }}</div>
+            @endif
+
+            <form method="POST" action="{{ route('desktop.accounts.logo.update', ['account' => $account]) }}">
+                @csrf
+
+                <div class="logo-grid">
+                    <label class="logo-option">
+                        <input type="radio" name="provider_icon" value="" @checked($selected === '' || ! collect($candidates)->contains(fn ($candidate) => $candidate['key'] === $selected))>
+                        <img src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
+                        <span>{{ __('app.account_logo.automatic') }}</span>
+                    </label>
+
+                    @foreach ($candidates as $candidate)
+                        @php($url = parse_url($candidate['url']))
+                        <label class="logo-option">
+                            <input type="radio" name="provider_icon" value="{{ $candidate['key'] }}" @checked($selected === $candidate['key'])>
+                            <img src="{{ route('desktop.account.icon.candidate', ['account' => $account, 'key' => $candidate['key']]) }}" alt="">
+                            <span>{{ $url['host'] ?? '' }}{{ $url['path'] ?? '' }}</span>
+                        </label>
+                    @endforeach
+                </div>
+
+                @if ($candidates === [])
+                    <div class="alert warning">{{ __('app.account_logo.empty') }}</div>
+                @endif
+
+                <div class="actions">
+                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                    <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
+                </div>
+            </form>
+        </div>
+    </div>
+@endsection

@@ -113,6 +113,19 @@ class DesktopController extends Controller
             ->header('Cache-Control', 'no-cache, max-age=0, must-revalidate');
     }
 
+    public function accountIconCandidate(Account $account, string $key, ProviderIcon $icons)
+    {
+        $icon = $icons->candidate($account, $key);
+
+        if ($icon === null) {
+            abort(404);
+        }
+
+        return response($icon['data'])
+            ->header('Content-Type', $icon['mime'])
+            ->header('Cache-Control', 'public, max-age=300');
+    }
+
     public function quit()
     {
         App::quit();
