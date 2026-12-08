@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Account;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\UiZoom;
+use App\Services\Desktop\WindowPreferences;
 use App\Services\Desktop\TrayManager;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 use Native\Desktop\Enums\SystemThemesEnum;
@@ -45,6 +46,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         }
 
         app(TrayManager::class)->boot($unread);
+        app(WindowPreferences::class)->apply();
 
         try {
             // Keep unread counts and tray badges current between UI refreshes.

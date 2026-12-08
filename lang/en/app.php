@@ -215,6 +215,8 @@ return [
         'app_version' => 'App version',
         'roundcube_core' => 'Roundcube core',
         'core_release' => 'Official unmodified release 1.7.7',
+        'close_to_tray' => 'Closing the main window hides it to the tray',
+        'close_to_tray_help' => 'Use Quit in the tray menu to exit the application.',
         'local_data' => 'Local data',
         'no_accounts' => 'No accounts have been configured yet.',
     ],

@@ -116,6 +116,13 @@
                 </label>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="close_to_tray" value="0">
+                    <input type="checkbox" name="close_to_tray" value="1" @checked($closeToTray)>
+                    {{ __('app.settings_page.close_to_tray') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.close_to_tray_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}

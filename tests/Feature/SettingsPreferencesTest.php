@@ -28,6 +28,7 @@ class SettingsPreferencesTest extends TestCase
             'app_locale' => 'ru',
             'app_theme' => 'light',
             'ui_zoom' => '1.2',
+            'close_to_tray' => '0',
         ])->assertRedirect();
 
         $this->assertSame('1', Setting::get('notifications_enabled'));
@@ -36,6 +37,7 @@ class SettingsPreferencesTest extends TestCase
         $this->assertSame('ru', Setting::get('app_locale'));
         $this->assertSame('light', Setting::get('app_theme'));
         $this->assertSame('1.2', Setting::get('ui_zoom'));
+        $this->assertSame('0', Setting::get('close_to_tray'));
         $this->assertSame('ru', app()->getLocale());
 
         Queue::assertPushed(PollAccountsJob::class);

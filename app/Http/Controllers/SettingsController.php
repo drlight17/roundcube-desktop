@@ -11,6 +11,7 @@ use App\Services\Desktop\PluginSettings;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\UnreadPreferences;
+use App\Services\Desktop\WindowPreferences;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\System;
@@ -19,7 +20,7 @@ use Illuminate\Http\Request;
 
 class SettingsController extends Controller
 {
-    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom)
+    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom, WindowPreferences $windows)
     {
         return view('desktop.settings', [
             'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
@@ -32,6 +33,7 @@ class SettingsController extends Controller
             'appTheme' => $theme->preference(),
             'appThemes' => AppTheme::SUPPORTED,
             'uiZoom' => $zoom->current(),
+            'closeToTray' => $windows->closeToTray(),
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
     }
@@ -155,6 +157,7 @@ class SettingsController extends Controller
         ));
 
         Setting::set('notifications_enabled', $request->boolean('notifications_enabled'));
+        Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
 
@@ -178,6 +181,7 @@ class SettingsController extends Controller
         }
 
         app(AppLocale::class)->apply();
+        app(WindowPreferences::class)->apply();
 
         try {
             System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));

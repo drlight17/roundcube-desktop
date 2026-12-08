@@ -11,10 +11,14 @@ $base = __DIR__ . '/..';
 $sources = [
     'menuBar.ts' => $base . '/patches/nativephp-electron/menuBar.ts',
     'menuBar.js' => $base . '/patches/nativephp-electron/menuBar.js',
+    'window.ts' => $base . '/patches/nativephp-electron/window.ts',
+    'window.js' => $base . '/patches/nativephp-electron/window.js',
 ];
 $targets = [
     'menuBar.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/menuBar.ts',
     'menuBar.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/menuBar.js',
+    'window.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/window.ts',
+    'window.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/window.js',
 ];
 
 foreach ($sources as $name => $source) {

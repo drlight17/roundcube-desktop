@@ -35,6 +35,8 @@ supported by NativePHP.
   folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.
 - No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
   About, Show/Hide, and Quit.
+- Closing the main window hides it to the tray by default; this can be disabled
+  in Preferences, after which closing exits the app.
 - Settings and About are pages in the main window; no secondary app windows.
 - Roundcube's own logo and language control are hidden inside the iframe; the
   desktop shell owns branding and language selection.
@@ -229,8 +231,9 @@ does not produce a notification flood.
 - The native tray context menu is kept attached, so right-click works on every
   platform. A small patch under `patches/nativephp-electron/` adds the platform
   flag to tray click events so the shell toggles the main window on Linux and
-  Windows but leaves the macOS menu-bar behavior alone. It is applied by
-  Composer scripts, `scripts/run-native.sh`, and the build command.
+  Windows but leaves the macOS menu-bar behavior alone. The same Electron patch
+  adds close-to-tray window handling. Patches are applied by Composer scripts,
+  `scripts/run-native.sh`, and the build command.
 - The icon is generated from pre-rendered PNG badges (`public/tray/`) for counts
   0–99 and `99+`.
 - The tooltip and, where supported, the platform badge show the total unread
