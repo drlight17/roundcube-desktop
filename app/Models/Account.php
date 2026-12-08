@@ -21,6 +21,7 @@ class Account extends Model
             'imap_verify_tls' => 'boolean',
             'smtp_verify_tls' => 'boolean',
             'is_active' => 'boolean',
+            'smtp_max_message_size' => 'integer',
             'last_polled_at' => 'datetime',
         ];
     }

@@ -38,6 +38,8 @@ supported by NativePHP.
   About, Show/Hide, and Quit.
 - Closing the main window hides it to the tray by default; this can be disabled
   in Preferences, after which closing exits the app.
+- Optional launch at OS login and optional hidden-at-startup mode.
+- SMTP `SIZE` limits are detected and applied to the compose attachment limit.
 - Settings and About are pages in the main window; no secondary app windows.
 - Roundcube's own logo and language control are hidden inside the iframe; the
   desktop shell owns branding and language selection.
@@ -208,6 +210,18 @@ account data lives in the app-data directory.
 The Laravel database (`database.sqlite`) lives alongside `storage/` in the same
 app-data directory.
 
+## Startup and message limits
+
+Preferences include **Start when I log in** and **Start hidden in the tray**.
+Autostart uses Electron's login-item API on Windows/macOS and a generated
+`~/.config/autostart/roundcube-desktop.desktop` entry on Linux.
+
+When an account is saved, the SMTP server's EHLO `SIZE` capability is detected
+and stored per account. A background job fills in the value for existing
+accounts. The detected byte limit is written to Roundcube as
+`max_message_size`, which drives the compose attachment limit; the bundled PHP
+upload/post limits are raised to 256 MB so Roundcube's per-account limit governs.
+
 ## Automatic account discovery
 
 The wizard can fill the server settings from the email address using a
@@ -246,8 +260,9 @@ does not produce a notification flood.
   platform. A small patch under `patches/nativephp-electron/` adds the platform
   flag to tray click events so the shell toggles the main window on Linux and
   Windows but leaves the macOS menu-bar behavior alone. The same Electron patch
-  adds close-to-tray window handling. Patches are applied by Composer scripts,
-  `scripts/run-native.sh`, and the build command.
+  adds close-to-tray and hidden-start window handling, plus Linux autostart
+  support. Patches are applied by Composer scripts, `scripts/run-native.sh`, and
+  the build command.
 - The icon is generated from pre-rendered PNG badges (`public/tray/`) for counts
   0–99 and `99+`.
 - The tooltip and, where supported, the platform badge show the total unread

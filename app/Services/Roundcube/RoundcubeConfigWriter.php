@@ -52,6 +52,7 @@ class RoundcubeConfigWriter
             'session_lifetime' => 60,
             'refresh_interval' => 60,
             'min_refresh_interval' => 30,
+            'max_message_size' => $account->smtp_max_message_size ? (string) $account->smtp_max_message_size : '100M',
             'desktop_auth' => [
                 'token' => $account->desktop_token,
                 'user' => $account->imap_username,

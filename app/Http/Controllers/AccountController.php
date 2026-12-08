@@ -226,6 +226,19 @@ class AccountController extends Controller
         session(['current_account_id' => $account->getKey()]);
 
         try {
+            $maxSize = app(SmtpConnectionTester::class)->detectMaxMessageSize([
+                'host' => $account->smtp_host,
+                'port' => $account->smtp_port,
+                'encryption' => $account->smtp_encryption,
+                'verify_tls' => $account->smtp_verify_tls,
+            ]);
+
+            $account->forceFill(['smtp_max_message_size' => $maxSize])->save();
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
             $server->ensureRunning($account);
         } catch (Throwable $e) {
             report($e);

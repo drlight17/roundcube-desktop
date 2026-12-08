@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\PluginSettings;
+use App\Services\Desktop\StartupPreferences;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\UnreadPreferences;
@@ -20,7 +21,7 @@ use Illuminate\Http\Request;
 
 class SettingsController extends Controller
 {
-    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom, WindowPreferences $windows)
+    public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom, WindowPreferences $windows, StartupPreferences $startup)
     {
         return view('desktop.settings', [
             'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
@@ -34,6 +35,8 @@ class SettingsController extends Controller
             'appThemes' => AppTheme::SUPPORTED,
             'uiZoom' => $zoom->current(),
             'closeToTray' => $windows->closeToTray(),
+            'runAtStartup' => $startup->runAtStartup(),
+            'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
     }
@@ -158,6 +161,8 @@ class SettingsController extends Controller
 
         Setting::set('notifications_enabled', $request->boolean('notifications_enabled'));
         Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
+        Setting::set('run_at_startup', $request->boolean('run_at_startup') ? '1' : '0');
+        Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
 
@@ -182,6 +187,7 @@ class SettingsController extends Controller
 
         app(AppLocale::class)->apply();
         app(WindowPreferences::class)->apply();
+        app(StartupPreferences::class)->applyAll();
 
         try {
             System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));

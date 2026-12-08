@@ -72,6 +72,73 @@ class SmtpConnectionTester
         }
     }
 
+    /**
+     * @param  array{host: string, port: int, encryption: string, username?: string, password?: string, verify_tls?: bool}  $settings
+     */
+    public function detectMaxMessageSize(array $settings): ?int
+    {
+        $host = $settings['host'];
+        $port = (int) $settings['port'];
+        $encryption = $settings['encryption'];
+        $verify = (bool) ($settings['verify_tls'] ?? true);
+
+        $context = stream_context_create([
+            'ssl' => [
+                'verify_peer' => $verify,
+                'verify_peer_name' => $verify,
+                'allow_self_signed' => !$verify,
+            ],
+        ]);
+
+        $remote = ($encryption === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+        $socket = @stream_socket_client($remote, $errorCode, $errorMessage, 20, STREAM_CLIENT_CONNECT, $context);
+
+        if (!is_resource($socket)) {
+            return null;
+        }
+
+        $this->socket = $socket;
+        stream_set_timeout($socket, 20);
+
+        try {
+            $this->expect([220], 'greeting');
+            $this->command('EHLO roundcube-desktop.local', [250]);
+            $capabilities = $this->lastResponse;
+
+            if ($encryption === 'starttls' && str_contains(strtoupper($capabilities), 'STARTTLS')) {
+                $this->command('STARTTLS', [220]);
+
+                if (stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                    $this->command('EHLO roundcube-desktop.local', [250]);
+                    $capabilities = $this->lastResponse;
+                }
+            }
+
+            $this->write("QUIT\r\n");
+
+            return self::parseMaxMessageSize($capabilities);
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            if (is_resource($socket)) {
+                fclose($socket);
+            }
+
+            $this->socket = null;
+        }
+    }
+
+    public static function parseMaxMessageSize(string $capabilities): ?int
+    {
+        if (preg_match('/SIZE\s+(\d+)/i', $capabilities, $matches)) {
+            $size = (int) $matches[1];
+
+            return $size > 0 ? $size : null;
+        }
+
+        return null;
+    }
+
     protected function authenticate(string $username, string $password, string $capabilities): void
     {
         $upper = strtoupper($capabilities);

@@ -30,6 +30,12 @@ router.post('/close-to-tray', (req, res) => {
     res.sendStatus(200);
 });
 
+router.post('/start-hidden', (req, res) => {
+    (state as any).startHidden = Boolean(req.body.hidden);
+
+    res.sendStatus(200);
+});
+
 router.post('/maximize', (req, res) => {
     const { id } = req.body;
 
@@ -481,6 +487,10 @@ router.post('/open', (req, res) => {
     }
 
     window.webContents.on('did-finish-load', () => {
+        if ((state as any).startHidden) {
+            return;
+        }
+
         if (state.noFocusOnRestart && window.isVisible()) {
             return;
         }

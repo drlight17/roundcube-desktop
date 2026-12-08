@@ -13,12 +13,16 @@ $sources = [
     'menuBar.js' => $base . '/patches/nativephp-electron/menuBar.js',
     'window.ts' => $base . '/patches/nativephp-electron/window.ts',
     'window.js' => $base . '/patches/nativephp-electron/window.js',
+    'app.ts' => $base . '/patches/nativephp-electron/app.ts',
+    'app.js' => $base . '/patches/nativephp-electron/app.js',
 ];
 $targets = [
     'menuBar.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/menuBar.ts',
     'menuBar.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/menuBar.js',
     'window.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/window.ts',
     'window.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/window.js',
+    'app.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/app.ts',
+    'app.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/app.js',
 ];
 
 foreach ($sources as $name => $source) {

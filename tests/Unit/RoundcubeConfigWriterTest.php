@@ -35,6 +35,33 @@ class RoundcubeConfigWriterTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_it_uses_a_detected_smtp_message_size(): void
+    {
+        $account = new Account([
+            'name' => 'Work',
+            'imap_host' => 'imap.example.com',
+            'imap_port' => 993,
+            'imap_encryption' => 'ssl',
+            'imap_username' => 'work@example.com',
+            'imap_password' => 'imap-secret',
+            'imap_verify_tls' => true,
+            'smtp_host' => 'smtp.example.com',
+            'smtp_port' => 465,
+            'smtp_encryption' => 'ssl',
+            'smtp_username' => 'work@example.com',
+            'smtp_password' => 'smtp-secret',
+            'smtp_verify_tls' => true,
+            'smtp_max_message_size' => 35882577,
+            'desktop_token' => 'test-token',
+        ]);
+        $account->forceFill(['id' => 8]);
+
+        $path = (new RoundcubeConfigWriter(new AppPaths($this->root, $this->extras)))->write($account);
+        $contents = file_get_contents($path);
+
+        $this->assertStringContainsString("\$config['max_message_size'] = '35882577';", $contents);
+    }
+
     public function test_it_writes_a_secure_roundcube_config_for_an_account(): void
     {
         $account = new Account([
@@ -86,6 +113,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['gravatar_enabled'] = true;", $contents);
         $this->assertStringContainsString("\$config['gravatar_size'] = 128;", $contents);
         $this->assertStringContainsString("\$config['desktop_avatar_size'] = 128;", $contents);
+        $this->assertStringContainsString("\$config['max_message_size'] = '100M';", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');

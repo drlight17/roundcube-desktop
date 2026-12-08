@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Jobs\DetectSmtpSizesJob;
 use App\Models\Account;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\StartupPreferences;
 use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\WindowPreferences;
 use App\Services\Desktop\TrayManager;
@@ -22,6 +24,10 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         // Remove the standard Electron application menu; navigation lives in
         // the in-window toolbar and the tray menu.
         Menu::create();
+
+        $startup = app(StartupPreferences::class);
+        $startup->applyStartHiddenState();
+        $startup->applyRunAtStartup();
 
         try {
             System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));
@@ -49,8 +55,21 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         app(WindowPreferences::class)->apply();
 
         try {
+            \App\Models\Setting::set('window.hidden', $startup->startHidden() ? '1' : '0');
+        } catch (Throwable) {
+            // Database may not be ready during first boot.
+        }
+
+        try {
             // Keep unread counts and tray badges current between UI refreshes.
             ChildProcess::artisan(['mail:watch', '--interval=15'], 'mail-watch', persistent: true);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        try {
+            // Detect SMTP SIZE limits for accounts created before this feature.
+            DetectSmtpSizesJob::dispatch();
         } catch (Throwable $e) {
             report($e);
         }
@@ -61,6 +80,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         return [
             'memory_limit' => '512M',
             'max_execution_time' => '120',
+            'upload_max_filesize' => '256M',
+            'post_max_size' => '256M',
             'variables_order' => 'EGPCS',
         ];
     }

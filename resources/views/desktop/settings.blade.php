@@ -123,6 +123,19 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.close_to_tray_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="run_at_startup" value="0">
+                    <input type="checkbox" name="run_at_startup" value="1" @checked($runAtStartup)>
+                    {{ __('app.settings_page.run_at_startup') }}
+                </label>
+
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="start_hidden" value="0">
+                    <input type="checkbox" name="start_hidden" value="1" @checked($startHidden)>
+                    {{ __('app.settings_page.start_hidden') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.start_hidden_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}

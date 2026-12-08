@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
+use App\Services\Mail\SmtpConnectionTester;
 use App\Services\Roundcube\RoundcubeServer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,15 @@ use Tests\TestCase;
 class AccountSetupTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->mock(SmtpConnectionTester::class, function ($mock) {
+            $mock->shouldReceive('detectMaxMessageSize')->andReturn(35882577);
+        });
+    }
 
     public function test_account_can_be_added_with_encrypted_credentials(): void
     {
@@ -46,6 +56,7 @@ class AccountSetupTest extends TestCase
         $this->assertSame('imap-secret', $account->imap_password);
         $this->assertSame('smtp-secret', $account->smtp_password);
         $this->assertNotEmpty($account->desktop_token);
+        $this->assertSame(35882577, $account->smtp_max_message_size);
 
         $raw = DB::table('accounts')->where('id', $account->getKey())->first();
         $this->assertNotSame('imap-secret', $raw->imap_password);
