@@ -132,6 +132,10 @@ class desktop_auth extends rcube_plugin
      */
     private function providerIconFor(string $domain, string $label): ?array
     {
+        if (!$this->providerIcon) {
+            return null;
+        }
+
         $domainBases = array_values(array_unique(array_filter([
             strtolower(trim($domain)),
             strtolower(trim($label)),
