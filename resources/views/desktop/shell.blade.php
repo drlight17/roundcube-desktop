@@ -32,7 +32,7 @@
                 <button type="button" class="btn small ghost" data-zoom="in" aria-label="{{ __('app.zoom_in') }}" title="{{ __('app.zoom_in') }}">+</button>
             </span>
 
-            <button type="button" class="btn small ghost" onclick="window.location.reload()">{{ __('app.reload') }}</button>
+            <button type="button" class="btn small ghost" onclick="window.showPageLoader?.(); window.location.reload()">{{ __('app.reload') }}</button>
 
             <details class="app-menu" id="app-menu">
                 <summary class="btn small ghost app-menu-toggle" aria-label="{{ __('app.menu.label') }}">☰</summary>
@@ -144,6 +144,7 @@
             });
 
             switcher.addEventListener('change', () => {
+                window.showPageLoader?.();
                 window.location.href = switcher.value;
             });
 

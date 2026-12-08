@@ -125,6 +125,7 @@ return [
         ],
     ],
 
+    'loading' => 'Loading…',
     'zoom_in' => 'Zoom in',
     'zoom_out' => 'Zoom out',
 

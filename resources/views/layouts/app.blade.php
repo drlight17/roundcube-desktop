@@ -550,14 +550,165 @@
         html[data-theme="light"] .check {
             color: var(--muted);
         }
+
+        .page-loader {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: grid;
+            place-items: center;
+            gap: 14px;
+            background: var(--bg);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 300ms ease-in-out, visibility 300ms ease-in-out;
+        }
+
+        .page-loader.is-visible {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+
+        .page-loader-inner {
+            display: grid;
+            justify-items: center;
+            gap: 14px;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: .02em;
+        }
+
+        .page-loader-spinner {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 3px solid rgba(148, 163, 184, .25);
+            border-top-color: var(--accent);
+            animation: page-loader-spin 800ms linear infinite;
+        }
+
+        @keyframes page-loader-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .page-loader,
+            .page-loader.is-visible {
+                transition-duration: 1ms;
+            }
+
+            .page-loader-spinner {
+                animation-duration: 2s;
+            }
+        }
     </style>
 </head>
 <body>
+    <div id="page-loader" class="page-loader is-visible" role="status" aria-live="polite">
+        <div class="page-loader-inner">
+            <div class="page-loader-spinner" aria-hidden="true"></div>
+            <span>{{ __('app.loading') }}</span>
+        </div>
+    </div>
+
     @yield('content')
     @stack('scripts')
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
+        (() => {
+            const loader = document.getElementById('page-loader');
+
+            const showLoader = () => loader?.classList.add('is-visible');
+            const hideLoader = () => loader?.classList.remove('is-visible');
+
+            window.showPageLoader = showLoader;
+
+            const hideWhenReady = () => {
+                requestAnimationFrame(() => requestAnimationFrame(hideLoader));
+            };
+
+            const waitForContent = () => {
+                const webmail = document.getElementById('webmail');
+
+                if (!webmail) {
+                    hideWhenReady();
+
+                    return;
+                }
+
+                if (document.readyState === 'complete') {
+                    hideWhenReady();
+
+                    return;
+                }
+
+                let finished = false;
+                const finish = () => {
+                    if (finished) {
+                        return;
+                    }
+
+                    finished = true;
+                    hideWhenReady();
+                };
+
+                window.addEventListener('load', finish, { once: true });
+                setTimeout(finish, 10000);
+            };
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', waitForContent);
+            } else {
+                waitForContent();
+            }
+
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) {
+                    hideLoader();
+                }
+            });
+
+            document.addEventListener('click', (event) => {
+                const link = event.target.closest('a[href]');
+
+                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+
+                const href = link.getAttribute('href') || '';
+
+                if (href === '' || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) {
+                    return;
+                }
+
+                if (link.target === '_blank' || link.hasAttribute('download') || link.hasAttribute('data-no-loader') || link.hasAttribute('data-external-url')) {
+                    return;
+                }
+
+                const url = new URL(link.href, window.location.href);
+
+                if (url.origin !== window.location.origin || url.hash && url.href.split('#')[0] === window.location.href.split('#')[0]) {
+                    return;
+                }
+
+                showLoader();
+            });
+
+            document.addEventListener('submit', (event) => {
+                if (event.target instanceof HTMLFormElement && !event.target.hasAttribute('data-no-loader')) {
+                    showLoader();
+                }
+            });
+
+            document.addEventListener('change', (event) => {
+                if (event.target?.id === 'account-switcher') {
+                    showLoader();
+                }
+            });
+
             const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
             if (!token) {
@@ -571,7 +722,7 @@
                     'Accept': 'application/json',
                 },
             }).catch(() => {});
-        });
+        })();
     </script>
 </body>
 </html>
