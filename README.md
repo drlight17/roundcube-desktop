@@ -28,6 +28,8 @@ supported by NativePHP.
 - Toolbar zoom buttons (`−`/`+`) scale the whole app window. The same value is
   available as **Default zoom** in Preferences, updated by the buttons and
   reapplied on every window load, account switch, and launch.
+- Compose opens in a separate window with Roundcube's task menu hidden; the
+  in-page “open in new window” link is suppressed.
 - Sender avatars in the message view and the vertical/widescreen message list: address-book
   photo, optional custom avatar URL template, Gravatar, and a stable
   coloured-initial fallback.

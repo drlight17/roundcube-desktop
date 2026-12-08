@@ -114,6 +114,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['gravatar_size'] = 128;", $contents);
         $this->assertStringContainsString("\$config['desktop_avatar_size'] = 128;", $contents);
         $this->assertStringContainsString("\$config['max_message_size'] = '100M';", $contents);
+        $this->assertStringContainsString("\$config['compose_extwin'] = true;", $contents);
         $this->assertStringContainsString("'desktop_auth'", $contents);
 
         $this->assertFileExists((new AppPaths($this->root, $this->extras))->accountConfigDir($account) . '/defaults.inc.php');

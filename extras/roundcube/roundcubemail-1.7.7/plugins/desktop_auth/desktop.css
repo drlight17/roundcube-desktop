@@ -47,3 +47,12 @@
 #messagelist td.photo img.sender-avatar {
     pointer-events: none;
 }
+
+/* Compose opens in its own window without the Roundcube task menu. */
+body.action-compose #layout-menu {
+    display: none !important;
+}
+
+body.action-compose .formbuttons .float-right .extwin {
+    display: none !important;
+}
