@@ -76,7 +76,11 @@ class desktop_auth extends rcube_plugin
 
         $html = '<div class="desktop-accounts" id="desktop-accounts" data-current-account="' . $currentId . '">';
         $html .= '<button type="button" class="desktop-accounts-toggle" aria-label="' . rcube::Q($this->gettext('desktop_accounts')) . '" aria-expanded="false">';
-        $html .= '<img class="desktop-accounts-icon" src="' . $this->dataUri($currentIcon) . '" alt="">';
+        if ($currentIcon !== null) {
+            $html .= '<img class="desktop-accounts-icon" src="' . $this->dataUri($currentIcon) . '" alt="">';
+        }
+
+        $html .= '<span class="desktop-accounts-chevron" aria-hidden="true">▾</span>';
         $html .= '<span class="desktop-accounts-badge" data-account-badge' . ($currentUnread > 0 ? '' : ' hidden') . '>' . $currentUnread . '</span>';
         $html .= '</button>';
         $html .= '<div class="desktop-accounts-menu" hidden>';
@@ -87,7 +91,13 @@ class desktop_auth extends rcube_plugin
             $icon = $this->accountIcon($account);
 
             $html .= '<button type="button" class="desktop-account-item' . ($id === $currentId ? ' selected' : '') . '" data-account-id="' . $id . '" data-account-unread="' . $unread . '">';
-            $html .= '<img class="desktop-account-icon" src="' . $this->dataUri($icon) . '" alt="">';
+
+            if ($icon !== null) {
+                $html .= '<img class="desktop-account-icon" src="' . $this->dataUri($icon) . '" alt="">';
+            } else {
+                $html .= '<span class="desktop-account-icon desktop-account-icon-empty" aria-hidden="true"></span>';
+            }
+
             $html .= '<span class="desktop-account-name">' . rcube::Q((string) ($account['name'] ?? '')) . '</span>';
             $html .= '<span class="desktop-account-count" data-account-count="' . $id . '"' . ($unread > 0 ? '' : ' hidden') . '>' . $unread . '</span>';
             $html .= '</button>';
@@ -104,7 +114,7 @@ class desktop_auth extends rcube_plugin
         return $args;
     }
 
-    private function accountIcon(array $account): array
+    private function accountIcon(array $account): ?array
     {
         return $this->providerIconFor(
             (string) ($account['domain'] ?? ''),
@@ -120,7 +130,7 @@ class desktop_auth extends rcube_plugin
     /**
      * @return array{data: string, mime: string}|null
      */
-    private function providerIconFor(string $domain, string $label): array
+    private function providerIconFor(string $domain, string $label): ?array
     {
         $domainBases = array_values(array_unique(array_filter([
             strtolower(trim($domain)),
@@ -162,7 +172,7 @@ class desktop_auth extends rcube_plugin
         }
 
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
-            return $this->fallbackIcon(strtolower(trim($label)));
+            return null;
         }
 
         $context = stream_context_create([
@@ -203,12 +213,9 @@ class desktop_auth extends rcube_plugin
             @touch($miss);
         }
 
-        return $this->fallbackIcon();
+        return null;
     }
 
-    /**
-     * @return array{data: string, mime: string}
-     */
     /**
      * @return array{data: string, mime: string}|null
      */
@@ -248,57 +255,7 @@ class desktop_auth extends rcube_plugin
         return null;
     }
 
-    /**
-     * @return array{data: string, mime: string}|null
-     */
-    private function fetchProviderIcon(string $url, mixed $context): ?array
-    {
-        $data = $this->download($url, $context);
-        $mime = is_string($data) ? $this->imageMime($data) : null;
 
-        return $data !== null && $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
-    }
-
-    private function resolveProviderUrl(string $base, string $href): string
-    {
-        if (preg_match('#^https?://#i', $href)) {
-            return $href;
-        }
-
-        if (str_starts_with($href, '//')) {
-            return 'https:' . $href;
-        }
-
-        $parts = parse_url($base);
-        $scheme = $parts['scheme'] ?? 'https';
-        $host = $parts['host'] ?? '';
-        $path = $parts['path'] ?? '/';
-
-        if (str_starts_with($href, '/')) {
-            return $scheme . '://' . $host . $href;
-        }
-
-        return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
-    }
-
-    private function fallbackIcon(string $label = ''): array
-    {
-        $label = $label !== '' ? $label : ($this->providerLabel !== '' ? $this->providerLabel : $this->providerDomain);
-        $letter = mb_strtoupper(mb_substr($label, 0, 1, 'UTF-8'), 'UTF-8');
-        $letter = $letter !== '' ? $letter : '?';
-
-        $hash = sha1('provider|' . $label);
-        $hue = hexdec(substr($hash, 0, 4)) % 360;
-
-        return [
-            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
-                . '<circle cx="32" cy="32" r="32" fill="hsl(' . $hue . ',58%,55%)"/>'
-                . '<text x="32" y="43" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#fff">'
-                . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
-                . '</text></svg>',
-            'mime' => 'image/svg+xml',
-        ];
-    }
 
     private function download(string $url, mixed $context): ?string
     {

@@ -214,17 +214,8 @@ class ProviderIcon
      */
     protected function fallback(Account $account, array $domains): array
     {
-        $label = $domains[1] ?? $domains[0] ?? (string) $account->name;
-        $letter = mb_strtoupper(mb_substr($label !== '' ? $label : $account->name, 0, 1, 'UTF-8'), 'UTF-8');
-        $letter = $letter !== '' ? $letter : '?';
-        $hue = hexdec(substr(sha1('provider|' . $label), 0, 4)) % 360;
-
         return [
-            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
-                . '<circle cx="32" cy="32" r="32" fill="hsl(' . $hue . ',58%,55%)"/>'
-                . '<text x="32" y="43" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#fff">'
-                . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
-                . '</text></svg>',
+            'data' => '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="none"/></svg>',
             'mime' => 'image/svg+xml',
         ];
     }

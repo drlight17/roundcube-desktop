@@ -343,7 +343,7 @@
             height: 28px;
             border-radius: 50%;
             object-fit: cover;
-            background: rgba(127, 127, 127, .12);
+            background: transparent;
         }
 
         .account-add-icon {
