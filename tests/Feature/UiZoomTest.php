@@ -37,6 +37,15 @@ class UiZoomTest extends TestCase
         $this->assertSame('1.1', Setting::get('ui_zoom'));
     }
 
+    public function test_zoom_is_reapplied_from_the_persisted_default(): void
+    {
+        Setting::set('ui_zoom', '1.4');
+
+        $this->postJson(route('desktop.zoom.apply'))
+            ->assertOk()
+            ->assertJson(['zoom' => 1.4]);
+    }
+
     public function test_invalid_zoom_direction_is_rejected(): void
     {
         $this->postJson(route('desktop.zoom'), ['direction' => 'sideways'])

@@ -66,6 +66,19 @@ class DesktopController extends Controller
         return response()->json(['zoom' => $factor]);
     }
 
+    public function applyZoom(UiZoom $zoom)
+    {
+        $factor = $zoom->current();
+
+        try {
+            Window::get('main')->zoomFactor($factor);
+        } catch (\Throwable) {
+            // No native window (for example during web preview).
+        }
+
+        return response()->json(['zoom' => $factor]);
+    }
+
     public function quit()
     {
         App::quit();

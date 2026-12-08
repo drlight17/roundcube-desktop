@@ -555,5 +555,23 @@
 <body>
     @yield('content')
     @stack('scripts')
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+            if (!token) {
+                return;
+            }
+
+            fetch('{{ route('desktop.zoom.apply') }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': token,
+                    'Accept': 'application/json',
+                },
+            }).catch(() => {});
+        });
+    </script>
 </body>
 </html>
