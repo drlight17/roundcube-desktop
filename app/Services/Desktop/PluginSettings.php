@@ -99,6 +99,7 @@ class PluginSettings
             'custom_source' => '',
             'size' => 128,
             'letters' => true,
+            'domain_icons' => false,
         ],
     ];
 

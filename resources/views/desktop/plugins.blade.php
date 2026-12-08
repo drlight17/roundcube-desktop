@@ -63,6 +63,13 @@
                     {{ __('app.plugins.avatars.letters') }}
                 </label>
 
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="avatars_domain_icons" value="0">
+                    <input type="checkbox" name="avatars_domain_icons" value="1" @checked((bool) old('avatars_domain_icons', $settings['avatars']['domain_icons']))>
+                    {{ __('app.plugins.avatars.domain_icons') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.plugins.avatars.domain_icons_help') }}</p>
+
                 <div class="grid two" style="margin-top:14px">
                     <label class="field">
                         <span>{{ __('app.plugins.avatars.custom_source') }}</span>

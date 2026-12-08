@@ -104,7 +104,7 @@ class RoundcubeConfigWriter
         }
 
         if ($preferences->get('avatars.enabled', true)) {
-            if ($preferences->get('avatars.letters', true)) {
+            if ($preferences->get('avatars.letters', true) || $preferences->get('avatars.domain_icons', false)) {
                 $plugins[] = 'desktop_avatars';
             }
 
@@ -197,8 +197,9 @@ class RoundcubeConfigWriter
                 }
             }
 
-            if ($preferences->get('avatars.letters', true)) {
+            if ($preferences->get('avatars.letters', true) || $preferences->get('avatars.domain_icons', false)) {
                 $config['desktop_avatar_size'] = $size;
+                $config['desktop_avatars_domain_icons'] = (bool) $preferences->get('avatars.domain_icons', false);
             }
         }
 

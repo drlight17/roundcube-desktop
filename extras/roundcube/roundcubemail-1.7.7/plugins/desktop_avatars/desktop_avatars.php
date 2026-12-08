@@ -11,8 +11,11 @@ class desktop_avatars extends rcube_plugin
 {
     public $task = 'mail|addressbook';
 
+    private bool $domainIcons = false;
+
     public function init()
     {
+        $this->domainIcons = (bool) rcmail::get_instance()->config->get('desktop_avatars_domain_icons', false);
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
     }
@@ -79,15 +82,29 @@ class desktop_avatars extends rcube_plugin
             return $args;
         }
 
-        if (!function_exists('imagecreatetruecolor')) {
-            return $args;
-        }
-
         $record = is_array($args['record'] ?? null) ? $args['record'] : [];
         $email = $this->firstValue($args['email'] ?? null);
 
         if ($email === '') {
             $email = $this->firstValue($record['email'] ?? null);
+        }
+
+        if ($this->domainIcons && $email !== '') {
+            $icon = $this->fetchDomainIcon($email);
+
+            if ($icon !== null) {
+                if (!empty($args['attrib'])) {
+                    $args['url'] = 'data:' . $icon['mime'] . ';base64,' . base64_encode($icon['data']);
+                } else {
+                    $args['data'] = $icon['data'];
+                }
+
+                return $args;
+            }
+        }
+
+        if (!function_exists('imagecreatetruecolor')) {
+            return $args;
         }
 
         $name = trim((string) ($record['name'] ?? ''));
@@ -112,6 +129,137 @@ class desktop_avatars extends rcube_plugin
         }
 
         return $args;
+    }
+
+    /**
+     * Fetch the sender domain's site icon (apple-touch-icon or favicon).
+     *
+     * @return array{data: string, mime: string}|null
+     */
+    private function fetchDomainIcon(string $email): ?array
+    {
+        $domain = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
+
+        if (!preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain)) {
+            return null;
+        }
+
+        $cacheDir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\')
+            . '/desktop-avatar-domains';
+
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0700, true);
+        }
+
+        $cache = $cacheDir . '/' . sha1('domain-v2|' . $domain);
+        $miss = $cache . '.miss';
+
+        if (is_file($cache) && filemtime($cache) > time() - 86400) {
+            $data = @file_get_contents($cache);
+
+            if ($data !== false) {
+                $icon = $this->imageMime($data);
+
+                if ($icon !== null) {
+                    return ['data' => $data, 'mime' => $icon];
+                }
+            }
+        }
+
+        if (is_file($miss) && filemtime($miss) > time() - 3600) {
+            return null;
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'timeout' => 4,
+                'follow_location' => 1,
+                'max_redirects' => 3,
+                'user_agent' => 'Roundcube Desktop/0.1',
+            ],
+            'https' => [
+                'timeout' => 4,
+                'user_agent' => 'Roundcube Desktop/0.1',
+            ],
+        ]);
+
+        foreach ([
+            'https://' . $domain . '/apple-touch-icon.png',
+            'https://' . $domain . '/apple-touch-icon-precomposed.png',
+            'https://' . $domain . '/favicon.ico',
+        ] as $url) {
+            $data = $this->download($url, $context);
+
+            if ($data === null || $data === '') {
+                continue;
+            }
+
+            $mime = $this->imageMime($data);
+
+            if ($mime === null) {
+                continue;
+            }
+
+            if (is_dir($cacheDir)) {
+                $tmp = $cache . '.' . bin2hex(random_bytes(4));
+                @file_put_contents($tmp, $data, LOCK_EX);
+                @rename($tmp, $cache);
+                @unlink($miss);
+            }
+
+            return ['data' => $data, 'mime' => $mime];
+        }
+
+        if (is_dir($cacheDir)) {
+            @touch($miss);
+        }
+
+        return null;
+    }
+
+    protected function download(string $url, mixed $context): ?string
+    {
+        if (function_exists('curl_init')) {
+            $handle = curl_init($url);
+
+            curl_setopt_array($handle, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS => 3,
+                CURLOPT_CONNECTTIMEOUT => 3,
+                CURLOPT_TIMEOUT => 5,
+                CURLOPT_USERAGENT => 'Roundcube Desktop/0.1',
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+
+            $data = curl_exec($handle);
+            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+            curl_close($handle);
+
+            return is_string($data) && $status >= 200 && $status < 300 ? $data : null;
+        }
+
+        $data = @file_get_contents($url, false, $context);
+
+        return is_string($data) ? $data : null;
+    }
+
+    private function imageMime(string $data): ?string
+    {
+        $info = @getimagesizefromstring($data);
+
+        if ($info === false) {
+            return null;
+        }
+
+        return match ($info[2]) {
+            IMAGETYPE_PNG => 'image/png',
+            IMAGETYPE_GIF => 'image/gif',
+            IMAGETYPE_JPEG => 'image/jpeg',
+            IMAGETYPE_ICO => 'image/x-icon',
+            default => null,
+        };
     }
 
     private function render(string $seed, string $letter): ?string

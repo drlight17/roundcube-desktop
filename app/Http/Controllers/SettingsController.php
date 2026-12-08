@@ -128,6 +128,7 @@ class SettingsController extends Controller
                 'custom_source' => (string) $request->input('avatars_custom_source', ''),
                 'size' => (int) $request->input('avatars_size', 128),
                 'letters' => $request->boolean('avatars_letters'),
+                'domain_icons' => $request->boolean('avatars_domain_icons'),
             ],
         ];
 

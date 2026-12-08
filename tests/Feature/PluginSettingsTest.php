@@ -24,6 +24,7 @@ class PluginSettingsTest extends TestCase
         $this->assertTrue($settings->get('avatars.enabled'));
         $this->assertTrue($settings->get('avatars.gravatar'));
         $this->assertTrue($settings->get('avatars.letters'));
+        $this->assertFalse($settings->get('avatars.domain_icons'));
     }
 
     public function test_partial_settings_merge_with_defaults(): void
@@ -82,6 +83,7 @@ class PluginSettingsTest extends TestCase
             'avatars_enabled' => '1',
             'avatars_gravatar' => '1',
             'avatars_letters' => '1',
+            'avatars_domain_icons' => '1',
             'avatars_custom_source' => 'https://avatars.example.com/%m?s=%z',
             'avatars_size' => 160,
         ])->assertRedirect();
@@ -96,5 +98,6 @@ class PluginSettingsTest extends TestCase
         $this->assertSame('UTF-8', $settings->get('zipdownload.charset'));
         $this->assertSame('https://avatars.example.com/%m?s=%z', $settings->get('avatars.custom_source'));
         $this->assertSame(160, $settings->get('avatars.size'));
+        $this->assertTrue($settings->get('avatars.domain_icons'));
     }
 }

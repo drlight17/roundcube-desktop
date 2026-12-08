@@ -116,6 +116,8 @@ return [
             'custom_source' => 'Custom avatar URL template',
             'custom_source_help' => 'Optional. Tried before Gravatar. Supports %s (scheme), %e (email), %m (MD5), %a (SHA1), %z (size), %r (rating).',
             'size' => 'Avatar size (px)',
+            'domain_icons' => "Use the sender's domain icon (favicon) when no other avatar is found",
+            'domain_icons_help' => 'Tries the domain’s apple-touch-icon and favicon after Gravatar, before the initials fallback.',
             'letters' => 'Use a coloured initial when no avatar is found',
         ],
         'encryption' => [

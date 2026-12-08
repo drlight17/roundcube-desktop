@@ -30,9 +30,9 @@ supported by NativePHP.
   reapplied on every window load, account switch, and launch.
 - Compose opens in a separate window with Roundcube's task menu hidden; the
   in-page “open in new window” link is suppressed.
-- Sender avatars in the message view and the vertical/widescreen message list: address-book
-  photo, optional custom avatar URL template, Gravatar, and a stable
-  coloured-initial fallback.
+- Sender avatars in the message view and the vertical/widescreen message list:
+  address-book photo, optional custom avatar URL template, Gravatar, optional
+  sender-domain icon/favicon, and a stable coloured-initial fallback.
 - Plugin backend settings are editable under Settings → Plugins: enable/disable
   each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
   folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.
@@ -383,8 +383,8 @@ generated Roundcube config:
 - Mark-as-Junk mailboxes, flags, and learning/move behavior;
 - Swipe actions for the message list;
 - Zip Download attachment threshold, selection limit, and filename charset;
-- sender avatar size, Gravatar use, custom avatar URL template, and initials
-  fallback.
+- sender avatar size, Gravatar use, custom avatar URL template, sender-domain
+  favicons, and initials fallback.
 
 Disabling a plugin removes it from the generated config; return to mail to reload
 the embedded Roundcube instance.
