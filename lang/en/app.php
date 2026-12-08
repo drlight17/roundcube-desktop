@@ -172,7 +172,7 @@ return [
     ],
 
     'setup' => [
-        'title_add' => 'Add your first account',
+        'title_add' => 'Add your account',
         'title_edit' => 'Edit account',
         'intro_add' => 'Roundcube Desktop connects directly to your mail provider. Add the IMAP and SMTP details for the account you want to use.',
         'intro_edit' => 'Update the mail server details for this account.',

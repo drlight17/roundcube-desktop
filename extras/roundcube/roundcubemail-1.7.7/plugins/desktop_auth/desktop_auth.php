@@ -317,6 +317,7 @@ class desktop_auth extends rcube_plugin
 
     public function on_startup(array $args): array
     {
+        $this->applyTimezone();
         $this->applyThemeCookie();
 
         if (!$this->isAuthorizedRequest() || !empty($_SESSION['user_id'])) {
@@ -373,6 +374,54 @@ class desktop_auth extends rcube_plugin
         }
 
         return array_merge($args, $query);
+    }
+
+    /**
+     * Use the operating system timezone reported by the desktop shell.
+     */
+    private function applyTimezone(): void
+    {
+        $candidates = [];
+
+        if (!empty($_GET['_timezone']) && is_string($_GET['_timezone'])) {
+            $candidates[] = $_GET['_timezone'];
+        }
+
+        if (!empty($_COOKIE['desktop_timezone']) && is_string($_COOKIE['desktop_timezone'])) {
+            $candidates[] = rawurldecode($_COOKIE['desktop_timezone']);
+        }
+
+        foreach ($candidates as $timezone) {
+            if (!preg_match('#^[A-Za-z0-9_+./-]+$#', $timezone)) {
+                continue;
+            }
+
+            try {
+                new \DateTimeZone($timezone);
+                $_SESSION['timezone'] = $timezone;
+
+                break;
+            } catch (\Exception) {
+                // Ignore invalid timezone identifiers.
+            }
+        }
+
+        $timezone = $_SESSION['timezone'] ?? null;
+
+        if (!is_string($timezone) || $timezone === '') {
+            return;
+        }
+
+        try {
+            new \DateTimeZone($timezone);
+            $rcmail = rcmail::get_instance();
+
+            if ($rcmail->output) {
+                $rcmail->output->set_env('desktop_timezone', $timezone);
+            }
+        } catch (\Throwable) {
+            // Ignore invalid stored timezone values.
+        }
     }
 
     /**

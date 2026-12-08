@@ -1,3 +1,66 @@
+
+/* Desktop shell integration */
+(function () {
+    'use strict';
+
+    // The desktop shell opens these windows itself; RC's blocker probe is a
+    // false positive in Electron.
+    const patchPopupWarning = () => {
+        if (!window.rcmail || typeof window.rcmail.display_message !== 'function' || window.rcmail.__desktopPopupPatched) {
+            return Boolean(window.rcmail?.__desktopPopupPatched);
+        }
+
+        const originalDisplay = window.rcmail.display_message;
+
+        window.rcmail.display_message = function (message) {
+            if (message === 'windowopenerror') {
+                return;
+            }
+
+            return originalDisplay.apply(this, arguments);
+        };
+
+        window.rcmail.__desktopPopupPatched = true;
+
+        return true;
+    };
+
+    if (!patchPopupWarning()) {
+        document.addEventListener('DOMContentLoaded', patchPopupWarning);
+        setTimeout(patchPopupWarning, 100);
+        setTimeout(patchPopupWarning, 500);
+    }
+
+    // Align Roundcube's timestamps with the operating system timezone.
+    const applyTimezone = () => {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        if (!timezone) {
+            return;
+        }
+
+        document.cookie = 'desktop_timezone=' + encodeURIComponent(timezone) + '; path=/; max-age=31536000; samesite=lax';
+
+        if (!window.rcmail || window.rcmail.env?.desktop_timezone === timezone) {
+            return;
+        }
+
+        const url = new URL(window.location.href);
+
+        if (url.searchParams.get('_timezone') === timezone) {
+            return;
+        }
+
+        url.searchParams.set('_timezone', timezone);
+        window.location.replace(url.toString());
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', applyTimezone);
+    } else {
+        applyTimezone();
+    }
+})();
 /* Sync the Roundcube colour mode selected in the iframe with the desktop shell. */
 (function () {
     'use strict';

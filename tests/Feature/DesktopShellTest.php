@@ -14,7 +14,7 @@ class DesktopShellTest extends TestCase
     public function test_setup_is_shown_when_no_accounts_exist(): void
     {
         $this->get('/')->assertRedirect(route('desktop.setup'));
-        $this->get('/setup')->assertOk()->assertSee('Add your first account');
+        $this->get('/setup')->assertOk()->assertSee('Add your account');
     }
 
     public function test_shell_embeds_the_roundcube_url_for_the_selected_account(): void

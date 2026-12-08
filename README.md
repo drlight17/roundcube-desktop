@@ -36,6 +36,7 @@ supported by NativePHP.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
   domain.
 - Optional external-sender, spam and SPF warning banners in messages.
+- Email timestamps follow the operating system timezone.
 - Sender avatars in the message view and the vertical/widescreen message list:
   address-book photo, optional custom avatar URL template, Gravatar, optional
   sender-domain icon/favicon, and a stable coloured-initial fallback.

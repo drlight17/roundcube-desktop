@@ -715,6 +715,18 @@
     @stack('scripts')
 
     <script>
+        try {
+            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+            if (timezone) {
+                document.cookie = 'desktop_timezone=' + encodeURIComponent(timezone) + '; path=/; max-age=31536000; samesite=lax';
+            }
+        } catch (e) {
+            // Ignore unsupported Intl implementations.
+        }
+    </script>
+
+    <script>
         (() => {
             const loader = document.getElementById('page-loader');
 
