@@ -15,7 +15,8 @@ supported by NativePHP.
 ## Features
 
 - Multiple accounts with independent IMAP and SMTP settings and account context.
-- First-run step-by-step account wizard with live IMAP/SMTP connection tests.
+- First-run step-by-step account wizard with live IMAP/SMTP connection tests and
+  Thunderbird-style automatic server discovery.
 - Each account runs an isolated official Roundcube instance on `127.0.0.1`.
 - Automatic local login into Roundcube; no second login prompt.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
@@ -206,6 +207,19 @@ account data lives in the app-data directory.
 
 The Laravel database (`database.sqlite`) lives alongside `storage/` in the same
 app-data directory.
+
+## Automatic account discovery
+
+The wizard can fill the server settings from the email address using a
+Thunderbird-style lookup:
+
+1. the Thunderbird autoconfiguration database (`autoconfig.thunderbird.net`);
+2. the domain's `autoconfig.<domain>` and `/.well-known/autoconfig/` XML;
+3. DNS SRV records (`_imaps`, `_imap`, `_submissions`, `_submission`);
+4. standard `imap.<domain>` / `smtp.<domain>` guesses on 993/465.
+
+Detected values can be edited and are validated by the existing IMAP/SMTP test
+buttons. Passwords are never discovered and must be entered manually.
 
 ## Account setup
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Services\Imap\ImapAccountClient;
+use App\Services\Mail\AutoconfigResolver;
 use App\Services\Mail\SmtpConnectionTester;
 use App\Services\Roundcube\RoundcubeServer;
 use Illuminate\Http\Request;
@@ -83,6 +84,15 @@ class AccountController extends Controller
             : route('desktop.setup');
 
         return redirect($target)->with('status', __('app.flash.account_removed'));
+    }
+
+    public function autoconfig(Request $request, AutoconfigResolver $resolver)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        return response()->json($resolver->resolve($data['email']));
     }
 
     public function testImap(Request $request, ImapAccountClient $imap)

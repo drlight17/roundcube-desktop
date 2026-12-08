@@ -65,6 +65,11 @@
                         </label>
                     </div>
 
+                    <div class="actions">
+                        <button type="button" class="btn" data-autodetect>{{ __('app.setup.autodetect') }}</button>
+                    </div>
+                    <div class="test-result" data-autodetect-result></div>
+
                     <p class="footer-note">{{ __('app.setup.account_name_help') }}</p>
                 </section>
 
@@ -311,6 +316,85 @@
 
             document.querySelector('[data-test-imap]').addEventListener('click', () => runTest('imap'));
             document.querySelector('[data-test-smtp]').addEventListener('click', () => runTest('smtp'));
+
+            const autodetectSources = @json(__('app.setup.autodetect_sources'));
+            const autodetectResult = document.querySelector('[data-autodetect-result]');
+
+            const fillField = (name, value) => {
+                const field = form.querySelector(`[name="${name}"]`);
+
+                if (field && value !== undefined && value !== null) {
+                    field.value = value;
+                }
+            };
+
+            document.querySelector('[data-autodetect]').addEventListener('click', async () => {
+                const email = form.querySelector('[name="email"]').value.trim();
+
+                autodetectResult.className = 'test-result';
+                autodetectResult.textContent = @json(__('app.setup.autodetecting'));
+
+                if (!email) {
+                    autodetectResult.className = 'test-result fail';
+                    autodetectResult.textContent = @json(__('app.setup.autodetect_failed'));
+
+                    return;
+                }
+
+                try {
+                    const response = await fetch('{{ route('desktop.accounts.autoconfig') }}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ email }),
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok || !data.found) {
+                        autodetectResult.className = 'test-result fail';
+                        autodetectResult.textContent = @json(__('app.setup.autodetect_not_found'));
+
+                        return;
+                    }
+
+                    const fill = (prefix, server) => {
+                        if (!server) {
+                            return;
+                        }
+
+                        fillField(prefix + '_host', server.host);
+                        fillField(prefix + '_port', server.port);
+                        fillField(prefix + '_encryption', server.encryption);
+                        fillField(prefix + '_username', server.username);
+
+                        const verify = form.querySelector(`[name="${prefix}_verify_tls"][type="checkbox"]`);
+
+                        if (verify) {
+                            verify.checked = server.verify_tls !== false;
+                        }
+                    };
+
+                    fill('imap', data.imap);
+                    fill('smtp', data.smtp);
+
+                    const accountName = form.querySelector('[name="name"]');
+
+                    if (accountName && !accountName.value.trim()) {
+                        accountName.value = data.display_name || email.split('@')[1] || email;
+                    }
+
+                    autodetectResult.className = 'test-result ok';
+                    autodetectResult.textContent = @json(__('app.setup.autodetect_found'))
+                        .replace(':source', autodetectSources[data.source] || data.source);
+                } catch (error) {
+                    autodetectResult.className = 'test-result fail';
+                    autodetectResult.textContent = @json(__('app.setup.autodetect_failed'));
+                }
+            });
         </script>
     @endpush
 @endsection

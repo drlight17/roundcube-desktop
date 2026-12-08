@@ -11,6 +11,7 @@ Route::get('/status', [ShellController::class, 'status'])->name('desktop.status'
 
 Route::get('/setup', [AccountController::class, 'create'])->name('desktop.setup');
 Route::post('/setup', [AccountController::class, 'store'])->name('desktop.setup.store');
+Route::post('/accounts/autoconfig', [AccountController::class, 'autoconfig'])->name('desktop.accounts.autoconfig');
 Route::post('/accounts/test-imap', [AccountController::class, 'testImap'])->name('desktop.accounts.test-imap');
 Route::post('/accounts/test-smtp', [AccountController::class, 'testSmtp'])->name('desktop.accounts.test-smtp');
 
