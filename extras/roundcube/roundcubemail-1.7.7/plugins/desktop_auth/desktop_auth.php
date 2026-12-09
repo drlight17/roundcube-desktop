@@ -30,6 +30,8 @@ class desktop_auth extends rcube_plugin
 
     private array $accounts = [];
 
+    private string $appUrl = '';
+
     public function init(): void
     {
         $config = rcmail::get_instance()->config;
@@ -46,6 +48,26 @@ class desktop_auth extends rcube_plugin
         $this->providerLabel = strtolower(trim((string) $config->get('desktop_provider_label', '')));
         $this->currentAccountId = (int) $config->get('desktop_account_id', 0);
         $this->accounts = (array) $config->get('desktop_accounts', []);
+
+        $appUrl = $_GET['_desktop_app_url'] ?? null;
+
+        if (is_string($appUrl) && $this->validAppUrl($appUrl)) {
+            $this->appUrl = rtrim($appUrl, '/');
+
+            if (!headers_sent()) {
+                setcookie('desktop_app_url', rawurlencode($this->appUrl), [
+                    'expires' => time() + 60 * 60 * 24 * 30,
+                    'path' => '/',
+                    'samesite' => 'Lax',
+                ]);
+            }
+        } elseif (!empty($_COOKIE['desktop_app_url']) && is_string($_COOKIE['desktop_app_url'])) {
+            $stored = rawurldecode($_COOKIE['desktop_app_url']);
+
+            if ($this->validAppUrl($stored)) {
+                $this->appUrl = rtrim($stored, '/');
+            }
+        }
 
         $this->add_texts('localization/');
         $this->add_hook('startup', [$this, 'on_startup']);
@@ -77,7 +99,7 @@ class desktop_auth extends rcube_plugin
 
         $current ??= reset($this->accounts);
         $currentId = (int) ($current['id'] ?? 0);
-        $currentIcon = (string) ($current['icon'] ?? '');
+        $currentIcon = $this->accountIconUrl($currentId);
         $currentUnread = (int) ($current['unread'] ?? 0);
 
         $html = '<div class="desktop-accounts" id="desktop-accounts" data-current-account="' . $currentId . '">';
@@ -94,7 +116,7 @@ class desktop_auth extends rcube_plugin
         foreach ($this->accounts as $account) {
             $id = (int) ($account['id'] ?? 0);
             $unread = (int) ($account['unread'] ?? 0);
-            $icon = (string) ($account['icon'] ?? '');
+            $icon = $this->accountIconUrl($id);
 
             $html .= '<button type="button" class="desktop-account-item' . ($id === $currentId ? ' selected' : '') . '" data-account-id="' . $id . '" data-account-unread="' . $unread . '">';
 
@@ -323,6 +345,7 @@ class desktop_auth extends rcube_plugin
 
     public function on_startup(array $args): array
     {
+        $this->applyAppUrl();
         $this->applyTimezone();
         $this->applyThemeCookie();
 
@@ -383,6 +406,43 @@ class desktop_auth extends rcube_plugin
         }
 
         return array_merge($args, $query);
+    }
+
+    private function applyAppUrl(): void
+    {
+        $url = $_GET['_desktop_app_url'] ?? null;
+
+        if (is_string($url) && $this->validAppUrl($url)) {
+            $_SESSION['desktop_app_url'] = rtrim($url, '/');
+        }
+
+        $stored = $_SESSION['desktop_app_url'] ?? null;
+
+        if (is_string($stored) && $this->validAppUrl($stored)) {
+            $this->appUrl = rtrim($stored, '/');
+        }
+    }
+
+    private function validAppUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+
+        if (!is_array($parts) || !in_array($parts['scheme'] ?? '', ['http', 'https'], true)) {
+            return false;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return in_array($host, ['127.0.0.1', 'localhost', '::1', '[::1]'], true)
+            && empty($parts['user'])
+            && empty($parts['pass']);
+    }
+
+    private function accountIconUrl(int $id): string
+    {
+        return $this->appUrl !== ''
+            ? $this->appUrl . '/desktop/accounts/' . $id . '/icon'
+            : '';
     }
 
     /**

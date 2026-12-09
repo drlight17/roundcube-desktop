@@ -37,7 +37,7 @@ class ShellController extends Controller
         session(['current_account_id' => $account->getKey()]);
 
         try {
-            $iframeUrl = $roundcube->messageUrl($account, $uid, $mailbox);
+            $iframeUrl = $this->withAppUrl($roundcube->messageUrl($account, $uid, $mailbox));
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }
@@ -72,7 +72,7 @@ class ShellController extends Controller
     protected function render(RoundcubeManager $roundcube, Account $account, $accounts)
     {
         try {
-            $iframeUrl = $roundcube->url($account);
+            $iframeUrl = $this->withAppUrl($roundcube->url($account));
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }
@@ -93,6 +93,14 @@ class ShellController extends Controller
             'showToolbarCounter' => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
             'showAccountCounts' => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
         ]);
+    }
+
+    protected function withAppUrl(string $url): string
+    {
+        $origin = 'http://127.0.0.1:' . request()->getPort();
+
+        return $url . (str_contains($url, '?') ? '&' : '?')
+            . '_desktop_app_url=' . rawurlencode($origin);
     }
 
     protected function errorView(Account $account, Throwable $e)

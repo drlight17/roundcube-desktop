@@ -234,7 +234,6 @@ class RoundcubeConfigWriter
             'id' => (int) $item->getKey(),
             'name' => (string) $item->name,
             'unread' => (int) $item->unread_count,
-            'icon' => route('desktop.account.icon', ['account' => $item]),
         ])->values()->all();
     }
 
