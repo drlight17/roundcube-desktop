@@ -12,7 +12,7 @@ class AccountLogoController extends Controller
     {
         return view('desktop.account-logo', [
             'account' => $account,
-            'candidates' => $icons->candidates($account),
+            'candidates' => $icons->candidates($account, true),
             'selected' => (string) ($account->provider_icon ?? ''),
         ]);
     }

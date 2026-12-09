@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Roundcube\RoundcubeManager;
 use Throwable;
@@ -44,7 +45,7 @@ class ShellController extends Controller
         return $this->shellView($account, $iframeUrl);
     }
 
-    public function status(UnreadPreferences $preferences)
+    public function status(UnreadPreferences $preferences, ProviderIcon $icons)
     {
         $accounts = $this->accounts();
 
@@ -63,6 +64,7 @@ class ShellController extends Controller
                 'id' => $account->getKey(),
                 'name' => $account->name,
                 'unread' => (int) $account->unread_count,
+                'icon_ready' => $icons->hasRemoteIcon($account),
             ])->values(),
         ]);
     }

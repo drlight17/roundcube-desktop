@@ -3,7 +3,9 @@
 namespace App\Services\Desktop;
 
 use App\Models\Account;
+use App\Jobs\FetchProviderIconsJob;
 use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Throwable;
 
@@ -26,7 +28,14 @@ class ProviderIcon
             return $this->fallback($account);
         }
 
-        $candidates = $this->candidates($account);
+        $candidates = $this->cachedCandidates($account);
+
+        if ($candidates === null) {
+            $this->scheduleFetch($account);
+
+            return $this->fallback($account);
+        }
+
         $selected = (string) ($account->provider_icon ?? '');
 
         foreach ($candidates as $candidate) {
@@ -45,25 +54,17 @@ class ProviderIcon
     /**
      * @return array<int, array{key: string, url: string, mime: string, data: string}>
      */
-    public function candidates(Account $account): array
+    public function candidates(Account $account, bool $force = false): array
     {
-        $domains = $this->domains($account);
-        $cacheDir = $this->cacheDir();
-        $file = $cacheDir . '/provider-v3-account-' . $account->getKey() . '-' . sha1(implode('|', $domains)) . '.json';
+        $cached = $this->cachedCandidates($account);
 
-        if (is_file($file) && filemtime($file) > time() - self::CACHE_TTL) {
-            $decoded = json_decode((string) @file_get_contents($file), true);
-
-            if (is_array($decoded)) {
-                return array_map(fn ($item) => [
-                    'key' => (string) ($item['key'] ?? ''),
-                    'url' => (string) ($item['url'] ?? ''),
-                    'mime' => (string) ($item['mime'] ?? ''),
-                    'data' => base64_decode((string) ($item['data'] ?? ''), true) ?: '',
-                ], $decoded);
-            }
+        if ($cached !== null && !$force) {
+            return $cached;
         }
 
+        $domains = $this->domains($account);
+        $cacheDir = $this->cacheDir();
+        $file = $this->cacheFile($account);
         $candidates = $this->discover($domains);
         $payload = array_map(fn ($item) => [
             'key' => $item['key'],
@@ -83,6 +84,64 @@ class ProviderIcon
     /**
      * @return array{data: string, mime: string}|null
      */
+    public function hasRemoteIcon(Account $account): bool
+    {
+        try {
+            if (!Setting::bool('provider_icon', true)) {
+                return false;
+            }
+        } catch (Throwable) {
+            // Use the fetched cache if settings are unavailable.
+        }
+
+        $file = $this->cacheFile($account);
+
+        return is_file($file) && filesize($file) > 20 && filemtime($file) > time() - self::CACHE_TTL;
+    }
+
+    /**
+     * @return array<int, array{key: string, url: string, mime: string, data: string}>|null
+     */
+    protected function cachedCandidates(Account $account): ?array
+    {
+        $file = $this->cacheFile($account);
+
+        if (!is_file($file) || filemtime($file) <= time() - self::CACHE_TTL) {
+            return null;
+        }
+
+        $decoded = json_decode((string) @file_get_contents($file), true);
+
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        return array_map(fn ($item) => [
+            'key' => (string) ($item['key'] ?? ''),
+            'url' => (string) ($item['url'] ?? ''),
+            'mime' => (string) ($item['mime'] ?? ''),
+            'data' => base64_decode((string) ($item['data'] ?? ''), true) ?: '',
+        ], $decoded);
+    }
+
+    protected function cacheFile(Account $account): string
+    {
+        $domains = $this->domains($account);
+
+        return $this->cacheDir() . '/provider-v3-account-' . $account->getKey() . '-' . sha1(implode('|', $domains)) . '.json';
+    }
+
+    protected function scheduleFetch(Account $account): void
+    {
+        try {
+            if (Cache::add('provider-icon-fetch.' . $account->getKey(), true, 60)) {
+                FetchProviderIconsJob::dispatch((int) $account->getKey());
+            }
+        } catch (Throwable) {
+            // The icon stays generated until a later request can schedule it.
+        }
+    }
+
     public function candidate(Account $account, string $key): ?array
     {
         foreach ($this->candidates($account) as $candidate) {

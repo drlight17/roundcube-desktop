@@ -38,6 +38,8 @@ supported by NativePHP.
 - Optional provider icon in the Roundcube logo slot, fetched from the account
   domain; Settings → Accounts → Logo lets you choose among all discovered
   icons (IMAP host, email domain, second-level domain, and `www` variants).
+  A generated account icon is shown immediately while remote icons are fetched,
+  then swapped in automatically when ready.
 - Optional external-sender, spam and SPF warning banners in messages, with a
   per-account “remember this sender as trusted” action.
 - Email timestamps follow the operating system timezone.

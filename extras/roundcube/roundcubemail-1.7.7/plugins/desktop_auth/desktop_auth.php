@@ -83,7 +83,7 @@ class desktop_auth extends rcube_plugin
         $html = '<div class="desktop-accounts" id="desktop-accounts" data-current-account="' . $currentId . '">';
         $html .= '<button type="button" class="desktop-accounts-toggle" aria-label="' . rcube::Q($this->gettext('desktop_accounts')) . '" aria-expanded="false">';
         if ($currentIcon !== '') {
-            $html .= '<img class="desktop-accounts-icon" src="' . rcube::Q($currentIcon) . '" alt="">';
+            $html .= '<img class="desktop-accounts-icon" data-desktop-account-icon="' . $currentId . '" src="' . rcube::Q($currentIcon) . '" alt="">';
         }
 
         $html .= '<span class="desktop-accounts-chevron" aria-hidden="true">▾</span>';
@@ -99,7 +99,7 @@ class desktop_auth extends rcube_plugin
             $html .= '<button type="button" class="desktop-account-item' . ($id === $currentId ? ' selected' : '') . '" data-account-id="' . $id . '" data-account-unread="' . $unread . '">';
 
             if ($icon !== '') {
-                $html .= '<img class="desktop-account-icon" src="' . rcube::Q($icon) . '" alt="">';
+                $html .= '<img class="desktop-account-icon" data-desktop-account-icon="' . $id . '" src="' . rcube::Q($icon) . '" alt="">';
             } else {
                 $html .= '<span class="desktop-account-icon desktop-account-icon-empty" aria-hidden="true"></span>';
             }

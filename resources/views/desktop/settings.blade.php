@@ -43,7 +43,7 @@
                             title="{{ __('app.account_logo.title') }}"
                             aria-label="{{ __('app.account_logo.title') }}"
                         >
-                            <img class="account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="" loading="lazy">
+                            <img class="account-icon" data-account-icon="{{ $account->getKey() }}" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="" loading="lazy">
                         </a>
                         <div class="grow">
                             <div class="name">{{ $account->name }}</div>
@@ -256,6 +256,23 @@
                         }
 
                         pill.hidden = !show;
+                    });
+
+                    data.accounts.forEach((account) => {
+                        if (!account.icon_ready) {
+                            return;
+                        }
+
+                        document.querySelectorAll(`[data-account-icon="${account.id}"]`).forEach((image) => {
+                            if (image.dataset.remoteReady === '1') {
+                                return;
+                            }
+
+                            const url = new URL(image.src, window.location.origin);
+                            url.searchParams.set('v', Date.now());
+                            image.src = url.toString();
+                            image.dataset.remoteReady = '1';
+                        });
                     });
                 } catch (error) {
                     // Ignore transient status failures.

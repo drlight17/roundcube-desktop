@@ -204,6 +204,19 @@
                 if (id === currentId) {
                     currentUnread = unread;
                 }
+
+                if (account.icon_ready) {
+                    root.querySelectorAll(`[data-desktop-account-icon="${id}"]`).forEach((image) => {
+                        if (image.dataset.remoteReady === '1') {
+                            return;
+                        }
+
+                        const url = new URL(image.src, window.location.origin);
+                        url.searchParams.set('v', Date.now());
+                        image.src = url.toString();
+                        image.dataset.remoteReady = '1';
+                    });
+                }
             });
 
             const badge = root.querySelector('[data-account-badge]');
