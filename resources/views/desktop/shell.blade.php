@@ -284,6 +284,18 @@
                     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
                 });
 
+                // Right-click always opens the account list, whichever view is shown
+                // (mailbox or message tab), and does not switch the view.
+                root.addEventListener('contextmenu', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const open = menu.hidden;
+                    closeAccountsMenu();
+                    menu.hidden = !open;
+                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+
                 menu.querySelectorAll('[data-account-link], .desktop-account-add').forEach((link) => {
                     link.addEventListener('click', () => window.showPageLoader?.());
                 });
