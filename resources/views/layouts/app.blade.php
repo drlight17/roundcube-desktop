@@ -724,6 +724,12 @@
 
         .tab-close:hover { background: rgba(239, 68, 68, .85); color: #fff; opacity: 1; }
 
+        .tab-menu-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 4999;
+        }
+
         .tab-menu {
             position: fixed;
             z-index: 5000;

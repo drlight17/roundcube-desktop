@@ -238,6 +238,7 @@
             const tabbarTabs = document.getElementById('tabbar-tabs');
             let draggedKey = null;
             let tabMenu = null;
+            let tabMenuBackdrop = null;
 
             const setActiveTab = (key) => {
                 tabbar?.setAttribute('data-active', key || '');
@@ -648,6 +649,8 @@
             const closeTabMenu = () => {
                 tabMenu?.remove();
                 tabMenu = null;
+                tabMenuBackdrop?.remove();
+                tabMenuBackdrop = null;
             };
 
             const openTabMenu = (event, key) => {
@@ -683,8 +686,22 @@
                     closedTabs.forEach((tab) => addAction(tab.title || tabLabels.noSubject, () => restoreTab(tab.key)));
                 }
 
+                // A backdrop over the whole window catches clicks anywhere,
+                // including inside the webmail iframe, so the menu always closes.
+                const backdrop = document.createElement('div');
+                backdrop.className = 'tab-menu-backdrop';
+                ['pointerdown', 'mousedown', 'click', 'contextmenu'].forEach((type) => {
+                    backdrop.addEventListener(type, (tap) => {
+                        tap.preventDefault();
+                        tap.stopPropagation();
+                        closeTabMenu();
+                    });
+                });
+
+                document.body.appendChild(backdrop);
                 document.body.appendChild(menu);
                 tabMenu = menu;
+                tabMenuBackdrop = backdrop;
 
                 const rect = menu.getBoundingClientRect();
                 menu.style.left = `${Math.min(event.clientX, window.innerWidth - rect.width - 8)}px`;

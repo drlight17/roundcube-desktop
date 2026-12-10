@@ -213,7 +213,8 @@ class ShellController extends Controller
             return null;
         }
 
-        return route('desktop.tab.sender_icon', ['key' => $tab->key]);
+        // Version marker so icons cached by an older build are refetched once.
+        return route('desktop.tab.sender_icon', ['key' => $tab->key, 'v' => 2]);
     }
 
     /**
@@ -230,53 +231,104 @@ class ShellController extends Controller
 
         $email = strtolower(trim((string) ($tab->params['sender_email'] ?? '')));
 
-        if ($email === '') {
+        if ($email === '' && !$this->senderLookupTooRecent($tab)) {
             $email = $this->resolveSenderEmail($tab);
-        }
 
-        if ($email === '') {
-            return $this->letterAvatar($tab, '', ['Cache-Control' => 'public, max-age=3600']);
-        }
-
-        $cacheDir = storage_path('app/sender-icons');
-        $file = $cacheDir . '/' . sha1($tab->account_id . '|' . $email);
-        $headers = ['Cache-Control' => 'public, max-age=604800'];
-
-        if (is_file($file)) {
-            $cached = @unserialize((string) @file_get_contents($file));
-
-            if (is_array($cached) && !empty($cached['data'])) {
-                return response($cached['data'], 200, $headers + ['Content-Type' => $cached['mime']]);
+            if ($email === '') {
+                $this->markSenderLookup($tab);
             }
         }
 
-        try {
-            $url = $this->roundcube->url($tab->account, [
-                '_task' => 'addressbook',
-                '_action' => 'photo',
-                '_email' => $email,
-                '_error' => 1,
+        // The email view shows the avatar the Gravatar plugin fetched. Read the
+        // same cache so the tab shows identical bytes instead of a generated one.
+        $photo = $email !== '' ? $this->cachedSenderPhoto($tab, $email) : null;
+
+        if ($photo !== null) {
+            return response($photo['data'], 200, [
+                'Cache-Control' => 'public, max-age=604800',
+                'Content-Type' => $photo['mime'],
             ]);
+        }
 
-            $response = Http::timeout(6)->withoutVerifying()->get($url);
+        $letter = $this->letterAvatarData($tab, $email);
 
-            if ($response->ok()) {
-                $data = $response->body();
-                $info = @getimagesizefromstring($data);
+        return response($letter['data'], 200, [
+            // Short cache: a real photo fetched later must take over soon.
+            'Cache-Control' => 'public, max-age=60',
+            'Content-Type' => $letter['mime'],
+        ]);
+    }
+
+    /**
+     * Avatar bytes from the Gravatar plugin's cache, built with the same URLs
+     * and cache directory the plugin uses, so the tab matches the email view.
+     */
+    protected function cachedSenderPhoto(WindowTab $tab, string $email): ?array
+    {
+        $preferences = app(\App\Services\Desktop\PluginSettings::class);
+
+        if (!$preferences->get('avatars.enabled', true)) {
+            return null;
+        }
+
+        $size = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
+        $vars = [
+            '%%' => '%',
+            '%z' => (string) $size,
+            '%r' => 'g',
+            '%s' => 'https',
+            '%e' => rawurlencode($email),
+            '%m' => md5($email),
+            '%a' => sha1($email),
+            '%d' => rawurlencode((string) (explode('@', $email, 2)[1] ?? '')),
+        ];
+
+        $urls = [];
+        $custom = trim((string) $preferences->get('avatars.custom_source', ''));
+
+        if ($custom !== '') {
+            $urls[] = strtr($custom, $vars);
+        }
+
+        if ($preferences->get('avatars.gravatar', true)) {
+            $urls[] = strtr('%s://www.gravatar.com/avatar/%m?s=%z&r=%r&d=404', $vars);
+        }
+
+        $tempDir = app(\App\Services\Roundcube\AppPaths::class)->accountTempDir($tab->account);
+        $cacheDir = $tempDir . '/desktop-avatars';
+
+        foreach ($urls as $url) {
+            $file = $cacheDir . '/' . sha1($url);
+
+            if (!is_file($file) || filemtime($file) <= time() - 86400) {
+                continue;
+            }
+
+            $data = @file_get_contents($file);
+            $info = $data !== false ? @getimagesizefromstring($data) : false;
+
+            if ($info !== false) {
+                return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
+            }
+        }
+
+        // Domain site icon, matching the desktop_avatars plugin's fallback.
+        $domain = (string) (explode('@', $email, 2)[1] ?? '');
+
+        if ($domain !== '' && $preferences->get('avatars.domain_icons', false)) {
+            $file = $tempDir . '/desktop-avatar-domains/' . sha1('domain-v2|' . strtolower($domain));
+
+            if (is_file($file) && filemtime($file) > time() - 86400) {
+                $data = @file_get_contents($file);
+                $info = $data !== false ? @getimagesizefromstring($data) : false;
 
                 if ($info !== false) {
-                    $mime = image_type_to_mime_type($info[2]);
-                    \Illuminate\Support\Facades\File::ensureDirectoryExists($cacheDir, 0700, true);
-                    @file_put_contents($file, serialize(['data' => $data, 'mime' => $mime]));
-
-                    return response($data, 200, $headers + ['Content-Type' => $mime]);
+                    return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
                 }
             }
-        } catch (Throwable) {
-            // Fall through to the letter avatar.
         }
 
-        return $this->letterAvatar($tab, $email, $headers);
+        return null;
     }
 
     /**
@@ -318,7 +370,10 @@ class ShellController extends Controller
         return $value === '' ? null : Str::limit(\App\Support\MimeText::decode($value), 80, '…');
     }
 
-    protected function letterAvatar(WindowTab $tab, string $email, array $headers)
+    /**
+     * @return array{data: string, mime: string}
+     */
+    protected function letterAvatarData(WindowTab $tab, string $email): array
     {
         $label = trim((string) ($tab->subtitle ?? '')) ?: $email ?: (string) ($tab->account?->name ?? '');
         $letter = mb_strtoupper(mb_substr($label !== '' ? $label : '?', 0, 1, 'UTF-8'), 'UTF-8');
@@ -331,7 +386,7 @@ class ShellController extends Controller
             . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
             . '</text></svg>';
 
-        return response($svg, 200, $headers + ['Content-Type' => 'image/svg+xml']);
+        return ['data' => $svg, 'mime' => 'image/svg+xml'];
     }
 
     public function status(UnreadPreferences $preferences, ProviderIcon $icons)
