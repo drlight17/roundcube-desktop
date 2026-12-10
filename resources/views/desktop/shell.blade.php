@@ -46,6 +46,7 @@
                                 href="{{ $tab['url'] }}"
                                 data-tab-key="{{ $tab['key'] }}"
                                 draggable="true"
+                                @if (! empty($tab['color'])) style="--tab-color: {{ $tab['color'] }}" @endif
                                 title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}"
                             >
                                 <span class="tab-title">{{ $tab['title'] }}</span>
@@ -446,6 +447,10 @@
                     link.dataset.tabKey = tab.key;
                     link.draggable = true;
                     link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+
+                    if (tab.color) {
+                        link.style.setProperty('--tab-color', tab.color);
+                    }
 
                     const title = document.createElement('span');
                     title.className = 'tab-title';

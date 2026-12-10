@@ -151,6 +151,13 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.provider_icon_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="account_colors" value="0">
+                    <input type="checkbox" name="account_colors" value="1" @checked($accountColors)>
+                    {{ __('app.settings_page.account_colors') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}

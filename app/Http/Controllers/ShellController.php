@@ -326,12 +326,15 @@ class ShellController extends Controller
 
     protected function tabPayload(WindowTab $tab): array
     {
+        $account = $tab->account;
+
         return [
             'key' => $tab->key,
             'title' => $tab->title ?: __('app.tabs.no_subject'),
             'subtitle' => $tab->subtitle,
             'account_id' => (int) $tab->account_id,
             'url' => route('desktop.tab', ['key' => $tab->key]),
+            'color' => $account ? app(\App\Services\Desktop\AccountColor::class)->display($account) : null,
         ];
     }
 

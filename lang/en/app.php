@@ -180,6 +180,12 @@ return [
         'roundcube_start_failed' => 'The account was saved, but Roundcube could not be started: :error',
     ],
 
+    'account_color' => [
+        'title' => 'Tab color',
+        'help' => 'Message tabs of this account use this color at 30% opacity.',
+        'disabled' => 'Account colors are turned off in Settings, so tabs use the default color.',
+    ],
+
     'notification' => [
         'no_subject' => '(no subject)',
         'mark_read' => 'Mark as read',
@@ -266,6 +272,8 @@ return [
         'close_to_tray_help' => 'Use Quit in the tray menu to exit the application.',
         'provider_icon' => "Use the mail server's icon in place of the Roundcube logo",
         'provider_icon_help' => 'Fetches apple-touch-icon or favicon from the account domain.',
+        'account_colors' => "Color message tabs with each account's color",
+        'account_colors_help' => 'The color is taken from the account icon. Pick another color in the account logo settings.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',
         'start_hidden' => 'Start hidden in the tray',
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',

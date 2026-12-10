@@ -52,6 +52,31 @@
                     <div class="alert warning">{{ __('app.account_logo.empty') }}</div>
                 @endif
 
+                @if ($colorEnabled)
+                    <div class="account-color">
+                        <h2>{{ __('app.account_color.title') }}</h2>
+                        <p class="small muted">{{ __('app.account_color.help') }}</p>
+                        <label class="account-color-picker">
+                            <input type="color" name="color" value="{{ $color }}" id="account-color-input">
+                            <span id="account-color-value">{{ $color }}</span>
+                        </label>
+                        <span class="account-color-preview" id="account-color-preview" style="--tab-color: {{ $color }}">{{ $account->name }}</span>
+                    </div>
+                    <script>
+                        (() => {
+                            const input = document.getElementById('account-color-input');
+                            const value = document.getElementById('account-color-value');
+                            const preview = document.getElementById('account-color-preview');
+                            input?.addEventListener('input', () => {
+                                value.textContent = input.value;
+                                preview.style.setProperty('--tab-color', input.value);
+                            });
+                        })();
+                    </script>
+                @else
+                    <div class="alert warning">{{ __('app.account_color.disabled') }}</div>
+                @endif
+
                 <div class="actions">
                     <button type="submit" class="btn primary">{{ __('app.save') }}</button>
                     <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>

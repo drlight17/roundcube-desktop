@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Services\Desktop\AccountColor;
 use App\Services\Desktop\ProviderIcon;
 use Illuminate\Http\Request;
 
@@ -14,6 +15,8 @@ class AccountLogoController extends Controller
             'account' => $account,
             'candidates' => $icons->candidates($account, true),
             'selected' => (string) ($account->provider_icon ?? ''),
+            'color' => app(AccountColor::class)->resolve($account),
+            'colorEnabled' => app(AccountColor::class)->enabled(),
         ]);
     }
 
@@ -21,6 +24,7 @@ class AccountLogoController extends Controller
     {
         $data = $request->validate([
             'provider_icon' => ['nullable', 'string', 'max:64'],
+            'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         $key = (string) ($data['provider_icon'] ?? '');
@@ -33,7 +37,10 @@ class AccountLogoController extends Controller
             }
         }
 
-        $account->forceFill(['provider_icon' => $key !== '' ? $key : null])->save();
+        $account->forceFill([
+            'provider_icon' => $key !== '' ? $key : null,
+            'color' => isset($data['color']) && $data['color'] !== '' ? strtolower($data['color']) : $account->color,
+        ])->save();
 
         return redirect()
             ->route('desktop.settings')

@@ -622,6 +622,18 @@
             transition: background .12s ease, border-color .12s ease, color .12s ease;
         }
 
+        .account-color { margin-top: 18px; }
+        .account-color h2 { margin: 0 0 4px; font-size: 15px; }
+        .account-color-picker { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; cursor: pointer; }
+        .account-color-picker input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
+        .account-color-picker span { font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
+        .account-color-preview { display: inline-flex; align-items: center; margin-top: 12px; margin-left: 12px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 12.5px; font-weight: 600; background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
+
+        /* Message tabs take their account's color at 30% opacity when the feature is on. */
+        .tab[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
+        .tab[style*="--tab-color"]:hover { background: color-mix(in srgb, var(--tab-color) 40%, transparent); }
+        .tabbar .tab.active[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
+
         .tab:hover { background: rgba(96, 165, 250, .10); text-decoration: none; }
         .tab.active { border-color: rgba(96, 165, 250, .45); background: rgba(59, 130, 246, .16); color: var(--text); }
         .tab.dragging { opacity: .45; }
