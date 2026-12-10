@@ -26,7 +26,11 @@ class PollAccountsJob implements ShouldQueue
     {
         $lock = Cache::lock('mail-poll', 120);
 
-        if (!$lock->get()) {
+        // The watcher holds this lock for most of each cycle. A manual check
+        // waits for its turn instead of giving up, so "check now" always polls.
+        try {
+            $lock->block(90);
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
             return;
         }
 
