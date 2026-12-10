@@ -182,6 +182,8 @@ return [
 
     'notification' => [
         'no_subject' => '(no subject)',
+        'mark_read' => 'Mark as read',
+        'delete' => 'Delete',
     ],
 
     'unread_places' => [

@@ -182,6 +182,8 @@ return [
 
     'notification' => [
         'no_subject' => '(без темы)',
+        'mark_read' => 'Отметить как прочитанное',
+        'delete' => 'Удалить',
     ],
 
     'unread_places' => [

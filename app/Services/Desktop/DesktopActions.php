@@ -99,6 +99,43 @@ class DesktopActions
         $this->openMainWindow(route('desktop.setup'));
     }
 
+    /**
+     * Run a notification button: index 0 marks the message read, index 1 moves
+     * it to Trash. Both refresh unread counts so the tray and toolbar follow.
+     */
+    public function runMailNotificationAction(string $reference, int $index): void
+    {
+        $payload = json_decode($reference, true);
+
+        if (!is_array($payload) || empty($payload['account_id']) || empty($payload['uid'])) {
+            return;
+        }
+
+        $account = Account::query()->find($payload['account_id']);
+
+        if (!$account) {
+            return;
+        }
+
+        $imap = app(\App\Services\Imap\ImapAccountClient::class);
+        $uid = (int) $payload['uid'];
+        $folder = (string) ($payload['mailbox'] ?? 'INBOX');
+
+        try {
+            match ($index) {
+                \App\Services\Mail\MailNotifier::ACTION_MARK_READ => $imap->markRead($account, $folder, $uid),
+                \App\Services\Mail\MailNotifier::ACTION_DELETE => $imap->delete($account, $folder, $uid),
+                default => null,
+            };
+        } catch (\Throwable $e) {
+            report($e);
+
+            return;
+        }
+
+        $this->pollNow();
+    }
+
     public function openMessageReference(string $reference): void
     {
         $payload = json_decode($reference, true);

@@ -19,21 +19,36 @@ class ImapAccountClient
 
         try {
             $client->connect();
-            $folder = $client->getFolder('INBOX');
+            $inbox = $client->getFolder('INBOX');
 
-            if (!$folder) {
+            if (!$inbox) {
                 throw new \RuntimeException('The INBOX folder could not be opened.');
             }
 
-            $messages = $folder->search()
-                ->unseen()
-                ->setFetchBody(false)
-                ->setFetchOrderDesc()
-                ->limit($limit)
-                ->get();
+            // New-mail detection covers the same folders as the unread counter,
+            // so mail filed into a custom folder still notifies.
+            $messages = [];
+
+            foreach ($this->unseenFolders($client, $allFolders) as $folder) {
+                try {
+                    $found = $folder->search()
+                        ->unseen()
+                        ->setFetchBody(false)
+                        ->setFetchOrderDesc()
+                        ->limit($limit)
+                        ->get();
+                } catch (\Throwable) {
+                    // A folder that cannot be searched must not hide the others.
+                    continue;
+                }
+
+                foreach ($found as $message) {
+                    $messages[] = ['folder' => $folder->path, 'message' => $message];
+                }
+            }
 
             return [
-                'unread' => $allFolders ? $this->countUnread($client) : $this->inboxUnread($folder),
+                'unread' => $allFolders ? $this->countUnread($client) : $this->inboxUnread($inbox),
                 'messages' => $messages,
             ];
         } finally {
@@ -43,6 +58,35 @@ class ImapAccountClient
                 // Connection may already be closed.
             }
         }
+    }
+
+    /**
+     * Selectable folders that count as mail (INBOX always included).
+     *
+     * @return array<int, \Webklex\PHPIMAP\Folder>
+     */
+    protected function unseenFolders(Client $client, bool $allFolders): array
+    {
+        $inbox = $client->getFolder('INBOX');
+        $folders = [$inbox];
+
+        if (!$allFolders) {
+            return array_filter($folders);
+        }
+
+        try {
+            foreach ($client->getFolders(false) as $folder) {
+                if ($folder->no_select || $folder->path === $inbox?->path || $this->isExcludedFolder($folder)) {
+                    continue;
+                }
+
+                $folders[] = $folder;
+            }
+        } catch (\Throwable) {
+            // Fall back to INBOX when the folder list is unavailable.
+        }
+
+        return array_values(array_filter($folders));
     }
 
     public function fetchMessage(Account $account, int $uid): ?\Webklex\PHPIMAP\Message
@@ -68,12 +112,14 @@ class ImapAccountClient
     }
 
     /**
-     * @param  array<int>  $uids
-     * @return array<int, \Webklex\PHPIMAP\Message>
+     * Load messages by folder and UID. Each entry is [folder path, uid].
+     *
+     * @param  array<int, array{0: string, 1: int}>  $refs
+     * @return array<int, array{folder: string, message: \Webklex\PHPIMAP\Message}>
      */
-    public function fetchMessages(Account $account, array $uids): array
+    public function fetchMessages(Account $account, array $refs): array
     {
-        if ($uids === []) {
+        if ($refs === []) {
             return [];
         }
 
@@ -81,19 +127,20 @@ class ImapAccountClient
 
         try {
             $client->connect();
-            $folder = $client->getFolder('INBOX');
-
-            if (!$folder) {
-                return [];
-            }
 
             $messages = [];
 
-            foreach ($uids as $uid) {
+            foreach ($refs as [$path, $uid]) {
+                $folder = $client->getFolderByPath($path);
+
+                if (!$folder) {
+                    continue;
+                }
+
                 $message = $folder->query()->getMessageByUid((int) $uid);
 
                 if ($message) {
-                    $messages[(int) $uid] = $message;
+                    $messages[] = ['folder' => $path, 'message' => $message];
                 }
             }
 
@@ -105,6 +152,77 @@ class ImapAccountClient
                 // Connection may already be closed.
             }
         }
+    }
+
+    /**
+     * Mark one INBOX message as read on the server.
+     */
+    public function markRead(Account $account, string $folder, int $uid): bool
+    {
+        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message) {
+            $message->setFlag('Seen');
+
+            return true;
+        });
+    }
+
+    /**
+     * Move one INBOX message to the Trash folder, so it stays recoverable.
+     */
+    public function delete(Account $account, string $folder, int $uid): bool
+    {
+        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message) use ($account) {
+            $client = $this->client($account);
+            $trash = $this->trashFolder($client);
+
+            if ($trash === null) {
+                return false;
+            }
+
+            $message->move($trash->path);
+
+            return true;
+        });
+    }
+
+    /**
+     * @param  callable(\Webklex\PHPIMAP\Message): bool  $action
+     */
+    protected function withMessage(Account $account, string $path, int $uid, callable $action): bool
+    {
+        $client = $this->client($account);
+
+        try {
+            $client->connect();
+            $folder = $client->getFolderByPath($path);
+
+            if (!$folder) {
+                return false;
+            }
+
+            $message = $folder->query()->getMessageByUid($uid);
+
+            return $message ? (bool) $action($message) : false;
+        } finally {
+            try {
+                $client->disconnect();
+            } catch (\Throwable) {
+                // Connection may already be closed.
+            }
+        }
+    }
+
+    protected function trashFolder(Client $client): ?\Webklex\PHPIMAP\Folder
+    {
+        foreach ($client->getFolders(false) as $folder) {
+            $name = strtolower(trim($folder->name !== '' ? $folder->name : $folder->path));
+
+            if (in_array($name, ['trash', 'deleted', 'deleted items', 'deleted messages'], true)) {
+                return $folder;
+            }
+        }
+
+        return $client->getFolder('Trash');
     }
 
     protected function inboxUnread(\Webklex\PHPIMAP\Folder $folder): int

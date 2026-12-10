@@ -9,6 +9,7 @@ use App\Events\Desktop\PollNow;
 use App\Events\Desktop\SwitchAccount;
 use App\Events\Desktop\ToggleWindow;
 use App\Events\Notifications\MailNotificationClicked;
+use Native\Desktop\Events\Notifications\NotificationActionClicked;
 use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppLocale;
@@ -62,6 +63,12 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(MailNotificationClicked::class, function (MailNotificationClicked $event) {
             app(DesktopActions::class)->openMessageReference($event->reference);
+        });
+
+        // Notification buttons arrive as the base NotificationActionClicked event
+        // (Electron names it, not the app), so listen on that and ignore others.
+        Event::listen(NotificationActionClicked::class, function (NotificationActionClicked $event) {
+            app(DesktopActions::class)->runMailNotificationAction($event->reference, $event->index);
         });
 
         Event::listen(WindowHidden::class, function (WindowHidden $event) {

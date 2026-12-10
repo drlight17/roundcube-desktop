@@ -165,12 +165,6 @@ class TabManager
             return null;
         }
 
-        if (str_contains($value, '=?')) {
-            $value = function_exists('mb_decode_mimeheader')
-                ? mb_decode_mimeheader($value)
-                : (string) iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
-        }
-
-        return Str::limit(trim($value), 80, '…');
+        return Str::limit(\App\Support\MimeText::decode($value), 80, '…');
     }
 }
