@@ -97,35 +97,6 @@
     });
 })();
 
-/* External compose/message windows: provide a visible close button. */
-(function () {
-    'use strict';
-
-    const addCloseButton = () => {
-        const isExternal = (window.rcmail && window.rcmail.env && window.rcmail.env.extwin) || window.opener;
-
-        if (!isExternal || document.getElementById('desktop-window-close')) {
-            return;
-        }
-
-        const button = document.createElement('button');
-        button.id = 'desktop-window-close';
-        button.className = 'desktop-window-close';
-        button.type = 'button';
-        button.textContent = '×';
-        button.title = window.rcmail?.gettext?.('close') || 'Close';
-        button.setAttribute('aria-label', button.title);
-        button.addEventListener('click', () => window.close());
-        document.body.appendChild(button);
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', addCloseButton);
-    } else {
-        addCloseButton();
-    }
-})();
-
 /* Double-click / Enter on a message opens it as a shell tab. */
 (function () {
     'use strict';
