@@ -57,10 +57,11 @@
                         <h2>{{ __('app.account_color.title') }}</h2>
                         <p class="small muted">{{ __('app.account_color.help') }}</p>
                         <label class="account-color-picker">
-                            <input type="color" name="color" value="{{ $color }}" id="account-color-input">
+                            <input type="color" name="color" value="{{ $color }}" id="account-color-input" autocomplete="off">
                             <span id="account-color-value">{{ $color }}</span>
                         </label>
                         <span class="account-color-preview" id="account-color-preview" style="--tab-color: {{ $color }}">{{ $account->name }}</span>
+                        <button type="submit" class="btn account-color-reset" form="account-color-reset">{{ __('app.account_color.use_default') }}</button>
                     </div>
                     <script>
                         (() => {
@@ -81,6 +82,10 @@
                     <button type="submit" class="btn primary">{{ __('app.save') }}</button>
                     <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
                 </div>
+            </form>
+
+            <form id="account-color-reset" method="POST" action="{{ route('desktop.accounts.color.reset', ['account' => $account]) }}" hidden>
+                @csrf
             </form>
         </div>
     </div>

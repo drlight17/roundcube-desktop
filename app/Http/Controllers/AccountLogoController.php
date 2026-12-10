@@ -20,6 +20,22 @@ class AccountLogoController extends Controller
         ]);
     }
 
+    /**
+     * Forget the saved color so the default is generated again from the icon.
+     */
+    public function resetColor(Account $account, AccountColor $colors)
+    {
+        $account->forceFill(['color' => null])->save();
+        $colors->resolve($account);
+
+        // Redirect to a fresh GET so the picker reads the regenerated color and
+        // is not restored from the browser's cached form state.
+        return redirect()
+            ->route('desktop.accounts.logo', ['account' => $account])
+            ->with('status', __('app.account_color.reset_done'))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
+
     public function update(Request $request, Account $account, ProviderIcon $icons)
     {
         $data = $request->validate([

@@ -13,7 +13,7 @@
 
                 <div class="desktop-accounts-slot" id="desktop-accounts-slot">
                     <div class="desktop-accounts" id="desktop-accounts-toolbar">
-                        <button type="button" class="desktop-accounts-toggle" aria-haspopup="menu" aria-expanded="false">
+                        <button type="button" class="desktop-accounts-toggle" aria-haspopup="menu" aria-expanded="false" @if ($color = app(\App\Services\Desktop\AccountColor::class)->display($currentAccount)) style="--account-color: {{ $color }}" @endif>
                             <img class="desktop-accounts-icon" src="{{ route('desktop.account.icon', ['account' => $currentAccount]) }}" alt="">
                             @if ($currentAccount->unread_count > 0)
                                 <span class="desktop-accounts-badge">{{ (int) $currentAccount->unread_count }}</span>
@@ -23,7 +23,7 @@
 
                         <div class="desktop-accounts-menu" hidden>
                             @foreach ($accounts as $account)
-                                <a class="desktop-account-item @if ($account->is($currentAccount)) selected @endif" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link @if ($account->is($currentAccount)) aria-current="true" @endif>
+                                <a class="desktop-account-item @if ($account->is($currentAccount)) selected @endif" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link @if ($account->is($currentAccount)) aria-current="true" @endif @if ($color = app(\App\Services\Desktop\AccountColor::class)->display($account)) style="--account-color: {{ $color }}" @endif>
                                     <img class="desktop-account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
                                     <span class="desktop-account-name">{{ $account->name }}</span>
                                     @if ($showAccountCounts && $account->unread_count > 0)
@@ -110,6 +110,7 @@
             const storeUrl = @json(route('desktop.tabs.store', ['account' => $currentAccount]));
             let currentAccountId = @json((string) $currentAccount->getKey());
             const accountIconUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account.icon', ['account' => $a])]));
+            const accountColors = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => app(\App\Services\Desktop\AccountColor::class)->display($a)]));
             let accountState = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => ['unread' => (int) $a->unread_count]]));
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
@@ -303,6 +304,16 @@
 
                 if (icon && accountIconUrls[id]) {
                     icon.src = accountIconUrls[id];
+                }
+
+                const toggle = root.querySelector('.desktop-accounts-toggle');
+
+                if (toggle) {
+                    if (accountColors[id]) {
+                        toggle.style.setProperty('--account-color', accountColors[id]);
+                    } else {
+                        toggle.style.removeProperty('--account-color');
+                    }
                 }
 
                 const unread = Number(accountState[id]?.unread ?? 0);

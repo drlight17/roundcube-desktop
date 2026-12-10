@@ -445,6 +445,10 @@
             background: rgba(96, 165, 250, .14);
         }
 
+        .desktop-accounts-slot .desktop-accounts-toggle[style*="--account-color"] {
+            background: color-mix(in srgb, var(--account-color) 30%, transparent);
+        }
+
         .desktop-accounts-slot .desktop-accounts-icon {
             width: 28px;
             height: 28px;
@@ -524,12 +528,13 @@
             background: rgba(96, 165, 250, .14);
         }
 
-        .desktop-accounts-slot .desktop-account-item.selected {
-            background: var(--bg);
+        .desktop-accounts-slot .desktop-account-item[style*="--account-color"] {
+            background: color-mix(in srgb, var(--account-color) 30%, transparent);
         }
 
-        html[data-theme="light"] .desktop-accounts-slot .desktop-account-item.selected {
-            background: #e2e9f4;
+        .desktop-accounts-slot .desktop-account-item.selected {
+            box-shadow: inset 3px 0 0 var(--accent);
+            font-weight: 600;
         }
 
         .desktop-accounts-slot .desktop-account-icon {
@@ -628,6 +633,7 @@
         .account-color-picker input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
         .account-color-picker span { font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); }
         .account-color-preview { display: inline-flex; align-items: center; margin-top: 12px; margin-left: 12px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 12.5px; font-weight: 600; background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
+        .account-color-reset { display: inline-block; margin-left: 12px; }
 
         /* Message tabs take their account's color at 30% opacity when the feature is on. */
         .tab[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 30%, transparent); }

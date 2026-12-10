@@ -183,6 +183,8 @@ return [
     'account_color' => [
         'title' => 'Tab color',
         'help' => 'Message tabs of this account use this color at 30% opacity.',
+        'use_default' => 'Use default generated color',
+        'reset_done' => 'Default color restored.',
         'disabled' => 'Account colors are turned off in Settings, so tabs use the default color.',
     ],
 

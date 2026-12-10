@@ -70,6 +70,19 @@ class AccountColorTest extends TestCase
         $this->assertSame('#a1b2c3', $account->fresh()->color);
     }
 
+    public function test_use_default_color_regenerates_the_color_from_the_icon(): void
+    {
+        $account = $this->account('Work');
+        $account->forceFill(['color' => '#000000'])->save();
+
+        $this->post(route('desktop.accounts.color.reset', ['account' => $account]))
+            ->assertRedirect(route('desktop.accounts.logo', ['account' => $account]));
+
+        $fresh = $account->fresh()->color;
+        $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $fresh);
+        $this->assertNotSame('#000000', $fresh);
+    }
+
     protected function account(string $name): Account
     {
         return Account::create([
