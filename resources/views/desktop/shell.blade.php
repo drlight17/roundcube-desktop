@@ -711,6 +711,23 @@
 
             bindTabs();
 
+            // A mouse wheel scrolls the tab strip sideways when it overflows.
+            // Registered once here; the strip element itself is never replaced.
+            tabbarTabs?.addEventListener('wheel', (event) => {
+                if (tabbarTabs.scrollWidth <= tabbarTabs.clientWidth) {
+                    return;
+                }
+
+                const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+
+                if (delta === 0) {
+                    return;
+                }
+
+                event.preventDefault();
+                tabbarTabs.scrollLeft += event.deltaMode === 1 ? delta * 16 : delta;
+            }, { passive: false });
+
             document.addEventListener('click', (event) => {
                 if (tabMenu && !tabMenu.contains(event.target)) {
                     closeTabMenu();

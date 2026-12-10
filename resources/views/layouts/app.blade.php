@@ -572,20 +572,28 @@
         .tabbar {
             display: flex;
             align-items: center;
-            flex: 1 1 auto;
+            flex: 1 1 0;
             min-width: 0;
+            max-width: 100%;
             margin-left: 12px;
+            overflow: hidden;
         }
 
         .tabbar-tabs {
             display: flex;
-            flex: 1;
+            flex: 1 1 0;
+            width: 100%;
             gap: 4px;
             min-width: 0;
             overflow-x: auto;
             overflow-y: hidden;
             scrollbar-width: thin;
             padding-bottom: 2px;
+        }
+
+        .tabbar-tabs .tab {
+            flex: 0 1 200px;
+            flex-shrink: 1;
         }
 
         .tab {
@@ -688,7 +696,18 @@
             border: 1px solid var(--border);
             border-radius: 14px;
             padding: 8px 12px;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            min-width: 0;
+        }
+
+        /* Only the tab strip may shrink; the rest of the toolbar keeps its size
+           so the unread counter and menus never drop to a second line. */
+        .toolbar > * {
+            flex-shrink: 0;
+        }
+
+        .toolbar > .tabbar {
+            flex-shrink: 1;
         }
 
         .toolbar select { width: auto; min-width: 200px; padding: 7px 10px; }
