@@ -23,7 +23,7 @@
 
                         <div class="desktop-accounts-menu" hidden>
                             @foreach ($accounts as $account)
-                                <a class="desktop-account-item" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link>
+                                <a class="desktop-account-item @if ($account->is($currentAccount)) selected @endif" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link @if ($account->is($currentAccount)) aria-current="true" @endif>
                                     <img class="desktop-account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
                                     <span class="desktop-account-name">{{ $account->name }}</span>
                                     @if ($showAccountCounts && $account->unread_count > 0)
@@ -108,6 +108,8 @@
             const setupUrl = @json(route('desktop.setup'));
             const storeUrl = @json(route('desktop.tabs.store', ['account' => $currentAccount]));
             let currentAccountId = @json((string) $currentAccount->getKey());
+            const accountIconUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account.icon', ['account' => $a])]));
+            let accountState = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => ['unread' => (int) $a->unread_count]]));
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
                 closeOthers: @json(__('app.tabs.close_others')),
@@ -285,6 +287,49 @@
                 });
             };
 
+            // Keep the toggle icon, badge and the selected dropdown item in step
+            // with the account whose mail is shown.
+            const syncAccountToggle = () => {
+                const root = accountsSlot?.querySelector('.desktop-accounts');
+
+                if (!root) {
+                    return;
+                }
+
+                const id = String(currentAccountId);
+                const icon = root.querySelector('.desktop-accounts-icon');
+                const badge = root.querySelector('.desktop-accounts-badge');
+
+                if (icon && accountIconUrls[id]) {
+                    icon.src = accountIconUrls[id];
+                }
+
+                const unread = Number(accountState[id]?.unread ?? 0);
+
+                if (badge) {
+                    badge.textContent = unread;
+                    badge.hidden = unread <= 0;
+                } else if (unread > 0) {
+                    const created = document.createElement('span');
+                    created.className = 'desktop-accounts-badge';
+                    created.textContent = unread;
+                    root.querySelector('.desktop-accounts-toggle')?.appendChild(created);
+                }
+
+                root.querySelectorAll('[data-account-link]').forEach((link) => {
+                    const linkId = new URL(link.href, window.location.href).pathname.split('/').pop();
+                    const isCurrent = String(linkId) === id;
+
+                    link.classList.toggle('selected', isCurrent);
+
+                    if (isCurrent) {
+                        link.setAttribute('aria-current', 'true');
+                    } else {
+                        link.removeAttribute('aria-current');
+                    }
+                });
+            };
+
             const updateAccountSwitcher = (accounts, display) => {
                 bindAccountSwitcher();
 
@@ -296,20 +341,23 @@
 
                 const byId = new Map(accounts.map((account) => [String(account.id), account]));
                 const showCounts = display?.accounts !== false;
-                const current = byId.get(String(currentAccountId));
-
-                if (current) {
-                    const badge = root.querySelector('.desktop-accounts-badge');
-
-                    if (badge) {
-                        badge.textContent = current.unread;
-                        badge.hidden = current.unread <= 0;
-                    }
-                }
+                accounts.forEach((account) => {
+                    accountState[String(account.id)] = { unread: Number(account.unread || 0) };
+                });
+                syncAccountToggle();
 
                 root.querySelectorAll('[data-account-link]').forEach((link) => {
                     const accountId = new URL(link.href, window.location.href).pathname.split('/').pop();
                     const account = byId.get(String(accountId));
+                    const isCurrent = String(accountId) === String(currentAccountId);
+
+                    link.classList.toggle('selected', isCurrent);
+
+                    if (isCurrent) {
+                        link.setAttribute('aria-current', 'true');
+                    } else {
+                        link.removeAttribute('aria-current');
+                    }
 
                     if (!account) {
                         return;
@@ -446,6 +494,7 @@
                             headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                         }).catch(() => {});
                         currentAccountId = String(data.account_id);
+                        syncAccountToggle();
                     }
                     rememberHistory('/tabs/' + encodeURIComponent(key));
                     await switchIframe(data.url);
@@ -455,6 +504,10 @@
             };
 
             const showMailbox = async (accountId) => {
+                if (accountId && String(accountId) !== String(currentAccountId)) {
+                    currentAccountId = String(accountId);
+                    syncAccountToggle();
+                }
                 setActiveTab('');
                 rememberHistory('/');
 

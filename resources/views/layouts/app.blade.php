@@ -520,9 +520,16 @@
             cursor: pointer;
         }
 
-        .desktop-accounts-slot .desktop-account-item:hover,
-        .desktop-accounts-slot .desktop-account-item.selected {
+        .desktop-accounts-slot .desktop-account-item:hover {
             background: rgba(96, 165, 250, .14);
+        }
+
+        .desktop-accounts-slot .desktop-account-item.selected {
+            background: var(--bg);
+        }
+
+        html[data-theme="light"] .desktop-accounts-slot .desktop-account-item.selected {
+            background: #e2e9f4;
         }
 
         .desktop-accounts-slot .desktop-account-icon {
