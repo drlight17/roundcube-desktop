@@ -113,13 +113,14 @@ class DesktopActions
             return;
         }
 
-        $url = route('desktop.message', [
-            'account' => $account->getKey(),
-            'uid' => (int) $payload['uid'],
-            'mailbox' => $payload['mailbox'] ?? 'INBOX',
-        ]);
+        // Notifications open the message as a shell tab.
+        $tab = app(\App\Services\Desktop\TabManager::class)->openMessage(
+            $account,
+            (int) $payload['uid'],
+            (string) ($payload['mailbox'] ?? 'INBOX'),
+        );
 
-        $this->openMainWindow($url);
+        $this->openMainWindow(route('desktop.tab', ['key' => $tab->key]));
     }
 
     public function pollNow(): void

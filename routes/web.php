@@ -22,9 +22,13 @@ Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name
 Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
 
-Route::get('/accounts/{account}/message/{uid}/{mailbox?}', [ShellController::class, 'message'])
-    ->whereNumber('uid')
-    ->name('desktop.message');
+Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->name('desktop.tabs.store');
+Route::post('/tabs/reorder', [ShellController::class, 'reorderTabs'])->name('desktop.tabs.reorder');
+Route::post('/tabs/restore/{key}', [ShellController::class, 'restoreTab'])->where('key', '[^/]+')->name('desktop.tabs.restore');
+Route::get('/tabs/{key}', [ShellController::class, 'tab'])->where('key', '[^/]+')->name('desktop.tab');
+Route::delete('/tabs/{key}', [ShellController::class, 'closeTab'])->where('key', '[^/]+')->name('desktop.tabs.close');
+Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs'])->where('key', '[^/]+')->name('desktop.tabs.close-others');
+Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->where('key', '[^/]+')->name('desktop.tabs.window');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
 Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
 Route::get('/desktop/accounts/{account}/icon/{key}', [DesktopController::class, 'accountIconCandidate'])->name('desktop.account.icon.candidate');

@@ -47,6 +47,8 @@ class RoundcubeServer
 
     public function stop(Account $account): void
     {
+        $this->killOrphans($account);
+
         if ($this->isNative()) {
             try {
                 ChildProcess::stop($this->alias($account));
@@ -65,6 +67,24 @@ class RoundcubeServer
         Cache::forget($this->pidCacheKey($account));
     }
 
+    /**
+     * Kill PHP built-in servers left behind for this account by earlier runs so
+     * they cannot keep serving with a stale config or a dead port.
+     */
+    protected function killOrphans(Account $account): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return;
+        }
+
+        $marker = $this->paths->accountTempDir($account) . ' ';
+        $pattern = '127.0.0.1:[0-9]+ -t ' . $this->installer->ensureInstalled() . '/public_html';
+        $command = 'pgrep -f ' . escapeshellarg($pattern) . ' | while read pid; do '
+            . 'if tr \'\\0\' \' \' < /proc/$pid/cmdline 2>/dev/null | grep -qF ' . escapeshellarg($marker) . '; then kill $pid; fi; done';
+
+        exec($command . ' 2>/dev/null');
+    }
+
     protected function start(Account $account, string $core, string $configDir, int $port): void
     {
         // Roundcube runs in a separate PHP process, so it needs its own upload
@@ -79,6 +99,8 @@ class RoundcubeServer
             '-d', 'post_max_size=' . $uploadLimit,
             '-d', 'opcache.validate_timestamps=1',
             '-d', 'opcache.revalidate_freq=0',
+            '-d', 'log_errors=1',
+            '-d', 'error_log=' . $this->paths->accountLogDir($account) . DIRECTORY_SEPARATOR . 'php-errors.log',
             '-d', 'session.save_path=' . $this->paths->accountTempDir($account),
             '-S', '127.0.0.1:' . $port,
             '-t', $core . DIRECTORY_SEPARATOR . 'public_html',
@@ -93,7 +115,9 @@ class RoundcubeServer
         ];
 
         if (PHP_OS_FAMILY !== 'Windows') {
-            $environment['PHP_CLI_SERVER_WORKERS'] = '4';
+            // A single worker keeps the session server stable; the desktop uses
+            // one iframe request at a time per account.
+            $environment['PHP_CLI_SERVER_WORKERS'] = '1';
         }
 
         if ($this->isNative()) {
@@ -103,13 +127,26 @@ class RoundcubeServer
                 // Ignore a missing process.
             }
 
+            try {
+                ChildProcess::stop('mail-watch');
+            } catch (\Throwable) {
+                // The watcher may not be running yet.
+            }
+
             ChildProcess::start(
                 cmd: $command,
                 alias: $this->alias($account),
                 cwd: $core,
                 env: $environment,
-                persistent: true,
             );
+
+            try {
+                // NativePHP stops session child processes when the request that
+                // spawned them finishes, which killed Roundcube mid-session.
+                ChildProcess::artisan(['mail:watch', '--interval=15'], 'mail-watch', persistent: true);
+            } catch (\Throwable $e) {
+                report($e);
+            }
 
             return;
         }
@@ -143,11 +180,19 @@ class RoundcubeServer
     protected function waitUntilReady(int $port): bool
     {
         for ($attempt = 0; $attempt < 100; $attempt++) {
-            if ($this->isPortOpen($port)) {
+            // Do not consider the server ready until it answers an HTTP request;
+            // a bare TCP connect can succeed while the first request hangs.
+            $context = stream_context_create([
+                'http' => ['timeout' => 2, 'ignore_errors' => true, 'follow_location' => 0],
+            ]);
+
+            $response = @file_get_contents('http://127.0.0.1:' . $port . '/?_task=login', false, $context);
+
+            if ($response !== false) {
                 return true;
             }
 
-            usleep(100_000);
+            usleep(200_000);
         }
 
         return false;

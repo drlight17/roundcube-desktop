@@ -26,15 +26,14 @@ class desktop_auth extends rcube_plugin
 
     private string $providerLabel = '';
 
-    private int $currentAccountId = 0;
-
-    private array $accounts = [];
-
     private string $appUrl = '';
+
+    private \rcmail $rc;
 
     public function init(): void
     {
-        $config = rcmail::get_instance()->config;
+        $this->rc = rcmail::get_instance();
+        $config = $this->rc->config;
         $this->auth = (array) $config->get('desktop_auth', []);
         $this->theme = (string) $config->get('desktop_theme', 'system');
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
@@ -46,9 +45,6 @@ class desktop_auth extends rcube_plugin
         }
         $this->providerDomain = strtolower(trim((string) $config->get('desktop_provider_domain', '')));
         $this->providerLabel = strtolower(trim((string) $config->get('desktop_provider_label', '')));
-        $this->currentAccountId = (int) $config->get('desktop_account_id', 0);
-        $this->accounts = (array) $config->get('desktop_accounts', []);
-
         $appUrl = $_GET['_desktop_app_url'] ?? null;
 
         if (is_string($appUrl) && $this->validAppUrl($appUrl)) {
@@ -70,89 +66,70 @@ class desktop_auth extends rcube_plugin
         }
 
         $this->add_texts('localization/');
+
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
         $this->add_hook('login_after', [$this, 'on_login_after']);
+        $this->add_hook('loginform_content', [$this, 'on_login_form']);
         $this->add_hook('common_headers', [$this, 'on_common_headers']);
 
         // Hide the in-iframe logo; the desktop shell owns the branding.
         $this->include_stylesheet('desktop.css');
         $this->include_script('desktop.js');
 
-        $this->add_hook('template_object_logo', [$this, 'on_logo']);
+        $this->add_hook('messages_list', [$this, 'on_messages_list']);
     }
 
-    public function on_logo(array $args): array
+    /**
+     * Provide decoded subject and sender per row so the shell can label message
+     * tabs immediately (the list rows themselves are never modified).
+     */
+    public function on_messages_list(array $args): array
     {
-        if (empty($_SESSION['user_id']) || $this->accounts === []) {
+        if (!empty($_GET['_extwin']) || ($this->rc->task ?? '') !== 'mail') {
             return $args;
         }
 
-        $current = null;
+        $meta = [];
 
-        foreach ($this->accounts as $account) {
-            if ((int) ($account['id'] ?? 0) === $this->currentAccountId) {
-                $current = $account;
-                break;
-            }
-        }
+        foreach (($args['messages'] ?? []) as $header) {
+            $uid = (string) ($header->uid ?? '');
 
-        $current ??= reset($this->accounts);
-        $currentId = (int) ($current['id'] ?? 0);
-        $currentIcon = $this->accountIconUrl($currentId);
-        $currentUnread = (int) ($current['unread'] ?? 0);
-
-        $html = '<div class="desktop-accounts" id="desktop-accounts" data-current-account="' . $currentId . '">';
-        $html .= '<button type="button" class="desktop-accounts-toggle" aria-label="' . rcube::Q($this->gettext('desktop_accounts')) . '" aria-expanded="false">';
-        if ($currentIcon !== '') {
-            $html .= '<img class="desktop-accounts-icon" data-desktop-account-icon="' . $currentId . '" src="' . rcube::Q($currentIcon) . '" alt="">';
-        }
-
-        $html .= '<span class="desktop-accounts-chevron" aria-hidden="true">▾</span>';
-        $html .= '<span class="desktop-accounts-badge" data-account-badge' . ($currentUnread > 0 ? '' : ' hidden') . '>' . $currentUnread . '</span>';
-        $html .= '</button>';
-        $html .= '<div class="desktop-accounts-menu" hidden>';
-
-        foreach ($this->accounts as $account) {
-            $id = (int) ($account['id'] ?? 0);
-            $unread = (int) ($account['unread'] ?? 0);
-            $icon = $this->accountIconUrl($id);
-
-            $html .= '<button type="button" class="desktop-account-item' . ($id === $currentId ? ' selected' : '') . '" data-account-id="' . $id . '" data-account-unread="' . $unread . '">';
-
-            if ($icon !== '') {
-                $html .= '<img class="desktop-account-icon" data-desktop-account-icon="' . $id . '" src="' . rcube::Q($icon) . '" alt="">';
-            } else {
-                $html .= '<span class="desktop-account-icon desktop-account-icon-empty" aria-hidden="true"></span>';
+            if ($uid === '') {
+                continue;
             }
 
-            $html .= '<span class="desktop-account-name">' . rcube::Q((string) ($account['name'] ?? '')) . '</span>';
-            $html .= '<span class="desktop-account-count" data-account-count="' . $id . '"' . ($unread > 0 ? '' : ' hidden') . '>' . $unread . '</span>';
-            $html .= '</button>';
+            $from = $header->from ?? null;
+            $sender = '';
+            $email = '';
+
+            if (is_array($from) && $from !== []) {
+                $first = reset($from);
+
+                if (is_array($first)) {
+                    $sender = (string) ($first['name'] ?? '');
+                    $email = (string) ($first['mailto'] ?? $first['email'] ?? '');
+                } else {
+                    $sender = (string) $first;
+                }
+            }
+
+            if ($email === '' && preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $sender, $match)) {
+                $email = $match[0];
+            }
+
+            $meta[$uid] = [
+                'subject' => trim(rcube_mime::decode_header((string) ($header->subject ?? ''), $header->charset ?? null)),
+                'sender' => trim($sender),
+                'email' => trim($email),
+            ];
         }
 
-        $html .= '<div class="desktop-accounts-separator"></div>';
-        $html .= '<button type="button" class="desktop-account-item desktop-account-add" data-add-account>+ ' . rcube::Q($this->gettext('desktop_add_account')) . '</button>';
-        $html .= '</div></div>';
-
-        $args['content'] = $html;
-        $args['src'] = '';
-        $args['alt'] = '';
+        if ($meta !== [] && $this->rc->output) {
+            $this->rc->output->set_env('desktop_tab_meta', $meta);
+        }
 
         return $args;
-    }
-
-    private function accountIcon(array $account): ?array
-    {
-        return $this->providerIconFor(
-            (string) ($account['domain'] ?? ''),
-            (string) ($account['label'] ?? '')
-        );
-    }
-
-    private function dataUri(array $icon): string
-    {
-        return 'data:' . $icon['mime'] . ';base64,' . base64_encode($icon['data']);
     }
 
     /**
@@ -340,6 +317,15 @@ class desktop_auth extends rcube_plugin
         // port. Keep clickjacking protection while allowing local origins.
         $args['headers']['Content-Security-Policy'] = 'frame-ancestors http://127.0.0.1:* http://localhost:*';
 
+        // Remember the message that this iframe actually rendered so the shell
+        // can return to it when leaving a message tab.
+        if ((int) ($_GET['_uid'] ?? 0) > 0 && !empty($_SESSION['user_id'])) {
+            $_SESSION['desktop_message'] = [
+                'uid' => (int) $_GET['_uid'],
+                'mailbox' => (string) ($_GET['_mbox'] ?? 'INBOX'),
+            ];
+        }
+
         return $args;
     }
 
@@ -349,18 +335,75 @@ class desktop_auth extends rcube_plugin
         $this->applyTimezone();
         $this->applyThemeCookie();
 
+        // Remember the requested view first: Roundcube rewrites $_GET (the task
+        // switch to login) and drops _action/_uid otherwise.
+        $target = $this->requestTarget();
+
+
+        if ($target !== null) {
+            $_SESSION['desktop_target'] = $target;
+            $_GET['_desktop_target'] = $target;
+        }
+
         if (!$this->isAuthorizedRequest() || !empty($_SESSION['user_id'])) {
             return $args;
         }
 
         $this->rememberToken();
 
-        if (!empty($_GET['_desktop_target']) && is_string($_GET['_desktop_target'])) {
-            $_SESSION['desktop_target'] = $_GET['_desktop_target'];
-        }
-
         $args['task'] = 'login';
         $args['action'] = 'login';
+
+        return $args;
+    }
+
+    /**
+     * The original request the iframe should land on after auto-login.
+     */
+    private function requestTarget(): ?string
+    {
+        $requested = null;
+
+        if (!empty($_GET['_desktop_target']) && is_string($_GET['_desktop_target'])) {
+            $requested = $_GET['_desktop_target'];
+        } elseif (!empty($_GET['_extwin'])) {
+            $requested = http_build_query([
+                '_task' => 'mail',
+                '_mbox' => $_GET['_mbox'] ?? 'INBOX',
+                '_action' => $_GET['_action'] ?? '',
+                '_uid' => (int) ($_GET['_uid'] ?? 0),
+                '_extwin' => 1,
+            ], '', '&', PHP_QUERY_RFC3986);
+        }
+
+        // Keep the richest target seen during this login (relogin requests lose
+        // the task parameters, so the message request must win).
+        $stored = $_SESSION['desktop_target'] ?? null;
+        $score = static fn (?string $target): int => is_string($target) ? substr_count($target, '_') : -1;
+
+        if (is_string($requested) && $score($requested) >= $score($stored)) {
+            return $requested;
+        }
+
+        return is_string($stored) && $stored !== '' ? $stored : $requested;
+    }
+
+    /**
+     * Pre-fill the auto-login form so Roundcube redirects to the tab's message.
+     */
+    public function on_login_form(array $args): array
+    {
+        $target = $_SESSION['desktop_target'] ?? null;
+
+        if (is_string($target) && $target !== '') {
+            $_POST['_url'] = $target;
+            $_GET['_url'] = $target;
+            $_REQUEST['_url'] = $target;
+
+            if ($this->rc->output) {
+                $this->rc->output->set_env('desktop_login_url', $target);
+            }
+        }
 
         return $args;
     }
@@ -376,7 +419,11 @@ class desktop_auth extends rcube_plugin
         $args['pass'] = is_string($password) && $password !== ''
             ? $password
             : (string) ($this->auth['pass'] ?? '');
-        $args['host'] = (string) ($this->auth['host'] ?? '');
+        // Roundcube expects a plain hostname here; a scheme makes its greeting
+        // check fail. TLS is configured separately.
+        $host = (string) ($this->auth['host'] ?? '');
+        $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $host);
+        $args['host'] = (string) (preg_replace('#:\\d+$#', '', $host) ?? $host);
         $args['cookiecheck'] = false;
         $args['error'] = null;
         $args['valid'] = true;
@@ -386,7 +433,10 @@ class desktop_auth extends rcube_plugin
 
     public function on_login_after(array $args): array
     {
-        $target = $_SESSION['desktop_target'] ?? null;
+        // The session is destroyed and regenerated during login, so the target
+        // stored in the session by on_startup is gone here. The request copy
+        // survives and carries the message the iframe asked for.
+        $target = $_GET['_desktop_target'] ?? ($_SESSION['desktop_target'] ?? null);
         unset($_SESSION['desktop_target']);
 
         if (!is_string($target) || $target === '') {

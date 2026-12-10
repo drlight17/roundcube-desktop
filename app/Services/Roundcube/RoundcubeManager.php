@@ -19,21 +19,19 @@ class RoundcubeManager
         return 'http://127.0.0.1:' . $port . '/?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
     }
 
+    /**
+     * Standalone message view: the exact URL Roundcube's "open in new window"
+     * builds, so the message renders with only layout-content (no task menu,
+     * sidebar or message list) and the full message toolbar.
+     */
     public function messageUrl(Account $account, int $uid, string $mailbox = 'INBOX'): string
     {
-        $target = http_build_query([
-            '_task' => 'mail',
-            '_mbox' => $mailbox,
-            '_action' => 'show',
-            '_uid' => $uid,
-        ], '', '&', PHP_QUERY_RFC3986);
-
         return $this->url($account, [
             '_task' => 'mail',
             '_mbox' => $mailbox,
             '_action' => 'show',
             '_uid' => $uid,
-            '_desktop_target' => $target,
+            '_extwin' => 1,
         ]);
     }
 }

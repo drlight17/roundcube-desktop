@@ -3,16 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\WindowTab;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\ProviderIcon;
+use App\Services\Desktop\TabManager;
 use App\Services\Desktop\UnreadPreferences;
+use App\Services\Imap\ImapAccountClient;
 use App\Services\Roundcube\RoundcubeManager;
+use Illuminate\Http\Request;
 use Throwable;
 
 class ShellController extends Controller
 {
-    public function index(RoundcubeManager $roundcube)
+    public function __construct(
+        protected RoundcubeManager $roundcube,
+        protected TabManager $tabs,
+    ) {}
+
+    /**
+     * Account mailbox view. There is no permanent mail tab: this is what the
+     * account switcher button and the shell start page show.
+     */
+    public function index()
     {
         $accounts = $this->accounts();
 
@@ -22,27 +35,166 @@ class ShellController extends Controller
 
         $account = $accounts->firstWhere('id', (int) session('current_account_id')) ?? $accounts->first();
 
-        return $this->render($roundcube, $account, $accounts);
+        return $this->render($this->roundcube, $account, $accounts);
     }
 
-    public function account(RoundcubeManager $roundcube, Account $account)
+    public function account(Request $request, Account $account)
     {
         session(['current_account_id' => $account->getKey()]);
 
-        return $this->render($roundcube, $account, $this->accounts());
-    }
-
-    public function message(RoundcubeManager $roundcube, Account $account, int $uid, string $mailbox = 'INBOX')
-    {
-        session(['current_account_id' => $account->getKey()]);
-
-        try {
-            $iframeUrl = $this->withAppUrl($roundcube->messageUrl($account, $uid, $mailbox));
-        } catch (Throwable $e) {
-            return $this->errorView($account, $e);
+        if ($request->header('X-NativePHP-Partial')) {
+            return response()->json([
+                'iframe_url' => $this->withAppUrl($this->roundcube->url($account)),
+            ]);
         }
 
-        return $this->shellView($account, $iframeUrl);
+        return $this->render($this->roundcube, $account, $this->accounts());
+    }
+
+    /**
+     * Activate a message tab (page load or deep link).
+     */
+    public function tab(string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if (!$tab || !$tab->account) {
+            if ($tab) {
+                $this->tabs->close($tab);
+            }
+
+            return redirect()->route('desktop.home');
+        }
+
+        session(['current_account_id' => $tab->account_id]);
+
+        return $this->tabView($tab);
+    }
+
+    public function storeTab(Request $request, Account $account, ImapAccountClient $imap)
+    {
+        $data = $request->validate([
+            'uid' => ['required', 'integer'],
+            'mailbox' => ['nullable', 'string', 'max:190'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'sender' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
+            return response()->json(['error' => __('app.tabs.too_many')], 422);
+        }
+
+        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $subject = $data['subject'] ?? null;
+        $sender = $data['sender'] ?? null;
+
+        if ($subject === null || $subject === '') {
+            try {
+                $message = $imap->fetchMessage($account, (int) $data['uid']);
+                $subject = $message?->getSubject();
+                $sender = $sender ?: (string) ($message?->getFrom()?->first()?->personal ?? '');
+            } catch (Throwable) {
+                // A tab title is optional.
+            }
+        }
+
+        $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender);
+        session(['current_account_id' => $account->getKey()]);
+        $this->warmSession($account);
+
+        return response()->json([
+            'tab' => $this->tabPayload($tab),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
+                $account,
+                (int) $data['uid'],
+                $mailbox,
+            )),
+        ], 201);
+    }
+
+    public function closeTab(string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if ($tab) {
+            $this->tabs->close($tab);
+        }
+
+        return response()->json([
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed' => $this->closedPayload(),
+        ]);
+    }
+
+    public function closeOtherTabs(string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->firstOrFail();
+        $this->tabs->closeOthers($tab);
+
+        return response()->json([
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed' => $this->closedPayload(),
+        ]);
+    }
+
+    public function reorderTabs(Request $request)
+    {
+        $data = $request->validate([
+            'keys' => ['required', 'array'],
+            'keys.*' => ['string', 'max:190'],
+        ]);
+
+        $this->tabs->reorder($data['keys']);
+
+        return response()->json([
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+        ]);
+    }
+
+    public function restoreTab(string $key)
+    {
+        $tab = $this->tabs->restore($key);
+
+        if (!$tab || !$tab->account) {
+            return response()->json(['error' => 'not-found'], 404);
+        }
+
+        return response()->json([
+            'tab' => $this->tabPayload($tab),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed' => $this->closedPayload(),
+            'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
+                $tab->account,
+                (int) ($tab->params['uid'] ?? 0),
+                (string) ($tab->params['mailbox'] ?? 'INBOX'),
+            )),
+        ]);
+    }
+
+    /**
+     * URL for opening the tab in a real separate OS window.
+     */
+    public function openTabWindow(string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->firstOrFail();
+
+        if (!$tab->account) {
+            return response()->json(['error' => 'not-found'], 404);
+        }
+
+        session(['current_account_id' => $tab->account_id]);
+        $this->warmSession($tab->account);
+
+
+        return response()->json([
+            'account_id' => (int) $tab->account_id,
+            'url' => $this->withAppUrl($this->roundcube->messageUrl(
+                $tab->account,
+                (int) ($tab->params['uid'] ?? 0),
+                (string) ($tab->params['mailbox'] ?? 'INBOX'),
+            )),
+        ]);
     }
 
     public function status(UnreadPreferences $preferences, ProviderIcon $icons)
@@ -69,6 +221,61 @@ class ShellController extends Controller
         ]);
     }
 
+    /**
+     * Load the account's mailbox in the local Roundcube once so the iframe
+     * session is authenticated before a message tab is opened. Message tabs do
+     * not pass the desktop token, so they rely on that cookie session.
+     */
+    protected function warmSession(Account $account): void
+    {
+        try {
+            $base = null;
+            $path = '/';
+
+            for ($hop = 0; $hop < 6; $hop++) {
+                $url = $base === null ? $this->roundcube->url($account) : $base . $path;
+                $response = $this->fetchUrl($url);
+
+                if ($response === null) {
+                    return;
+                }
+
+                $base ??= (string) preg_replace('#^(https?://[^/]+).*$#', '$1', $url);
+                $path = $response['location'] ?? null;
+
+                if ($path === null) {
+                    return;
+                }
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * @return array{location: ?string}|null
+     */
+    protected function fetchUrl(string $url): ?array
+    {
+        $context = stream_context_create([
+            'http' => ['timeout' => 15, 'ignore_errors' => true, 'follow_location' => 0],
+        ]);
+
+        $body = @file_get_contents($url, false, $context);
+
+        if ($body === false || empty($http_response_header)) {
+            return null;
+        }
+
+        foreach ($http_response_header as $header) {
+            if (preg_match('#^Location:\s*(.+)$#i', $header, $match)) {
+                return ['location' => trim($match[1])];
+            }
+        }
+
+        return ['location' => null];
+    }
+
     protected function render(RoundcubeManager $roundcube, Account $account, $accounts)
     {
         try {
@@ -77,10 +284,12 @@ class ShellController extends Controller
             return $this->errorView($account, $e);
         }
 
+        $this->warmSession($account);
+
         return $this->shellView($account, $iframeUrl, $accounts);
     }
 
-    protected function shellView(Account $account, string $iframeUrl, $accounts = null)
+    protected function shellView(Account $account, string $iframeUrl, $accounts = null, ?WindowTab $activeTab = null)
     {
         $preferences = app(UnreadPreferences::class);
         $accounts ??= $this->accounts();
@@ -92,7 +301,49 @@ class ShellController extends Controller
             'unreadTotal' => (int) $accounts->sum('unread_count'),
             'showToolbarCounter' => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
             'showAccountCounts' => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'activeTabKey' => $activeTab?->key,
+            'closedTabs' => $this->closedPayload(),
         ]);
+    }
+
+    protected function tabView(WindowTab $tab)
+    {
+        $account = $tab->account;
+
+        try {
+            $iframeUrl = $this->withAppUrl($this->roundcube->messageUrl(
+                $account,
+                (int) ($tab->params['uid'] ?? 0),
+                (string) ($tab->params['mailbox'] ?? 'INBOX'),
+            ));
+        } catch (Throwable $e) {
+            return $this->errorView($account, $e);
+        }
+
+        return $this->shellView($account, $iframeUrl, $this->accounts(), $tab);
+    }
+
+    protected function tabPayload(WindowTab $tab): array
+    {
+        return [
+            'key' => $tab->key,
+            'title' => $tab->title ?: __('app.tabs.no_subject'),
+            'subtitle' => $tab->subtitle,
+            'account_id' => (int) $tab->account_id,
+            'url' => route('desktop.tab', ['key' => $tab->key]),
+        ];
+    }
+
+    protected function closedPayload(): array
+    {
+        return collect($this->tabs->closedTabs())
+            ->map(fn ($item) => [
+                'key' => $item['key'] ?? '',
+                'title' => ($item['title'] ?? null) ?: __('app.tabs.no_subject'),
+            ])
+            ->values()
+            ->all();
     }
 
     protected function withAppUrl(string $url): string

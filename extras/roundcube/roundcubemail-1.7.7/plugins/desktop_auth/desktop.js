@@ -126,111 +126,102 @@
     }
 })();
 
-/* Account switcher in the Roundcube popover header. */
+/* Double-click / Enter on a message opens it as a shell tab. */
 (function () {
     'use strict';
 
-    const setup = () => {
-        const root = document.getElementById('desktop-accounts');
+    const rcmail = window.rcmail;
 
-        if (!root || root.dataset.ready === '1') {
-            return;
+    if (!rcmail || rcmail.env?.extwin || window.parent === window || rcmail.env?.task !== 'mail') {
+        return;
+    }
+
+    const openTab = (uid) => {
+        if (!uid) {
+            return false;
         }
 
-        root.dataset.ready = '1';
+        const meta = rcmail.env?.desktop_tab_meta?.[String(uid)] || {};
 
-        const toggle = root.querySelector('.desktop-accounts-toggle');
-        const menu = root.querySelector('.desktop-accounts-menu');
-        const currentId = Number(root.dataset.currentAccount || 0);
+        window.parent.postMessage({
+            type: 'desktop-open-message',
+            uid: Number(uid),
+            mailbox: rcmail.env?.mailbox || 'INBOX',
+            subject: meta.subject || undefined,
+            sender: meta.sender || undefined,
+        }, '*');
 
-        const close = () => {
-            menu.hidden = true;
-            toggle?.setAttribute('aria-expanded', 'false');
-        };
+        return true;
+    };
 
-        toggle?.addEventListener('click', (event) => {
-            event.stopPropagation();
-            menu.hidden = !menu.hidden;
-            toggle.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
-        });
+    // Single click selects the message and keeps the shell on the mailbox;
+    // only double-click and Enter open a tab.
+    if (typeof rcmail.msglist_dbl_click === 'function') {
+        const original = rcmail.msglist_dbl_click;
 
-        document.addEventListener('click', (event) => {
-            if (!root.contains(event.target)) {
-                close();
-            }
-        });
-
-        root.querySelectorAll('[data-account-id]').forEach((item) => {
-            item.addEventListener('click', () => {
-                close();
-                window.parent.postMessage({
-                    type: 'desktop-switch-account',
-                    accountId: Number(item.dataset.accountId),
-                }, '*');
-            });
-        });
-
-        root.querySelector('[data-add-account]')?.addEventListener('click', () => {
-            close();
-            window.parent.postMessage({ type: 'desktop-add-account' }, '*');
-        });
-
-        window.addEventListener('message', (event) => {
-            const data = event.data;
-
-            if (!data || data.type !== 'desktop-accounts' || !Array.isArray(data.accounts)) {
+        rcmail.msglist_dbl_click = function (list) {
+            if (openTab(list?.get_single_selection?.())) {
                 return;
             }
 
-            const showCounts = data.display?.accounts !== false;
-            let currentUnread = 0;
+            return original.apply(this, arguments);
+        };
+    }
 
-            data.accounts.forEach((account) => {
-                const id = Number(account.id);
-                const unread = Number(account.unread || 0);
-                const count = root.querySelector(`[data-account-count="${id}"]`);
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
 
-                if (count) {
-                    count.textContent = unread;
-                    count.hidden = !showCounts || unread <= 0;
+        if (event.target.closest('input, textarea, select, [contenteditable="true"]')) {
+            return;
+        }
+
+        if (openTab(rcmail.message_list?.get_single_selection?.())) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+})();
+
+/* The auto-login form must return to the requested message after login. */
+(function () {
+    'use strict';
+
+    const target = window.rcmail?.env?.desktop_login_url;
+    const apply = () => {
+        if (!target) {
+            return;
+        }
+
+        document.querySelectorAll('input[name="_url"]').forEach((field) => {
+            field.value = target;
+        });
+
+        document.querySelectorAll('form#login-form, form[name="login-form"]').forEach((form) => {
+            ['_extwin', '_task', '_mbox', '_action', '_uid'].forEach((name) => {
+                if (form.querySelector(`input[name="${name}"]`)) {
+                    return;
                 }
 
-                const item = root.querySelector(`[data-account-id="${id}"]`);
-
-                if (item) {
-                    item.dataset.accountUnread = unread;
+                if (!new URLSearchParams(target).has(name)) {
+                    return;
                 }
 
-                if (id === currentId) {
-                    currentUnread = unread;
-                }
-
-                if (account.icon_ready) {
-                    root.querySelectorAll(`[data-desktop-account-icon="${id}"]`).forEach((image) => {
-                        if (image.dataset.remoteReady === '1') {
-                            return;
-                        }
-
-                        const url = new URL(image.src, window.location.origin);
-                        url.searchParams.set('v', Date.now());
-                        image.src = url.toString();
-                        image.dataset.remoteReady = '1';
-                    });
-                }
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = new URLSearchParams(target).get(name);
+                form.appendChild(input);
             });
-
-            const badge = root.querySelector('[data-account-badge]');
-
-            if (badge) {
-                badge.textContent = currentUnread;
-                badge.hidden = currentUnread <= 0;
-            }
         });
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', setup);
+        document.addEventListener('DOMContentLoaded', apply);
     } else {
-        setup();
+        apply();
     }
+
+    setTimeout(apply, 100);
 })();

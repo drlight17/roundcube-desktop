@@ -414,6 +414,272 @@
             font-weight: 700;
         }
 
+        .desktop-accounts-slot {
+            position: relative;
+            display: flex;
+            align-items: center;
+            flex: 0 0 auto;
+            margin-left: 8px;
+            z-index: 70;
+        }
+
+        .desktop-accounts-slot:empty {
+            display: none;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-toggle {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 38px;
+            height: 38px;
+            padding: 0 4px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--panel-2);
+            cursor: pointer;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-toggle:hover {
+            background: rgba(96, 165, 250, .14);
+        }
+
+        .desktop-accounts-slot .desktop-accounts-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: contain;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: var(--danger);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 18px;
+            text-align: center;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-badge[hidden] {
+            display: none;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-chevron {
+            margin-left: 2px;
+            font-size: 10px;
+            line-height: 1;
+            opacity: .7;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-menu {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            z-index: 200;
+            width: 250px;
+            max-height: 60vh;
+            overflow: auto;
+            display: grid;
+            gap: 2px;
+            padding: 6px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--panel-2);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+        }
+
+        .desktop-accounts-slot .desktop-accounts-menu[hidden] {
+            display: none;
+        }
+
+        .desktop-accounts-slot .desktop-accounts {
+            position: relative;
+        }
+
+        .desktop-accounts-slot .desktop-account-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            width: 100%;
+            padding: 7px 8px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text);
+            font: inherit;
+            font-size: 13px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .desktop-accounts-slot .desktop-account-item:hover,
+        .desktop-accounts-slot .desktop-account-item.selected {
+            background: rgba(96, 165, 250, .14);
+        }
+
+        .desktop-accounts-slot .desktop-account-icon {
+            width: 26px;
+            height: 26px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            object-fit: contain;
+        }
+
+        .desktop-accounts-slot .desktop-account-name {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        .desktop-accounts-slot .desktop-account-count {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 20px;
+            text-align: center;
+        }
+
+        .desktop-accounts-slot .desktop-account-count[hidden] {
+            display: none;
+        }
+
+        .desktop-accounts-slot .desktop-accounts-separator {
+            height: 1px;
+            margin: 4px 2px;
+            background: rgba(127, 127, 127, .25);
+        }
+
+        .desktop-accounts-slot .desktop-account-add {
+            color: var(--accent-2);
+        }
+
+        .tabbar {
+            display: flex;
+            align-items: center;
+            flex: 1 1 auto;
+            min-width: 0;
+            margin-left: 12px;
+        }
+
+        .tabbar-tabs {
+            display: flex;
+            flex: 1;
+            gap: 4px;
+            min-width: 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: thin;
+            padding-bottom: 2px;
+        }
+
+        .tab {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 0 1 200px;
+            min-width: 88px;
+            max-width: 230px;
+            padding: 7px 10px;
+            border: 1px solid transparent;
+            border-radius: 9px;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+            transition: background .12s ease, border-color .12s ease, color .12s ease;
+        }
+
+        .tab:hover { background: rgba(96, 165, 250, .10); text-decoration: none; }
+        .tab.active { border-color: rgba(96, 165, 250, .45); background: rgba(59, 130, 246, .16); color: var(--text); }
+        .tab.dragging { opacity: .45; }
+        .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+        .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
+
+        .tab-title {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .tab-close {
+            flex: 0 0 auto;
+            width: 18px;
+            height: 18px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: inherit;
+            font-size: 14px;
+            line-height: 18px;
+            cursor: pointer;
+            opacity: .65;
+        }
+
+        .tab-close:hover { background: rgba(239, 68, 68, .85); color: #fff; opacity: 1; }
+
+        .tab-menu {
+            position: fixed;
+            z-index: 5000;
+            min-width: 210px;
+            display: grid;
+            padding: 6px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--panel-2);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+        }
+
+        .tab-menu button {
+            display: block;
+            width: 100%;
+            padding: 8px 10px;
+            border: 0;
+            border-radius: 7px;
+            background: transparent;
+            color: var(--text);
+            font: inherit;
+            font-size: 13px;
+            text-align: left;
+            cursor: pointer;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .tab-menu button:hover { background: rgba(96, 165, 250, .14); }
+
+        .tab-menu-heading {
+            padding: 8px 10px 4px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .05em;
+            text-transform: uppercase;
+        }
+
+        html[data-theme="light"] .tab-menu { background: #ffffff; box-shadow: 0 18px 40px rgba(30, 64, 175, .18); }
+
         .toolbar {
             display: flex;
             align-items: center;
@@ -817,6 +1083,7 @@
             const hideLoader = () => loader?.classList.remove('is-visible');
 
             window.showPageLoader = showLoader;
+            window.hidePageLoader = hideLoader;
 
             const hideWhenReady = () => {
                 requestAnimationFrame(() => requestAnimationFrame(hideLoader));

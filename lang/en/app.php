@@ -149,6 +149,17 @@ return [
     'zoom_in' => 'Zoom in',
     'zoom_out' => 'Zoom out',
 
+    'tabs' => [
+        'no_subject' => '(no subject)',
+        'close' => 'Close tab',
+        'close_others' => 'Close other tabs',
+        'open_window' => 'Open in new window',
+        'recent' => 'Recently closed',
+        'too_many' => 'The maximum number of tabs is open. Close a tab first.',
+        'mail' => 'Message tabs',
+        'add_account' => 'Add account',
+    ],
+
     'menu' => [
         'label' => 'Main menu',
         'about' => 'About',

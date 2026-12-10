@@ -11,7 +11,50 @@
                     <span>Roundcube Desktop</span>
                 </div>
 
-                <span class="spacer"></span>
+                <div class="desktop-accounts-slot" id="desktop-accounts-slot">
+                    <div class="desktop-accounts" id="desktop-accounts-toolbar">
+                        <button type="button" class="desktop-accounts-toggle" aria-haspopup="menu" aria-expanded="false">
+                            <img class="desktop-accounts-icon" src="{{ route('desktop.account.icon', ['account' => $currentAccount]) }}" alt="">
+                            @if ($currentAccount->unread_count > 0)
+                                <span class="desktop-accounts-badge">{{ (int) $currentAccount->unread_count }}</span>
+                            @endif
+                            <span class="desktop-accounts-chevron">▾</span>
+                        </button>
+
+                        <div class="desktop-accounts-menu" hidden>
+                            @foreach ($accounts as $account)
+                                <a class="desktop-account-item" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link>
+                                    <img class="desktop-account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
+                                    <span class="desktop-account-name">{{ $account->name }}</span>
+                                    @if ($showAccountCounts && $account->unread_count > 0)
+                                        <span class="desktop-account-count">{{ (int) $account->unread_count }}</span>
+                                    @endif
+                                </a>
+                            @endforeach
+
+                            <div class="desktop-accounts-separator"></div>
+                            <a class="desktop-account-item desktop-account-add" href="{{ route('desktop.setup') }}">+ {{ __('app.tabs.add_account') }}</a>
+                        </div>
+                    </div>
+                </div>
+
+                <nav class="tabbar" id="tabbar" aria-label="{{ __('app.tabs.mail') }}" data-active="{{ $activeTabKey ?? '' }}">
+                    <div class="tabbar-tabs" id="tabbar-tabs">
+                        @foreach ($tabs as $tab)
+                            <a
+                                class="tab @if (($activeTabKey ?? '') === $tab['key']) active @endif"
+                                href="{{ $tab['url'] }}"
+                                data-tab-key="{{ $tab['key'] }}"
+                                draggable="true"
+                                title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}"
+                            >
+                                <span class="tab-title">{{ $tab['title'] }}</span>
+                                <button type="button" class="tab-close" data-tab-close="{{ $tab['key'] }}" aria-label="{{ __('app.tabs.close') }}">×</button>
+                            </a>
+                        @endforeach
+                    </div>
+                </nav>
+
 
                 <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
 
@@ -60,8 +103,21 @@
             const appMenu = document.getElementById('app-menu');
             const webmailFrame = document.getElementById('webmail');
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
-            const accountUrls = @json($accounts->mapWithKeys(fn ($account) => [(string) $account->getKey() => route('desktop.account', ['account' => $account])]));
+            const accountUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account', ['account' => $a])]));
+            const homeUrl = @json(route('desktop.home'));
             const setupUrl = @json(route('desktop.setup'));
+            const storeUrl = @json(route('desktop.tabs.store', ['account' => $currentAccount]));
+            let currentAccountId = @json((string) $currentAccount->getKey());
+            const tabLabels = {
+                close: @json(__('app.tabs.close')),
+                closeOthers: @json(__('app.tabs.close_others')),
+                openWindow: @json(__('app.tabs.open_window')),
+                recent: @json(__('app.tabs.recent')),
+                noSubject: @json(__('app.tabs.no_subject')),
+                tooMany: @json(__('app.tabs.too_many')),
+                addAccount: @json(__('app.tabs.add_account')),
+            };
+            let closedTabs = @json($closedTabs ?? []);
 
             document.addEventListener('click', (event) => {
                 if (appMenu && !appMenu.contains(event.target)) {
@@ -87,12 +143,26 @@
                 }
 
                 if (data.type === 'desktop-switch-account') {
+                    // The switcher is hosted by the shell, so its messages arrive
+                    // here directly.
                     const url = accountUrls[String(data.accountId)];
 
                     if (url) {
                         window.showPageLoader?.();
                         window.location.href = url;
                     }
+
+                    return;
+                }
+
+                if (data.type === 'desktop-show-mailbox') {
+                    showMailbox(data.accountId || currentAccountId);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-open-message' && data.uid) {
+                    openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender);
 
                     return;
                 }
@@ -156,7 +226,503 @@
                 });
             });
 
-            const refreshStatus = async () => {
+
+            const tabbar = document.getElementById('tabbar');
+            const tabbarTabs = document.getElementById('tabbar-tabs');
+            let draggedKey = null;
+            let tabMenu = null;
+
+            const setActiveTab = (key) => {
+                tabbar?.setAttribute('data-active', key || '');
+                tabbarTabs?.querySelectorAll('[data-tab-key]').forEach((item) => {
+                    item.classList.toggle('active', (item.dataset.tabKey || '') === (key || ''));
+                });
+            };
+
+            const accountsSlot = document.getElementById('desktop-accounts-slot');
+
+            const closeAccountsMenu = () => {
+                accountsSlot?.querySelectorAll('.desktop-accounts-menu').forEach((menu) => {
+                    menu.hidden = true;
+                });
+                accountsSlot?.querySelectorAll('.desktop-accounts-toggle').forEach((toggle) => {
+                    toggle.setAttribute('aria-expanded', 'false');
+                });
+            };
+
+            const bindAccountSwitcher = () => {
+                const root = accountsSlot?.querySelector('.desktop-accounts');
+                const toggle = root?.querySelector('.desktop-accounts-toggle');
+                const menu = root?.querySelector('.desktop-accounts-menu');
+
+                if (!root || !toggle || !menu || root.dataset.bound === '1') {
+                    return;
+                }
+
+                root.dataset.bound = '1';
+
+                toggle.addEventListener('click', (event) => {
+                    event.stopPropagation();
+
+                    const activeTab = tabbar?.dataset.active || '';
+
+                    if (activeTab !== '') {
+                        // Showing a message: switch back to the account mailbox
+                        // first; the next click opens the dropdown.
+                        showMailbox(currentAccountId);
+
+                        return;
+                    }
+
+                    const open = menu.hidden;
+                    closeAccountsMenu();
+                    menu.hidden = !open;
+                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+
+                menu.querySelectorAll('[data-account-link], .desktop-account-add').forEach((link) => {
+                    link.addEventListener('click', () => window.showPageLoader?.());
+                });
+            };
+
+            const updateAccountSwitcher = (accounts, display) => {
+                bindAccountSwitcher();
+
+                const root = accountsSlot?.querySelector('.desktop-accounts');
+
+                if (!root) {
+                    return;
+                }
+
+                const byId = new Map(accounts.map((account) => [String(account.id), account]));
+                const showCounts = display?.accounts !== false;
+                const current = byId.get(String(currentAccountId));
+
+                if (current) {
+                    const badge = root.querySelector('.desktop-accounts-badge');
+
+                    if (badge) {
+                        badge.textContent = current.unread;
+                        badge.hidden = current.unread <= 0;
+                    }
+                }
+
+                root.querySelectorAll('[data-account-link]').forEach((link) => {
+                    const accountId = new URL(link.href, window.location.href).pathname.split('/').pop();
+                    const account = byId.get(String(accountId));
+
+                    if (!account) {
+                        return;
+                    }
+
+                    link.querySelector('.desktop-account-name').textContent = account.name;
+
+                    let count = link.querySelector('.desktop-account-count');
+
+                    if (showCounts && account.unread > 0) {
+                        if (!count) {
+                            count = document.createElement('span');
+                            count.className = 'desktop-account-count';
+                            link.appendChild(count);
+                        }
+
+                        count.textContent = account.unread;
+                    } else if (count) {
+                        count.remove();
+                    }
+                });
+            };
+
+            bindAccountSwitcher();
+
+            // Initial badge sync without waiting for the first status poll.
+            fetch(homeUrl.replace(/\/$/, '') + '/status', {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store',
+            }).then((response) => response.ok ? response.json() : null)
+                .then((data) => data && updateAccountSwitcher(data.accounts || [], data.display || {}))
+                .catch(() => {});
+
+            document.addEventListener('click', (event) => {
+                if (!accountsSlot || !accountsSlot.contains(event.target)) {
+                    closeAccountsMenu();
+                }
+            });
+
+            const switchIframe = (iframeUrl) => new Promise((resolve) => {
+                if (!webmailFrame) {
+                    resolve();
+
+                    return;
+                }
+
+                window.showPageLoader?.();
+
+                let done = false;
+                const finish = () => {
+                    if (done) {
+                        return;
+                    }
+
+                    done = true;
+                    webmailFrame.removeEventListener('load', finish);
+                    clearTimeout(timer);
+                    window.hidePageLoader?.();
+                    resolve();
+                };
+                const timer = setTimeout(finish, 15000);
+
+                webmailFrame.addEventListener('load', finish);
+                webmailFrame.src = iframeUrl;
+            });
+
+            const rememberHistory = (path) => {
+                try {
+                    history.replaceState({}, '', path);
+                } catch (error) {
+                    // History API may be unavailable.
+                }
+            };
+
+            const replaceTabs = (tabs, activeKey) => {
+                if (!tabbarTabs) {
+                    return;
+                }
+
+                const fragment = document.createDocumentFragment();
+
+                tabs.forEach((tab) => {
+                    const link = document.createElement('a');
+                    link.className = 'tab';
+                    link.href = tab.url;
+                    link.dataset.tabKey = tab.key;
+                    link.draggable = true;
+                    link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+
+                    const title = document.createElement('span');
+                    title.className = 'tab-title';
+                    title.textContent = tab.title;
+                    link.appendChild(title);
+
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'tab-close';
+                    close.dataset.tabClose = tab.key;
+                    close.setAttribute('aria-label', tabLabels.close);
+                    close.textContent = '×';
+                    link.appendChild(close);
+
+                    fragment.appendChild(link);
+                });
+
+                tabbarTabs.replaceChildren(fragment);
+                bindTabs();
+                setActiveTab(activeKey ?? tabbar?.dataset.active ?? '');
+            };
+
+            const activateTab = async (key) => {
+                setActiveTab(key);
+
+                try {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + '/window', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    });
+
+                    if (!response.ok) {
+                        window.showPageLoader?.();
+                        window.location.href = '/tabs/' + encodeURIComponent(key);
+
+                        return;
+                    }
+
+                    const data = await response.json();
+
+                    // Switch the account context first when the tab belongs to
+                    // another account, the same way the account switcher does,
+                    // so that account's session is established before its message.
+                    if (data.account_id && String(data.account_id) !== String(currentAccountId)) {
+                        await fetch(accountUrls[String(data.account_id)], {
+                            headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        }).catch(() => {});
+                        currentAccountId = String(data.account_id);
+                    }
+                    rememberHistory('/tabs/' + encodeURIComponent(key));
+                    await switchIframe(data.url);
+                } catch (error) {
+                    window.location.href = '/tabs/' + encodeURIComponent(key);
+                }
+            };
+
+            const showMailbox = async (accountId) => {
+                setActiveTab('');
+                rememberHistory('/');
+
+                const accountUrl = accountUrls[String(accountId)] || accountUrls[currentAccountId];
+
+                try {
+                    const response = await fetch(accountUrl, {
+                        headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    });
+                    const data = await response.json();
+
+                    if (data.iframe_url) {
+                        await switchIframe(data.iframe_url);
+                    }
+                } catch (error) {
+                    window.location.href = accountUrl || homeUrl;
+                }
+            };
+
+            const closeTab = async (key) => {
+                try {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key), {
+                        method: 'DELETE',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: '{}',
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const data = await response.json();
+                    closedTabs = data.closed || closedTabs;
+                    const wasActive = tabbar?.dataset.active === key;
+
+                    replaceTabs(data.tabs, wasActive ? '' : (tabbar?.dataset.active || ''));
+
+                    if (wasActive) {
+                        if (data.tabs.length > 0) {
+                            await activateTab(data.tabs[0].key);
+                        } else {
+                            await showMailbox(currentAccountId);
+                        }
+                    }
+                } catch (error) {
+                    // Ignore transient failures.
+                }
+            };
+
+            const closeOtherTabs = async (key) => {
+                const response = await fetch('/tabs/' + encodeURIComponent(key) + '/close-others', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const data = await response.json();
+                closedTabs = data.closed || [];
+                replaceTabs(data.tabs, key);
+                await activateTab(key);
+            };
+
+            const restoreTab = async (key) => {
+                const response = await fetch('/tabs/restore/' + encodeURIComponent(key), {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const data = await response.json();
+                closedTabs = data.closed || [];
+                replaceTabs(data.tabs, data.tab.key);
+                await activateTab(data.tab.key);
+            };
+
+            const openTabWindow = async (key) => {
+                const response = await fetch('/tabs/' + encodeURIComponent(key) + '/window', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const data = await response.json();
+                window.open(data.url, '_blank', 'noopener');
+            };
+
+            const closeTabMenu = () => {
+                tabMenu?.remove();
+                tabMenu = null;
+            };
+
+            const openTabMenu = (event, key) => {
+                event.preventDefault();
+                closeTabMenu();
+
+                const menu = document.createElement('div');
+                menu.className = 'tab-menu';
+                menu.style.left = `${event.clientX}px`;
+                menu.style.top = `${event.clientY}px`;
+
+                const addAction = (label, handler) => {
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.textContent = label;
+                    item.addEventListener('click', () => {
+                        closeTabMenu();
+                        handler();
+                    });
+                    menu.appendChild(item);
+                };
+
+                addAction(tabLabels.close, () => closeTab(key));
+                addAction(tabLabels.openWindow, () => openTabWindow(key));
+                addAction(tabLabels.closeOthers, () => closeOtherTabs(key));
+
+                if (closedTabs.length > 0) {
+                    const heading = document.createElement('div');
+                    heading.className = 'tab-menu-heading';
+                    heading.textContent = tabLabels.recent;
+                    menu.appendChild(heading);
+
+                    closedTabs.forEach((tab) => addAction(tab.title || tabLabels.noSubject, () => restoreTab(tab.key)));
+                }
+
+                document.body.appendChild(menu);
+                tabMenu = menu;
+
+                const rect = menu.getBoundingClientRect();
+                menu.style.left = `${Math.min(event.clientX, window.innerWidth - rect.width - 8)}px`;
+                menu.style.top = `${Math.min(event.clientY, window.innerHeight - rect.height - 8)}px`;
+            };
+
+            const persistOrder = async () => {
+                const keys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((item) => item.dataset.tabKey);
+
+                await fetch('/tabs/reorder', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ keys }),
+                }).catch(() => {});
+            };
+
+            const bindTabs = () => {
+                tabbarTabs?.querySelectorAll('.tab').forEach((tab) => {
+                    tab.addEventListener('click', (event) => {
+                        if (event.target.closest('.tab-close') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                            return;
+                        }
+
+                        event.preventDefault();
+
+                        if (!tab.classList.contains('active')) {
+                            activateTab(tab.dataset.tabKey);
+                        }
+                    });
+
+                    tab.addEventListener('contextmenu', (event) => openTabMenu(event, tab.dataset.tabKey));
+
+                    tab.addEventListener('auxclick', (event) => {
+                        if (event.button === 1) {
+                            event.preventDefault();
+                            closeTab(tab.dataset.tabKey);
+                        }
+                    });
+
+                    tab.addEventListener('dragstart', (event) => {
+                        draggedKey = tab.dataset.tabKey;
+                        tab.classList.add('dragging');
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', draggedKey);
+                    });
+
+                    tab.addEventListener('dragend', () => {
+                        tab.classList.remove('dragging');
+                        tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+                        draggedKey = null;
+                    });
+
+                    tab.addEventListener('dragover', (event) => {
+                        if (!draggedKey || draggedKey === tab.dataset.tabKey) {
+                            return;
+                        }
+
+                        event.preventDefault();
+                        const rect = tab.getBoundingClientRect();
+
+                        tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+                        tab.classList.add(event.clientX > rect.left + rect.width / 2 ? 'drop-after' : 'drop-before');
+                    });
+
+                    tab.addEventListener('dragleave', () => tab.classList.remove('drop-before', 'drop-after'));
+
+                    tab.addEventListener('drop', async (event) => {
+                        event.preventDefault();
+
+                        const source = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(draggedKey || '')}"]`);
+
+                        if (!source || source === tab) {
+                            return;
+                        }
+
+                        const rect = tab.getBoundingClientRect();
+                        tab.insertAdjacentElement(event.clientX > rect.left + rect.width / 2 ? 'afterend' : 'beforebegin', source);
+                        tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+
+                        await persistOrder();
+                    });
+                });
+
+                tabbarTabs?.querySelectorAll('[data-tab-close]').forEach((button) => {
+                    button.addEventListener('click', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        closeTab(button.dataset.tabClose);
+                    });
+                });
+            };
+
+            const openMessageTab = async (uid, mailbox, subject, sender) => {
+                try {
+                    const response = await fetch(storeUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ uid, mailbox, subject, sender }),
+                    });
+
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+
+                        if (data.error) {
+                            window.alert(data.error);
+                        }
+
+                        return;
+                    }
+
+                    const data = await response.json();
+                    replaceTabs(data.tabs, data.tab.key);
+                    rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
+                    await switchIframe(data.iframe_url);
+                } catch (error) {
+                    // The message can still be opened from the list.
+                }
+            };
+
+            bindTabs();
+
+            document.addEventListener('click', (event) => {
+                if (tabMenu && !tabMenu.contains(event.target)) {
+                    closeTabMenu();
+                }
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    closeTabMenu();
+                }
+            });
+
+                        const refreshStatus = async () => {
                 try {
                     const response = await fetch('{{ route('desktop.status') }}', {
                         headers: { 'Accept': 'application/json' },
@@ -183,6 +749,8 @@
 
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
+
+                    updateAccountSwitcher(data.accounts || [], data.display || {});
 
                     webmailFrame?.contentWindow?.postMessage({
                         type: 'desktop-accounts',
