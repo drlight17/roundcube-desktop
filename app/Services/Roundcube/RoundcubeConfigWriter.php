@@ -61,6 +61,8 @@ class RoundcubeConfigWriter
                 'user' => $account->imap_username,
                 'host' => $account->imapHostUri(),
             ],
+            // Account color tint for the Roundcube page; null when turned off.
+            'desktop_account_color' => $this->accountColor($account),
         ];
 
         $config = array_merge($config, $this->pluginOptions($account, $preferences));
@@ -216,6 +218,19 @@ class RoundcubeConfigWriter
         }
 
         return $config;
+    }
+
+    /**
+     * The tint color for the page, or null when account colors are off or the
+     * color cannot be read (for example before the database exists).
+     */
+    protected function accountColor(Account $account): ?string
+    {
+        try {
+            return app(\App\Services\Desktop\AccountColor::class)->mailbox($account);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     protected function providerIconEnabled(): bool

@@ -78,6 +78,27 @@ class desktop_auth extends rcube_plugin
         $this->include_script('desktop.js');
 
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
+        $this->add_hook('render_page', [$this, 'on_render_page']);
+    }
+
+    /**
+     * Publish the account color so the page can tint its regions. Only a valid
+     * #rrggbb value is used, and the feature is off when the config value is null.
+     */
+    public function on_render_page(array $args): array
+    {
+        $color = $this->rc->config->get('desktop_account_color');
+
+        if (is_string($color) && preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+            $this->rc->output->set_env('desktop_account_color', strtolower($color));
+            $this->rc->output->add_script(
+                "document.documentElement.style.setProperty('--desktop-account-color', '" . strtolower($color) . "');"
+                . "document.documentElement.classList.add('desktop-account-tint');",
+                'foot'
+            );
+        }
+
+        return $args;
     }
 
     /**

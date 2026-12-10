@@ -12,21 +12,33 @@ class AccountColor
     public function __construct(protected ProviderIcon $icons) {}
 
     /**
-     * The color to show for the account, or null when the feature is off.
+     * The color for message tabs, the account switcher and the settings list,
+     * or null when tab colors are off.
      */
     public function display(Account $account): ?string
     {
-        if (!$this->enabled()) {
-            return null;
-        }
-
-        return $this->resolve($account);
+        return $this->enabled('tabs') ? $this->resolve($account) : null;
     }
 
-    public function enabled(): bool
+    /**
+     * The color for the Roundcube mailbox background, or null when mailbox
+     * colors are off.
+     */
+    public function mailbox(Account $account): ?string
+    {
+        return $this->enabled('mailbox') ? $this->resolve($account) : null;
+    }
+
+    /**
+     * Whether a scope is on. Each scope has its own setting; both default to
+     * the original combined setting, so existing choices carry over.
+     */
+    public function enabled(string $scope = 'tabs'): bool
     {
         try {
-            return Setting::bool('account_colors', true);
+            $combined = Setting::bool('account_colors', true);
+
+            return Setting::bool('account_colors_' . $scope, $combined);
         } catch (Throwable) {
             return true;
         }

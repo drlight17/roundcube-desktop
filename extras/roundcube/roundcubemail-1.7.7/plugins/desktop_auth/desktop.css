@@ -246,3 +246,30 @@ html.dark-mode .desktop-accounts-menu {
 .desktop-account-add {
     color: #2563eb;
 }
+
+/* Account color tint: a semi-transparent layer over the mail regions, so the
+   account's color shows through while text and controls keep their contrast. */
+.desktop-account-tint #layout-sidebar,
+.desktop-account-tint #layout-list,
+.desktop-account-tint #layout-content {
+    background-image: linear-gradient(var(--desktop-account-color-mask), var(--desktop-account-color-mask));
+}
+
+.desktop-account-tint {
+    --desktop-account-color-mask: color-mix(in srgb, var(--desktop-account-color, transparent) 30%, transparent);
+}
+
+/* Light mode paints message parts, header tables and table headers with opaque
+   backgrounds, which hides the account tint. Dark mode leaves them transparent,
+   so make the light theme match: the tint then reaches the same elements in
+   both themes. */
+.desktop-account-tint .message-part,
+.desktop-account-tint table.headers-table,
+.desktop-account-tint .message-partheaders,
+.desktop-account-tint #messagecontframe,
+.desktop-account-tint #message-content,
+.desktop-account-tint .header,
+.desktop-account-tint table thead th,
+.desktop-account-tint table thead td {
+    background-color: transparent !important;
+}

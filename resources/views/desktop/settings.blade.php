@@ -36,7 +36,7 @@
 
             <div class="list">
                 @forelse ($accounts as $account)
-                    <div class="list-item">
+                    <div class="list-item"@if ($account->account_color) style="--account-color: {{ $account->account_color }}"@endif>
                         <a
                             class="account-icon-link"
                             href="{{ route('desktop.accounts.logo', ['account' => $account]) }}"
@@ -151,11 +151,18 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.provider_icon_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="account_colors" value="0">
-                    <input type="checkbox" name="account_colors" value="1" @checked($accountColors)>
-                    {{ __('app.settings_page.account_colors') }}
+                    <input type="hidden" name="account_colors_tabs" value="0">
+                    <input type="checkbox" name="account_colors_tabs" value="1" @checked($accountColorsTabs)>
+                    {{ __('app.settings_page.account_colors_tabs') }}
                 </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_help') }}</p>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_tabs_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="account_colors_mailbox" value="0">
+                    <input type="checkbox" name="account_colors_mailbox" value="1" @checked($accountColorsMailbox)>
+                    {{ __('app.settings_page.account_colors_mailbox') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_mailbox_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">

@@ -25,7 +25,7 @@ class SettingsController extends Controller
     public function index(UnreadPreferences $preferences, AppLocale $locale, AppTheme $theme, UiZoom $zoom, WindowPreferences $windows, StartupPreferences $startup)
     {
         return view('desktop.settings', [
-            'accounts' => Account::query()->orderBy('sort_order')->orderBy('id')->get(),
+            'accounts' => $this->accountsWithColor(),
             'notificationsEnabled' => Setting::bool('notifications_enabled', true),
             'unreadScopeAll' => $preferences->countsAllFolders(),
             'unreadDisplays' => $preferences->displays(),
@@ -38,10 +38,23 @@ class SettingsController extends Controller
             'closeToTray' => $windows->closeToTray(),
             'runAtStartup' => $startup->runAtStartup(),
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
-            'accountColors' => \App\Models\Setting::bool('account_colors', true),
+            'accountColorsTabs' => app(\App\Services\Desktop\AccountColor::class)->enabled('tabs'),
+            'accountColorsMailbox' => app(\App\Services\Desktop\AccountColor::class)->enabled('mailbox'),
             'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
         ]);
+    }
+
+    /**
+     * Accounts for the settings list, each with the color to show (null when
+     * account colors are off).
+     */
+    protected function accountsWithColor()
+    {
+        $colors = app(\App\Services\Desktop\AccountColor::class);
+
+        return Account::query()->orderBy('sort_order')->orderBy('id')->get()
+            ->each(fn (Account $account) => $account->account_color = $colors->display($account));
     }
 
     public function plugins(PluginSettings $plugins)
@@ -174,7 +187,8 @@ class SettingsController extends Controller
         Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
         Setting::set('run_at_startup', $request->boolean('run_at_startup') ? '1' : '0');
         Setting::set('provider_icon', $request->boolean('provider_icon') ? '1' : '0');
-        Setting::set('account_colors', $request->boolean('account_colors') ? '1' : '0');
+        Setting::set('account_colors_tabs', $request->boolean('account_colors_tabs') ? '1' : '0');
+        Setting::set('account_colors_mailbox', $request->boolean('account_colors_mailbox') ? '1' : '0');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));

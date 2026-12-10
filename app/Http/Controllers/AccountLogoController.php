@@ -16,7 +16,7 @@ class AccountLogoController extends Controller
             'candidates' => $icons->candidates($account, true),
             'selected' => (string) ($account->provider_icon ?? ''),
             'color' => app(AccountColor::class)->resolve($account),
-            'colorEnabled' => app(AccountColor::class)->enabled(),
+            'colorEnabled' => app(AccountColor::class)->enabled('tabs') || app(AccountColor::class)->enabled('mailbox'),
         ]);
     }
 

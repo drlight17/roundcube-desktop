@@ -262,6 +262,12 @@
             background: rgba(10, 17, 32, .35);
         }
 
+        /* Account color as a semi-transparent layer over the list item, only when the feature is on. */
+        .list-item[style*="--account-color"] {
+            background-image: linear-gradient(color-mix(in srgb, var(--account-color) 18%, transparent), color-mix(in srgb, var(--account-color) 18%, transparent));
+            border-color: color-mix(in srgb, var(--account-color) 45%, var(--border));
+        }
+
         .list-item .grow { flex: 1; min-width: 0; }
         .list-item .name { font-weight: 650; }
         .list-item .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
