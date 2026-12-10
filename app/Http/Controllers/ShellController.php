@@ -194,6 +194,12 @@ class ShellController extends Controller
         }
 
         $subject = \App\Support\MimeText::decode($data['subject'] ?? '');
+
+        // Drop Roundcube's "Roundcube Desktop :: " page-title prefix if present.
+        if (str_starts_with($subject, 'Roundcube Desktop :: ')) {
+            $subject = trim(substr($subject, strlen('Roundcube Desktop :: ')));
+        }
+
         $sender = \App\Support\MimeText::decode($data['sender'] ?? '');
 
         $tab->forceFill([

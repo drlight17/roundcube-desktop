@@ -213,7 +213,15 @@
         const sender = String(env.sender || '');
         const match = sender.match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i);
         const name = sender.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
-        const subject = (document.title || '').replace(/\s+[-–—|]\s+.*$/, '').trim();
+        // Roundcube prefixes the page title as "Product :: Subject".
+        let subject = (document.title || '').trim();
+        const product = String(env.product_name || '');
+
+        if (product !== '' && subject.startsWith(product + ' :: ')) {
+            subject = subject.slice(product.length + 4);
+        }
+
+        subject = subject.replace(/\s+[-–—|]\s+.*$/, '').trim();
 
         window.parent.postMessage({
             type: 'desktop-tab-updated',
