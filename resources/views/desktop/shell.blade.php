@@ -780,7 +780,7 @@
             };
 
             refreshStatus();
-            setInterval(refreshStatus, 3000);
+            setInterval(refreshStatus, 2000);
         </script>
     @endpush
 @endsection

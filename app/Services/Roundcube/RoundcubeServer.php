@@ -143,7 +143,7 @@ class RoundcubeServer
             try {
                 // NativePHP stops session child processes when the request that
                 // spawned them finishes, which killed Roundcube mid-session.
-                ChildProcess::artisan(['mail:watch', '--interval=15'], 'mail-watch', persistent: true);
+                ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
             } catch (\Throwable $e) {
                 report($e);
             }
