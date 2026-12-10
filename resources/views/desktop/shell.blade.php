@@ -425,8 +425,23 @@
                 }
             });
 
-            const switchIframe = (iframeUrl) => new Promise((resolve) => {
+            // Each toolbar/loading action takes a token. A newer action bumps the
+            // token, so a pending one is superseded at once instead of later
+            // overriding the action the user just asked for.
+            let navSeq = 0;
+            let pendingSwitch = null;
+            const beginNav = () => ++navSeq;
+            const isCurrentNav = (token) => token === navSeq;
+
+            const switchIframe = (iframeUrl, token = navSeq) => new Promise((resolve) => {
                 if (!webmailFrame) {
+                    resolve();
+
+                    return;
+                }
+
+                if (!isCurrentNav(token)) {
+                    // A newer action already took over; do nothing to the frame.
                     resolve();
 
                     return;
@@ -434,21 +449,46 @@
 
                 window.showPageLoader?.();
 
+                // Stop the previous pending switch: resolve it but keep the loader,
+                // because the new switch now owns it.
+                if (pendingSwitch) {
+                    pendingSwitch.supersede();
+                    pendingSwitch = null;
+                }
+
                 let done = false;
-                const finish = () => {
+                let timer = null;
+                const cleanup = () => {
+                    webmailFrame.removeEventListener('load', onLoad);
+
+                    if (timer !== null) {
+                        clearTimeout(timer);
+                    }
+                };
+                const settle = (hide) => {
                     if (done) {
                         return;
                     }
 
                     done = true;
-                    webmailFrame.removeEventListener('load', finish);
-                    clearTimeout(timer);
-                    window.hidePageLoader?.();
+                    cleanup();
+
+                    if (pendingSwitch && pendingSwitch.token === token) {
+                        pendingSwitch = null;
+                    }
+
+                    if (hide) {
+                        window.hidePageLoader?.();
+                    }
+
                     resolve();
                 };
-                const timer = setTimeout(finish, 15000);
+                const onLoad = () => settle(true);
 
-                webmailFrame.addEventListener('load', finish);
+                pendingSwitch = { token, supersede: () => settle(false) };
+                timer = setTimeout(() => settle(true), 15000);
+
+                webmailFrame.addEventListener('load', onLoad);
                 webmailFrame.src = iframeUrl;
             });
 
@@ -512,6 +552,7 @@
             };
 
             const activateTab = async (key) => {
+                const token = beginNav();
                 setActiveTab(key);
 
                 try {
@@ -532,21 +573,30 @@
                     // Switch the account context first when the tab belongs to
                     // another account, the same way the account switcher does,
                     // so that account's session is established before its message.
+                    if (!isCurrentNav(token)) {
+                        return;
+                    }
+
                     if (data.account_id && String(data.account_id) !== String(currentAccountId)) {
                         await fetch(accountUrls[String(data.account_id)], {
                             headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                         }).catch(() => {});
+
+                        if (!isCurrentNav(token)) {
+                            return;
+                        }
+
                         currentAccountId = String(data.account_id);
                         syncAccountToggle();
                     }
                     rememberHistory('/tabs/' + encodeURIComponent(key));
-                    await switchIframe(data.url);
+                    await switchIframe(data.url, token);
                 } catch (error) {
                     window.location.href = '/tabs/' + encodeURIComponent(key);
                 }
             };
 
-            const showMailbox = async (accountId) => {
+            const showMailbox = async (accountId, token = beginNav()) => {
                 if (accountId && String(accountId) !== String(currentAccountId)) {
                     currentAccountId = String(accountId);
                     syncAccountToggle();
@@ -562,11 +612,17 @@
                     });
                     const data = await response.json();
 
+                    if (!isCurrentNav(token)) {
+                        return;
+                    }
+
                     if (data.iframe_url) {
-                        await switchIframe(data.iframe_url);
+                        await switchIframe(data.iframe_url, token);
                     }
                 } catch (error) {
-                    window.location.href = accountUrl || homeUrl;
+                    if (isCurrentNav(token)) {
+                        window.location.href = accountUrl || homeUrl;
+                    }
                 }
             };
 
@@ -795,6 +851,7 @@
             };
 
             const openMessageTab = async (uid, mailbox, subject, sender, senderEmail) => {
+                const token = beginNav();
                 try {
                     const response = await fetch(storeUrl, {
                         method: 'POST',
@@ -813,9 +870,14 @@
                     }
 
                     const data = await response.json();
+
+                    if (!isCurrentNav(token)) {
+                        return;
+                    }
+
                     replaceTabs(data.tabs, data.tab.key);
                     rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                    await switchIframe(data.iframe_url);
+                    await switchIframe(data.iframe_url, token);
                 } catch (error) {
                     // The message can still be opened from the list.
                 }
