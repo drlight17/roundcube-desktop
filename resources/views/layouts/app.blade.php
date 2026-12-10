@@ -252,6 +252,9 @@
 
         .list { display: grid; gap: 12px; }
 
+        .check-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .check-row .check { margin: 0; }
+
         .list-item {
             display: flex;
             align-items: center;

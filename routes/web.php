@@ -47,5 +47,6 @@ Route::post('/settings', [SettingsController::class, 'update'])->name('desktop.s
 Route::get('/settings/plugins', [SettingsController::class, 'plugins'])->name('desktop.settings.plugins');
 Route::post('/settings/plugins', [SettingsController::class, 'updatePlugins'])->name('desktop.settings.plugins.update');
 Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
+Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
 
 Route::view('/about', 'desktop.about')->name('desktop.about');

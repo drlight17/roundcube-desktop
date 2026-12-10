@@ -58,6 +58,13 @@ class SettingsController extends Controller
             ->each(fn (Account $account) => $account->account_color = $colors->display($account));
     }
 
+    public function exampleNotification(\App\Services\Mail\MailNotifier $notifier)
+    {
+        $notifier->example();
+
+        return back()->with('status', __('app.settings_page.notification_example_sent'));
+    }
+
     public function plugins(PluginSettings $plugins)
     {
         return view('desktop.plugins', [

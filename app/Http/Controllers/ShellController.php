@@ -259,76 +259,9 @@ class ShellController extends Controller
         ]);
     }
 
-    /**
-     * Avatar bytes from the Gravatar plugin's cache, built with the same URLs
-     * and cache directory the plugin uses, so the tab matches the email view.
-     */
     protected function cachedSenderPhoto(WindowTab $tab, string $email): ?array
     {
-        $preferences = app(\App\Services\Desktop\PluginSettings::class);
-
-        if (!$preferences->get('avatars.enabled', true)) {
-            return null;
-        }
-
-        $size = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
-        $vars = [
-            '%%' => '%',
-            '%z' => (string) $size,
-            '%r' => 'g',
-            '%s' => 'https',
-            '%e' => rawurlencode($email),
-            '%m' => md5($email),
-            '%a' => sha1($email),
-            '%d' => rawurlencode((string) (explode('@', $email, 2)[1] ?? '')),
-        ];
-
-        $urls = [];
-        $custom = trim((string) $preferences->get('avatars.custom_source', ''));
-
-        if ($custom !== '') {
-            $urls[] = strtr($custom, $vars);
-        }
-
-        if ($preferences->get('avatars.gravatar', true)) {
-            $urls[] = strtr('%s://www.gravatar.com/avatar/%m?s=%z&r=%r&d=404', $vars);
-        }
-
-        $tempDir = app(\App\Services\Roundcube\AppPaths::class)->accountTempDir($tab->account);
-        $cacheDir = $tempDir . '/desktop-avatars';
-
-        foreach ($urls as $url) {
-            $file = $cacheDir . '/' . sha1($url);
-
-            if (!is_file($file) || filemtime($file) <= time() - 86400) {
-                continue;
-            }
-
-            $data = @file_get_contents($file);
-            $info = $data !== false ? @getimagesizefromstring($data) : false;
-
-            if ($info !== false) {
-                return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
-            }
-        }
-
-        // Domain site icon, matching the desktop_avatars plugin's fallback.
-        $domain = (string) (explode('@', $email, 2)[1] ?? '');
-
-        if ($domain !== '' && $preferences->get('avatars.domain_icons', false)) {
-            $file = $tempDir . '/desktop-avatar-domains/' . sha1('domain-v2|' . strtolower($domain));
-
-            if (is_file($file) && filemtime($file) > time() - 86400) {
-                $data = @file_get_contents($file);
-                $info = $data !== false ? @getimagesizefromstring($data) : false;
-
-                if ($info !== false) {
-                    return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
-                }
-            }
-        }
-
-        return null;
+        return $tab->account ? app(\App\Services\Desktop\AvatarCache::class)->forEmail($tab->account, $email) : null;
     }
 
     /**

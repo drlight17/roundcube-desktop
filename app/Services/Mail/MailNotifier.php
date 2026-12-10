@@ -5,6 +5,8 @@ namespace App\Services\Mail;
 use App\Events\Notifications\MailNotificationClicked;
 use App\Models\Account;
 use App\Models\Setting;
+use App\Services\Desktop\AvatarCache;
+use App\Services\Desktop\ProviderIcon;
 use App\Support\MimeText;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
@@ -38,11 +40,34 @@ class MailNotifier
 
         $reference = $this->reference($account, (int) $message->getUid(), $folder);
 
+        $icon = $this->senderIconPath($account, (string) ($from?->mail ?? ''));
+
         try {
             $this->show(
                 title: Str::limit($fromName, 70, '…'),
                 body: Str::limit($body, 240, '…'),
                 reference: $reference,
+                icon: $icon,
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Show a sample notification so the user can check how notifications look
+     * and that they are delivered on this desktop.
+     */
+    public function example(): void
+    {
+        $icon = Setting::bool('tab_sender_icons', true) ? $this->firstAccountIconPath() : $this->icon();
+
+        try {
+            $this->show(
+                title: __('app.notification.example_title'),
+                body: __('app.notification.example_body'),
+                reference: 'example',
+                icon: $icon,
             );
         } catch (Throwable $e) {
             report($e);
@@ -54,7 +79,7 @@ class MailNotifier
      * buttons. The NativePHP builder has no icon or action-type support yet, so
      * the same endpoint is called directly with the extra fields.
      */
-    protected function show(string $title, string $body, string $reference): void
+    protected function show(string $title, string $body, string $reference, ?string $icon = null): void
     {
         $response = app(Client::class)->post('notification', [
             'reference' => $reference,
@@ -65,7 +90,7 @@ class MailNotifier
             'silent' => false,
             'hasReply' => false,
             'replyPlaceholder' => '',
-            'icon' => $this->icon(),
+            'icon' => $icon ?: $this->icon(),
             'actions' => [
                 ['type' => 'button', 'text' => __('app.notification.mark_read')],
                 ['type' => 'button', 'text' => __('app.notification.delete')],
@@ -74,6 +99,82 @@ class MailNotifier
 
         if ($response instanceof Response && $response->failed()) {
             report(new \RuntimeException('Notification endpoint returned ' . $response->status()));
+        }
+    }
+
+    /**
+     * Sender avatar as a file path for the notification icon, or the app logo
+     * when the sender has no cached avatar. Native notifications need a raster
+     * file, so SVG avatars fall back to the app logo.
+     */
+    protected function senderIconPath(Account $account, string $email): string
+    {
+        if (!Setting::bool('tab_sender_icons', true)) {
+            return $this->icon();
+        }
+
+        try {
+            $avatar = $email !== '' ? app(AvatarCache::class)->forEmail($account, $email) : null;
+
+            return $this->writeIconFile($avatar) ?? $this->icon();
+        } catch (Throwable) {
+            return $this->icon();
+        }
+    }
+
+    /**
+     * The first account's icon for the example notification, or the app logo
+     * when it cannot be used.
+     */
+    protected function firstAccountIconPath(): string
+    {
+        try {
+            $account = Account::query()->orderBy('sort_order')->orderBy('id')->first();
+
+            if (!$account) {
+                return $this->icon();
+            }
+
+            return $this->writeIconFile(app(ProviderIcon::class)->forAccount($account)) ?? $this->icon();
+        } catch (Throwable) {
+            return $this->icon();
+        }
+    }
+
+    /**
+     * Persist avatar bytes to a file the native notification can load. Only
+     * raster formats are written; SVG returns null so the caller falls back.
+     *
+     * @param  array{data: string, mime: string}|null  $avatar
+     */
+    protected function writeIconFile(?array $avatar): ?string
+    {
+        if (!is_array($avatar) || empty($avatar['data'])) {
+            return null;
+        }
+
+        $ext = match ($avatar['mime'] ?? '') {
+            'image/png' => 'png',
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            default => null,
+        };
+
+        if ($ext === null) {
+            return null;
+        }
+
+        $dir = storage_path('app/notification-icons');
+
+        try {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir, 0700, true);
+            $file = $dir . '/' . sha1($avatar['data']) . '.' . $ext;
+            @file_put_contents($file, $avatar['data'], LOCK_EX);
+
+            return is_file($file) ? $file : null;
+        } catch (Throwable) {
+            return null;
         }
     }
 

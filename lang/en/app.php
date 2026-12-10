@@ -191,6 +191,8 @@ return [
     'notification' => [
         'no_subject' => '(no subject)',
         'mark_read' => 'Mark as read',
+        'example_title' => 'Roundcube Desktop',
+        'example_body' => 'This is an example notification. Mark it read or delete it to try the buttons.',
         'delete' => 'Delete',
     ],
 
@@ -262,6 +264,8 @@ return [
         'last_check' => 'Last check:',
         'preferences' => 'Preferences',
         'notifications' => 'Show operating system notifications for new mail',
+        'notification_example' => 'Show example',
+        'notification_example_sent' => 'Example notification sent.',
         'unread_scope' => 'Count unread messages in all non-special folders, not only INBOX',
         'unread_scope_help' => 'Trash, Sent, Drafts, Outbox, Archive, All Mail, and Templates are excluded. Junk/Spam is included.',
         'show_counter' => 'Show unread counter in',

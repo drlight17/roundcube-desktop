@@ -117,11 +117,14 @@
                 </label>
                 <p class="small muted" style="margin:0 0 18px">{{ __('app.default_zoom_help') }}</p>
 
-                <label class="check">
-                    <input type="hidden" name="notifications_enabled" value="0">
-                    <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
-                    {{ __('app.settings_page.notifications') }}
-                </label>
+                <div class="check-row">
+                    <label class="check">
+                        <input type="hidden" name="notifications_enabled" value="0">
+                        <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
+                        {{ __('app.settings_page.notifications') }}
+                    </label>
+                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.notification_example') }}" formnovalidate>{{ __('app.settings_page.notification_example') }}</button>
+                </div>
 
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="close_to_tray" value="0">
