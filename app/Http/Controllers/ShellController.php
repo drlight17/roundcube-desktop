@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Setting;
 use App\Models\WindowTab;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
@@ -36,6 +37,19 @@ class ShellController extends Controller
         }
 
         $account = $accounts->firstWhere('id', (int) session('current_account_id')) ?? $accounts->first();
+
+        // Reopen the tab that was active when the app last closed.
+        $lastKey = (string) Setting::get('last_tab_key', '');
+
+        if ($lastKey !== '') {
+            $tab = WindowTab::query()->where('key', $lastKey)->first();
+
+            if ($tab && $tab->account) {
+                return redirect()->route('desktop.tab', ['key' => $tab->key]);
+            }
+
+            Setting::set('last_tab_key', '');
+        }
 
         return $this->render($this->roundcube, $account, $accounts);
     }
@@ -106,6 +120,7 @@ class ShellController extends Controller
 
         $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender, $senderEmail);
         session(['current_account_id' => $account->getKey()]);
+        Setting::set('last_tab_key', $tab->key);
         $this->warmSession($account);
 
         return response()->json([
@@ -125,11 +140,71 @@ class ShellController extends Controller
 
         if ($tab) {
             $this->tabs->close($tab);
+
+            if ((string) Setting::get('last_tab_key', '') === $key) {
+                Setting::set('last_tab_key', '');
+            }
         }
 
         return response()->json([
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
             'closed' => $this->closedPayload(),
+        ]);
+    }
+
+    /**
+     * Refresh a tab to the message currently shown in it, for prev/next
+     * navigation inside the message view. The tab key stays, so the iframe
+     * route keeps working; its params follow the new message.
+     */
+    public function updateTab(Request $request, string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if (!$tab) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'uid' => ['required', 'integer'],
+            'mailbox' => ['nullable', 'string', 'max:190'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'sender' => ['nullable', 'string', 'max:255'],
+            'sender_email' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $params = (array) $tab->params;
+        $sameMessage = (int) ($params['uid'] ?? 0) === (int) $data['uid']
+            && (string) ($params['mailbox'] ?? 'INBOX') === (string) ($data['mailbox'] ?? 'INBOX');
+
+        if ($sameMessage) {
+            return response()->json([
+                'tab' => $this->tabPayload($tab),
+                'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            ]);
+        }
+
+        $params['uid'] = (int) $data['uid'];
+        $params['mailbox'] = (string) ($data['mailbox'] ?? 'INBOX');
+
+        if (!empty($data['sender_email'])) {
+            $params['sender_email'] = strtolower($data['sender_email']);
+        } else {
+            unset($params['sender_email'], $params['sender_checked_at']);
+        }
+
+        $subject = \App\Support\MimeText::decode($data['subject'] ?? '');
+        $sender = \App\Support\MimeText::decode($data['sender'] ?? '');
+
+        $tab->forceFill([
+            'title' => $subject !== '' ? mb_substr($subject, 0, 80) : __('app.tabs.no_subject'),
+            'subtitle' => $sender !== '' ? mb_substr($sender, 0, 80) : null,
+            'params' => $params,
+        ])->save();
+
+        return response()->json([
+            'tab' => $this->tabPayload($tab),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
         ]);
     }
 
@@ -190,6 +265,7 @@ class ShellController extends Controller
         }
 
         session(['current_account_id' => $tab->account_id]);
+        Setting::set('last_tab_key', $tab->key);
         $this->warmSession($tab->account);
 
 
@@ -213,8 +289,15 @@ class ShellController extends Controller
             return null;
         }
 
-        // Version marker so icons cached by an older build are refetched once.
-        return route('desktop.tab.sender_icon', ['key' => $tab->key, 'v' => 2]);
+        $email = strtolower(trim((string) ($tab->params['sender_email'] ?? '')));
+
+        // Version marker refetches icons cached by an older build; the email hash
+        // makes the URL change when prev/next switches the tab's message.
+        return route('desktop.tab.sender_icon', array_filter([
+            'key' => $tab->key,
+            'v' => 2,
+            'e' => $email !== '' ? substr(md5($email), 0, 8) : null,
+        ]));
     }
 
     /**

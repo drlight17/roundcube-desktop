@@ -197,3 +197,39 @@
 
     setTimeout(apply, 100);
 })();
+
+/* Tell the desktop shell which message a tab shows, including after prev/next
+   navigation inside the message view, so the tab title, sender and icon follow. */
+(function () {
+    'use strict';
+
+    const post = () => {
+        const env = window.rcmail && window.rcmail.env;
+
+        if (!env || !env.uid || window.parent === window) {
+            return;
+        }
+
+        const sender = String(env.sender || '');
+        const match = sender.match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i);
+        const name = sender.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+        const subject = (document.title || '').replace(/\s+[-–—|]\s+.*$/, '').trim();
+
+        window.parent.postMessage({
+            type: 'desktop-tab-updated',
+            uid: Number(env.uid),
+            mailbox: env.mailbox || 'INBOX',
+            sender: name || undefined,
+            senderEmail: match ? match[0] : undefined,
+            subject: subject || undefined,
+        }, '*');
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', post);
+    } else {
+        post();
+    }
+
+    setTimeout(post, 150);
+})();

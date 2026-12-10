@@ -174,6 +174,12 @@
                     return;
                 }
 
+                if (data.type === 'desktop-tab-updated' && data.uid) {
+                    refreshActiveTab(data);
+
+                    return;
+                }
+
                 if (data.type === 'desktop-add-account') {
                     window.showPageLoader?.();
                     window.location.href = setupUrl;
@@ -689,17 +695,23 @@
             };
 
             const openTabWindow = async (key) => {
-                const response = await fetch('/tabs/' + encodeURIComponent(key) + '/window', {
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-                });
+                try {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + '/window', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    });
 
-                if (!response.ok) {
-                    return;
+                    if (!response.ok) {
+                        return false;
+                    }
+
+                    const data = await response.json();
+                    window.open(data.url, '_blank', 'noopener');
+
+                    return true;
+                } catch (error) {
+                    return false;
                 }
-
-                const data = await response.json();
-                window.open(data.url, '_blank', 'noopener');
             };
 
             const closeTabMenu = () => {
@@ -774,6 +786,45 @@
                 }).catch(() => {});
             };
 
+            // Follow the message shown in the iframe (prev/next navigation): update
+            // the active tab's title, sender and icon without reloading the frame.
+            let tabRefreshToken = 0;
+            const refreshActiveTab = async (data) => {
+                const key = tabbar?.dataset.active || '';
+
+                if (!key) {
+                    return;
+                }
+
+                const my = ++tabRefreshToken;
+
+                try {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + '/update', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({
+                            uid: data.uid,
+                            mailbox: data.mailbox || 'INBOX',
+                            subject: data.subject,
+                            sender: data.sender,
+                            sender_email: data.senderEmail,
+                        }),
+                    });
+
+                    if (!response.ok || my !== tabRefreshToken) {
+                        return;
+                    }
+
+                    const result = await response.json();
+
+                    if (result.tabs) {
+                        replaceTabs(result.tabs, result.tab?.key || key);
+                    }
+                } catch (error) {
+                    // The tab keeps its previous label.
+                }
+            };
+
             const bindTabs = () => {
                 tabbarTabs?.querySelectorAll('.tab').forEach((tab) => {
                     tab.addEventListener('click', (event) => {
@@ -790,6 +841,16 @@
 
                     tab.addEventListener('contextmenu', (event) => openTabMenu(event, tab.dataset.tabKey));
 
+                    // Double-click opens the message in a separate window.
+                    tab.addEventListener('dblclick', (event) => {
+                        if (event.target.closest('.tab-close')) {
+                            return;
+                        }
+
+                        event.preventDefault();
+                        openTabWindow(tab.dataset.tabKey);
+                    });
+
                     tab.addEventListener('auxclick', (event) => {
                         if (event.button === 1) {
                             event.preventDefault();
@@ -804,10 +865,26 @@
                         event.dataTransfer.setData('text/plain', draggedKey);
                     });
 
-                    tab.addEventListener('dragend', () => {
+                    tab.addEventListener('dragend', (event) => {
                         tab.classList.remove('dragging');
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+
+                        const key = draggedKey;
                         draggedKey = null;
+
+                        // A drag that ends outside the window opens the message in a
+                        // new window and closes the tab. Coordinates at 0 mean a
+                        // cancelled drag, so only strict outside bounds count.
+                        const outside = event.clientX < 0 || event.clientY < 0
+                            || event.clientX > window.innerWidth || event.clientY > window.innerHeight;
+
+                        if (key && outside) {
+                            openTabWindow(key).then((opened) => {
+                                if (opened) {
+                                    closeTab(key);
+                                }
+                            });
+                        }
                     });
 
                     tab.addEventListener('dragover', (event) => {
