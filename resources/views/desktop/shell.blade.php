@@ -494,6 +494,7 @@
                 tabbarTabs.replaceChildren(fragment);
                 bindTabs();
                 setActiveTab(activeKey ?? tabbar?.dataset.active ?? '');
+                syncTabbarOverflow();
             };
 
             const activateTab = async (key) => {
@@ -804,6 +805,26 @@
 
             syncLoaderOffset();
             window.addEventListener('resize', syncLoaderOffset);
+
+            // Fade an edge only when tabs are hidden beyond it, based on scroll position.
+            const syncTabbarOverflow = () => {
+                if (!tabbarTabs) {
+                    return;
+                }
+
+                const maxScroll = tabbarTabs.scrollWidth - tabbarTabs.clientWidth;
+                const overflow = maxScroll > 1;
+
+                tabbarTabs.dataset.overflow = overflow ? 'true' : 'false';
+                tabbarTabs.dataset.fadeLeft = overflow && tabbarTabs.scrollLeft > 1 ? 'true' : 'false';
+                tabbarTabs.dataset.fadeRight = overflow && tabbarTabs.scrollLeft < maxScroll - 1 ? 'true' : 'false';
+            };
+
+            syncTabbarOverflow();
+            window.addEventListener('resize', syncTabbarOverflow);
+            new ResizeObserver(syncTabbarOverflow).observe(tabbarTabs);
+            tabbarTabs?.addEventListener('scroll', syncTabbarOverflow, { passive: true });
+            window.addEventListener('load', syncTabbarOverflow);
 
             // A mouse wheel scrolls the tab strip sideways when it overflows.
             // Registered once here; the strip element itself is never replaced.

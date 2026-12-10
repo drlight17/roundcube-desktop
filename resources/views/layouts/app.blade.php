@@ -597,6 +597,8 @@
             overflow: hidden;
         }
 
+        /* The strip scrolls sideways, but its scrollbar only shows while hovered.
+           When tabs overflow, both edges fade out with a gradient mask. */
         .tabbar-tabs {
             display: flex;
             flex: 1 1 0;
@@ -605,9 +607,46 @@
             min-width: 0;
             overflow-x: auto;
             overflow-y: hidden;
-            scrollbar-width: thin;
+            scrollbar-width: none;
             padding-bottom: 2px;
+            transition: scrollbar-color 300ms ease-in-out;
         }
+
+        .tabbar-tabs::-webkit-scrollbar {
+            height: 6px;
+            background: transparent;
+        }
+
+        .tabbar-tabs::-webkit-scrollbar-thumb {
+            background: transparent;
+            border-radius: 3px;
+            transition: background-color 300ms ease-in-out;
+        }
+
+        .tabbar-tabs:hover {
+            scrollbar-width: thin;
+        }
+
+        .tabbar-tabs:hover::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, .45);
+        }
+
+        /* Each edge fades only where more tabs are hidden beyond it: the left edge
+           when scrolled away from the start, the right edge while more tabs follow. */
+        .tabbar-tabs {
+            --fade-left: 0px;
+            --fade-right: 0px;
+            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
+            transition: --fade-left 300ms ease-in-out, --fade-right 300ms ease-in-out;
+        }
+
+        /* Registered as lengths so the transition interpolates instead of jumping. */
+        @property --fade-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+        @property --fade-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+        .tabbar-tabs[data-fade-left="true"] { --fade-left: 24px; }
+        .tabbar-tabs[data-fade-right="true"] { --fade-right: 24px; }
 
         .tabbar-tabs .tab {
             flex: 0 1 200px;
