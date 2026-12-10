@@ -1049,7 +1049,10 @@
 
         .page-loader {
             position: fixed;
-            inset: 0;
+            top: var(--loader-top, 0px);
+            right: 0;
+            bottom: 0;
+            left: 0;
             z-index: 9999;
             display: grid;
             place-items: center;

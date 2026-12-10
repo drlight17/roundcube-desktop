@@ -792,6 +792,19 @@
 
             bindTabs();
 
+            // The loading overlay covers only the content under the toolbar, so the
+            // toolbar and its account switcher stay usable while a page loads.
+            const syncLoaderOffset = () => {
+                const toolbar = document.querySelector('header.toolbar');
+
+                if (toolbar) {
+                    document.documentElement.style.setProperty('--loader-top', `${Math.ceil(toolbar.getBoundingClientRect().bottom)}px`);
+                }
+            };
+
+            syncLoaderOffset();
+            window.addEventListener('resize', syncLoaderOffset);
+
             // A mouse wheel scrolls the tab strip sideways when it overflows.
             // Registered once here; the strip element itself is never replaced.
             tabbarTabs?.addEventListener('wheel', (event) => {
