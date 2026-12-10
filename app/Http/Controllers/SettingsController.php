@@ -39,6 +39,7 @@ class SettingsController extends Controller
             'runAtStartup' => $startup->runAtStartup(),
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
             'accountColorsTabs' => app(\App\Services\Desktop\AccountColor::class)->enabled('tabs'),
+            'tabSenderIcons' => \App\Models\Setting::bool('tab_sender_icons', true),
             'accountColorsMailbox' => app(\App\Services\Desktop\AccountColor::class)->enabled('mailbox'),
             'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
@@ -189,6 +190,7 @@ class SettingsController extends Controller
         Setting::set('provider_icon', $request->boolean('provider_icon') ? '1' : '0');
         Setting::set('account_colors_tabs', $request->boolean('account_colors_tabs') ? '1' : '0');
         Setting::set('account_colors_mailbox', $request->boolean('account_colors_mailbox') ? '1' : '0');
+        Setting::set('tab_sender_icons', $request->boolean('tab_sender_icons') ? '1' : '0');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));

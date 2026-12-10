@@ -12,6 +12,8 @@ use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
 use App\Services\Roundcube\RoundcubeManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Throwable;
 
 class ShellController extends Controller
@@ -78,6 +80,7 @@ class ShellController extends Controller
             'mailbox' => ['nullable', 'string', 'max:190'],
             'subject' => ['nullable', 'string', 'max:255'],
             'sender' => ['nullable', 'string', 'max:255'],
+            'sender_email' => ['nullable', 'string', 'max:255'],
         ]);
 
         if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
@@ -87,18 +90,21 @@ class ShellController extends Controller
         $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
         $subject = $data['subject'] ?? null;
         $sender = $data['sender'] ?? null;
+        $senderEmail = $data['sender_email'] ?? null;
 
-        if ($subject === null || $subject === '') {
+        if ($subject === null || $subject === '' || $senderEmail === null) {
             try {
                 $message = $imap->fetchMessage($account, (int) $data['uid']);
-                $subject = $message?->getSubject();
-                $sender = $sender ?: (string) ($message?->getFrom()?->first()?->personal ?? '');
+                $subject = $subject ?: $message?->getSubject();
+                $from = $message?->getFrom()?->first();
+                $sender = $sender ?: (string) ($from?->personal ?? '');
+                $senderEmail = $senderEmail ?: (string) ($from?->mail ?? '');
             } catch (Throwable) {
                 // A tab title is optional.
             }
         }
 
-        $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender);
+        $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender, $senderEmail);
         session(['current_account_id' => $account->getKey()]);
         $this->warmSession($account);
 
@@ -195,6 +201,137 @@ class ShellController extends Controller
                 (string) ($tab->params['mailbox'] ?? 'INBOX'),
             )),
         ]);
+    }
+
+    /**
+     * URL of the sender icon for a tab, or null when the feature is off or the
+     * sender is unknown.
+     */
+    protected function senderIconUrl(WindowTab $tab): ?string
+    {
+        if (!\App\Models\Setting::bool('tab_sender_icons', true)) {
+            return null;
+        }
+
+        return route('desktop.tab.sender_icon', ['key' => $tab->key]);
+    }
+
+    /**
+     * Sender photo for a tab. The account's Roundcube already resolves Gravatar,
+     * custom photos and a letter fallback; the bytes are cached per sender.
+     */
+    public function senderIcon(string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if (!$tab || !$tab->account) {
+            abort(404);
+        }
+
+        $email = strtolower(trim((string) ($tab->params['sender_email'] ?? '')));
+
+        if ($email === '') {
+            $email = $this->resolveSenderEmail($tab);
+        }
+
+        if ($email === '') {
+            return $this->letterAvatar($tab, '', ['Cache-Control' => 'public, max-age=3600']);
+        }
+
+        $cacheDir = storage_path('app/sender-icons');
+        $file = $cacheDir . '/' . sha1($tab->account_id . '|' . $email);
+        $headers = ['Cache-Control' => 'public, max-age=604800'];
+
+        if (is_file($file)) {
+            $cached = @unserialize((string) @file_get_contents($file));
+
+            if (is_array($cached) && !empty($cached['data'])) {
+                return response($cached['data'], 200, $headers + ['Content-Type' => $cached['mime']]);
+            }
+        }
+
+        try {
+            $url = $this->roundcube->url($tab->account, [
+                '_task' => 'addressbook',
+                '_action' => 'photo',
+                '_email' => $email,
+                '_error' => 1,
+            ]);
+
+            $response = Http::timeout(6)->withoutVerifying()->get($url);
+
+            if ($response->ok()) {
+                $data = $response->body();
+                $info = @getimagesizefromstring($data);
+
+                if ($info !== false) {
+                    $mime = image_type_to_mime_type($info[2]);
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($cacheDir, 0700, true);
+                    @file_put_contents($file, serialize(['data' => $data, 'mime' => $mime]));
+
+                    return response($data, 200, $headers + ['Content-Type' => $mime]);
+                }
+            }
+        } catch (Throwable) {
+            // Fall through to the letter avatar.
+        }
+
+        return $this->letterAvatar($tab, $email, $headers);
+    }
+
+    /**
+     * Read the sender email from the message once, then store it on the tab so
+     * later icon requests skip IMAP. Used for tabs created before the email was
+     * captured at open time.
+     */
+    protected function resolveSenderEmail(WindowTab $tab): string
+    {
+        if (!$tab->account || (string) ($tab->params['mailbox'] ?? 'INBOX') !== 'INBOX') {
+            return '';
+        }
+
+        try {
+            $message = app(ImapAccountClient::class)->fetchMessage($tab->account, (int) ($tab->params['uid'] ?? 0));
+            $from = $message?->getFrom()?->first();
+            $email = strtolower(trim((string) ($from?->mail ?? '')));
+            $name = trim((string) ($from?->personal ?? ''));
+
+            if ($email !== '') {
+                $params = (array) $tab->params;
+                $params['sender_email'] = $email;
+                $tab->forceFill([
+                    'params' => $params,
+                    'subtitle' => $tab->subtitle ?: $this->limitText($name),
+                ])->save();
+            }
+
+            return $email;
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    protected function limitText(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : Str::limit(\App\Support\MimeText::decode($value), 80, '…');
+    }
+
+    protected function letterAvatar(WindowTab $tab, string $email, array $headers)
+    {
+        $label = trim((string) ($tab->subtitle ?? '')) ?: $email ?: (string) ($tab->account?->name ?? '');
+        $letter = mb_strtoupper(mb_substr($label !== '' ? $label : '?', 0, 1, 'UTF-8'), 'UTF-8');
+        $letter = $letter !== '' ? $letter : '?';
+        $hue = hexdec(substr(sha1('sender|' . ($email ?: $label)), 0, 4)) % 360;
+
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
+            . '<circle cx="24" cy="24" r="24" fill="hsl(' . $hue . ',58%,52%)"/>'
+            . '<text x="24" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">'
+            . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
+            . '</text></svg>';
+
+        return response($svg, 200, $headers + ['Content-Type' => 'image/svg+xml']);
     }
 
     public function status(UnreadPreferences $preferences, ProviderIcon $icons)
@@ -335,6 +472,7 @@ class ShellController extends Controller
             'account_id' => (int) $tab->account_id,
             'url' => route('desktop.tab', ['key' => $tab->key]),
             'color' => $account ? app(\App\Services\Desktop\AccountColor::class)->display($account) : null,
+            'sender_icon' => $this->senderIconUrl($tab),
         ];
     }
 

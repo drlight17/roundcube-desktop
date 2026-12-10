@@ -20,7 +20,7 @@ class TabManager
         return 'message:' . $account->getKey() . ':' . $mailbox . ':' . $uid;
     }
 
-    public function openMessage(Account $account, int $uid, string $mailbox = 'INBOX', ?string $subject = null, ?string $sender = null): WindowTab
+    public function openMessage(Account $account, int $uid, string $mailbox = 'INBOX', ?string $subject = null, ?string $sender = null, ?string $senderEmail = null): WindowTab
     {
         $key = $this->messageKey($account, $uid, $mailbox);
         $tab = WindowTab::query()->where('key', $key)->first();
@@ -28,6 +28,12 @@ class TabManager
             'uid' => $uid,
             'mailbox' => $mailbox,
         ];
+
+        if ($senderEmail !== null && $senderEmail !== '') {
+            $params['sender_email'] = $senderEmail;
+        } elseif (is_array($tab?->params) && !empty($tab->params['sender_email'])) {
+            $params['sender_email'] = $tab->params['sender_email'];
+        }
 
         if ($tab === null) {
             $tab = WindowTab::query()->create([

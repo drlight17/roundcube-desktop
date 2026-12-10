@@ -278,6 +278,8 @@ return [
         'account_colors_tabs_help' => 'The color comes from the account icon. It tints message tabs, the account menu and the settings list.',
         'account_colors_mailbox' => "Tint the mailbox background with each account's color",
         'account_colors_mailbox_help' => 'Adds a semi-transparent account color layer over the mail area. Applies after the account restarts.',
+        'tab_sender_icons' => 'Show the sender icon on message tabs',
+        'tab_sender_icons_help' => 'The icon comes from the sender photo, with a letter fallback.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',
         'start_hidden' => 'Start hidden in the tray',
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',

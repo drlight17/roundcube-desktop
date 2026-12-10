@@ -27,6 +27,7 @@ Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->n
 Route::post('/tabs/reorder', [ShellController::class, 'reorderTabs'])->name('desktop.tabs.reorder');
 Route::post('/tabs/restore/{key}', [ShellController::class, 'restoreTab'])->where('key', '[^/]+')->name('desktop.tabs.restore');
 Route::get('/tabs/{key}', [ShellController::class, 'tab'])->where('key', '[^/]+')->name('desktop.tab');
+Route::get('/tabs/{key}/sender-icon', [ShellController::class, 'senderIcon'])->where('key', '[^/]+')->name('desktop.tab.sender_icon');
 Route::delete('/tabs/{key}', [ShellController::class, 'closeTab'])->where('key', '[^/]+')->name('desktop.tabs.close');
 Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs'])->where('key', '[^/]+')->name('desktop.tabs.close-others');
 Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->where('key', '[^/]+')->name('desktop.tabs.window');

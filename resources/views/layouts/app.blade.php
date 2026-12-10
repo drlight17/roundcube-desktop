@@ -648,6 +648,14 @@
         .tabbar-tabs[data-fade-left="true"] { --fade-left: 24px; }
         .tabbar-tabs[data-fade-right="true"] { --fade-right: 24px; }
 
+        .tab .tab-sender-icon {
+            width: 16px;
+            height: 16px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
         .tabbar-tabs .tab {
             flex: 0 1 200px;
             flex-shrink: 1;

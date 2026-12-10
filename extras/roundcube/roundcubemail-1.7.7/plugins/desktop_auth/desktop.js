@@ -120,6 +120,7 @@
             mailbox: rcmail.env?.mailbox || 'INBOX',
             subject: meta.subject || undefined,
             sender: meta.sender || undefined,
+            senderEmail: meta.email || undefined,
         }, '*');
 
         return true;

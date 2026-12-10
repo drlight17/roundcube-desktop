@@ -49,6 +49,9 @@
                                 @if (! empty($tab['color'])) style="--tab-color: {{ $tab['color'] }}" @endif
                                 title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}"
                             >
+                                @if (! empty($tab['sender_icon']))
+                                    <img class="tab-sender-icon" src="{{ $tab['sender_icon'] }}" alt="" loading="lazy" onerror="this.remove()">
+                                @endif
                                 <span class="tab-title">{{ $tab['title'] }}</span>
                                 <button type="button" class="tab-close" data-tab-close="{{ $tab['key'] }}" aria-label="{{ __('app.tabs.close') }}">×</button>
                             </a>
@@ -166,7 +169,7 @@
                 }
 
                 if (data.type === 'desktop-open-message' && data.uid) {
-                    openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender);
+                    openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender, data.senderEmail);
 
                     return;
                 }
@@ -475,6 +478,16 @@
                         link.style.setProperty('--tab-color', tab.color);
                     }
 
+                    if (tab.sender_icon) {
+                        const avatar = document.createElement('img');
+                        avatar.className = 'tab-sender-icon';
+                        avatar.src = tab.sender_icon;
+                        avatar.alt = '';
+                        avatar.loading = 'lazy';
+                        avatar.addEventListener('error', () => avatar.remove(), { once: true });
+                        link.appendChild(avatar);
+                    }
+
                     const title = document.createElement('span');
                     title.className = 'tab-title';
                     title.textContent = tab.title;
@@ -764,12 +777,12 @@
                 });
             };
 
-            const openMessageTab = async (uid, mailbox, subject, sender) => {
+            const openMessageTab = async (uid, mailbox, subject, sender, senderEmail) => {
                 try {
                     const response = await fetch(storeUrl, {
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ uid, mailbox, subject, sender }),
+                        body: JSON.stringify({ uid, mailbox, subject, sender, sender_email: senderEmail }),
                     });
 
                     if (!response.ok) {
