@@ -133,6 +133,14 @@
                         <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
                         {{ __('app.settings_page.notifications') }}
                     </label>
+
+                <label class="field" style="margin-top:10px">
+                    <span>{{ __('app.settings_page.notification_account_label') }}</span>
+                    <select name="notification_account_label">
+                        <option value="name" @selected($notificationAccountLabel !== 'email')>{{ __('app.settings_page.notification_label_name') }}</option>
+                        <option value="email" @selected($notificationAccountLabel === 'email')>{{ __('app.settings_page.notification_label_email') }}</option>
+                    </select>
+                </label>
                     <button type="submit" class="btn small" formaction="{{ route('desktop.settings.notification_example') }}" formnovalidate>{{ __('app.settings_page.notification_example') }}</button>
                 </div>
 

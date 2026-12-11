@@ -252,7 +252,8 @@
 
         .list { display: grid; gap: 12px; }
 
-        .check-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .check-row { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+        .check-row .field { width: 100%; max-width: 320px; }
         .check-row .check { margin: 0; }
 
         .list-item {

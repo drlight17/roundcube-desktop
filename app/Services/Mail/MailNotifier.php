@@ -51,7 +51,8 @@ class MailNotifier
         }
 
         $preview = $this->preview($message);
-        $body = $account->name . ' — ' . $subject . ($preview !== '' ? "\n" . $preview : '');
+        $title = $this->accountLabel($account);
+        $body = $subject . ($preview !== '' ? "\n" . $preview : '');
 
         $reference = $this->reference(
             $account,
@@ -66,7 +67,7 @@ class MailNotifier
 
         try {
             $this->show(
-                title: (string) Str::limit($fromName, 70, '…'),
+                title: (string) Str::limit($title, 70, '…'),
                 body: (string) Str::limit($body, 240, '…'),
                 reference: $reference,
                 icon: $icon,
@@ -74,7 +75,7 @@ class MailNotifier
 
             $this->storeLatest(
                 $account,
-                (string) Str::limit($fromName, 70, '…'),
+                (string) Str::limit($title, 70, '…'),
                 (string) Str::limit($body, 240, '…'),
                 $reference,
                 $icon,
@@ -82,6 +83,16 @@ class MailNotifier
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * The account name or email shown in the notification body, per preference.
+     */
+    protected function accountLabel(Account $account): string
+    {
+        return Setting::get('notification_account_label', 'name') === 'email' && !empty($account->email)
+            ? (string) $account->email
+            : (string) $account->name;
     }
 
     /**
@@ -145,7 +156,7 @@ class MailNotifier
         $sender = (string) ($data['sender'] ?? '');
         $email = (string) ($data['sender_email'] ?? '');
 
-        $title = $sender !== '' ? $sender : $account->name;
+        $title = $this->accountLabel($account);
         $body = $subject !== '' ? $subject : __('app.notification.example_body');
         $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
         $icon = $this->senderIconPath($account, $email, $title);
