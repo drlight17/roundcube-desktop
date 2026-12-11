@@ -28,7 +28,22 @@ class MailNotifier
         }
 
         $from = $message->getFrom()[0] ?? null;
-        $fromName = MimeText::decode((string) ($from->personal ?? '')) ?: (string) ($from->mail ?? 'New mail');
+        $senderEmail = strtolower(trim((string) ($from->mail ?? '')));
+
+        if ($senderEmail === '') {
+            // Some servers return a display name only; read the raw From header.
+            try {
+                $raw = (string) ($message->getHeaderInfo()->from ?? '');
+            } catch (\Throwable) {
+                $raw = '';
+            }
+
+            if (preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $raw, $match)) {
+                $senderEmail = strtolower($match[0]);
+            }
+        }
+
+        $fromName = MimeText::decode((string) ($from->personal ?? '')) ?: ($senderEmail !== '' ? $senderEmail : 'New mail');
         $subject = MimeText::decode((string) $message->getSubject());
 
         if ($subject === '') {
@@ -44,10 +59,10 @@ class MailNotifier
             $folder,
             $subject,
             $fromName,
-            (string) ($from?->mail ?? ''),
+            $senderEmail,
         );
 
-        $icon = $this->senderIconPath($account, (string) ($from?->mail ?? ''));
+        $icon = $this->senderIconPath($account, $senderEmail, $fromName);
 
         try {
             $this->show(
@@ -133,7 +148,7 @@ class MailNotifier
         $title = $sender !== '' ? $sender : $account->name;
         $body = $subject !== '' ? $subject : __('app.notification.example_body');
         $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
-        $icon = $this->senderIconPath($account, $email);
+        $icon = $this->senderIconPath($account, $email, $title);
 
         try {
             $this->show(
@@ -199,7 +214,7 @@ class MailNotifier
      * when the sender has no cached avatar. Native notifications need a raster
      * file, so SVG avatars fall back to the app logo.
      */
-    protected function senderIconPath(Account $account, string $email): string
+    protected function senderIconPath(Account $account, string $email, ?string $label = null): string
     {
         if (!Setting::bool('tab_sender_icons', true)) {
             return $this->icon();
@@ -207,11 +222,65 @@ class MailNotifier
 
         try {
             $avatar = $email !== '' ? app(AvatarCache::class)->forEmail($account, $email) : null;
+            $path = $this->writeIconFile($avatar);
 
-            return $this->writeIconFile($avatar) ?? $this->icon();
+            if ($path !== null) {
+                return $path;
+            }
+
+            // No fetched photo: use the same generated letter icon as the tabs.
+            return $this->letterIconPath($label ?? $email, $email) ?? $this->icon();
         } catch (Throwable) {
             return $this->icon();
         }
+    }
+
+    /**
+     * Render the generated letter avatar to a PNG for native notifications.
+     */
+    protected function letterIconPath(string $label, string $email): ?string
+    {
+        $label = trim($label) !== '' ? trim($label) : ($email !== '' ? $email : '?');
+        $letter = mb_strtoupper(mb_substr($label, 0, 1, 'UTF-8'), 'UTF-8') ?: '?';
+        $hue = hexdec(substr(sha1('sender|' . ($email !== '' ? $email : $label)), 0, 4)) % 360;
+
+        $dir = storage_path('app/notification-icons');
+
+        try {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir, 0700, true);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $file = $dir . '/letter-' . sha1($letter . '|' . $hue) . '.png';
+
+        if (is_file($file)) {
+            return $file;
+        }
+
+        if (!function_exists('exec')) {
+            return null;
+        }
+
+        // Draw with ImageMagick's text engine and a font that has Cyrillic
+        // glyphs; rasterizing SVG text can yield a "?" placeholder.
+        foreach (['magick', 'convert'] as $binary) {
+            $command = $binary
+                . ' -size 96x96 xc:none'
+                . ' -fill ' . escapeshellarg('hsl(' . $hue . ',58%,52%)')
+                . ' -draw ' . escapeshellarg('circle 48,48 48,96')
+                . ' -font DejaVu-Sans -pointsize 44 -fill white -gravity center'
+                . ' -annotate +0+2 ' . escapeshellarg($letter)
+                . ' ' . escapeshellarg($file) . ' 2>/dev/null';
+
+            @exec($command, $output, $code);
+
+            if ($code === 0 && is_file($file)) {
+                return $file;
+            }
+        }
+
+        return null;
     }
 
     /**

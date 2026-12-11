@@ -155,7 +155,8 @@ class ShellController extends Controller
             try {
                 $message = $imap->fetchMessage($account, (int) $data['uid']);
                 $subject = $subject ?: $message?->getSubject();
-                $from = $message?->getFrom()?->first();
+                $froms = $message?->getFrom();
+                $from = $froms[0] ?? null;
                 $sender = $sender ?: (string) ($from?->personal ?? '');
                 $senderEmail = $senderEmail ?: (string) ($from?->mail ?? '');
             } catch (Throwable) {
@@ -415,7 +416,8 @@ class ShellController extends Controller
 
         try {
             $message = app(ImapAccountClient::class)->fetchMessage($tab->account, (int) ($tab->params['uid'] ?? 0));
-            $from = $message?->getFrom()?->first();
+            $froms = $message?->getFrom();
+                $from = $froms[0] ?? null;
             $email = strtolower(trim((string) ($from?->mail ?? '')));
             $name = trim((string) ($from?->personal ?? ''));
 
@@ -444,6 +446,24 @@ class ShellController extends Controller
     /**
      * @return array{data: string, mime: string}
      */
+    /**
+     * True when the sender lookup failed recently, so IMAP is not retried on
+     * every icon request. Retried after an hour.
+     */
+    protected function senderLookupTooRecent(WindowTab $tab): bool
+    {
+        $at = (int) ($tab->params['sender_checked_at'] ?? 0);
+
+        return $at > 0 && (time() - $at) < 3600;
+    }
+
+    protected function markSenderLookup(WindowTab $tab): void
+    {
+        $params = (array) $tab->params;
+        $params['sender_checked_at'] = time();
+        $tab->forceFill(['params' => $params])->save();
+    }
+
     protected function letterAvatarData(WindowTab $tab, string $email): array
     {
         $label = trim((string) ($tab->subtitle ?? '')) ?: $email ?: (string) ($tab->account?->name ?? '');
@@ -477,6 +497,33 @@ class ShellController extends Controller
 
         if (!$account) {
             return response()->noContent();
+        }
+
+        $data['sender_email'] = strtolower(trim((string) ($data['sender_email'] ?? '')));
+
+        // The context menu does not always know the sender; read the message so
+        // the notification uses the same avatar as the list.
+        if ($data['sender_email'] === '' || empty($data['sender'])) {
+            try {
+                $message = app(ImapAccountClient::class)->fetchMessage($account, (int) $data['uid']);
+                $froms = $message?->getFrom();
+                $from = $froms[0] ?? null;
+                $email = strtolower(trim((string) ($from?->mail ?? '')));
+
+                if ($email === '') {
+                    $raw = (string) ($message?->getHeaderInfo()->from ?? '');
+
+                    if (preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $raw, $match)) {
+                        $email = strtolower($match[0]);
+                    }
+                }
+
+                $data['sender_email'] = $data['sender_email'] ?: $email;
+                $data['sender'] = $data['sender'] ?: \App\Support\MimeText::decode((string) ($from?->personal ?? ''));
+                $data['subject'] = $data['subject'] ?: \App\Support\MimeText::decode((string) $message?->getSubject());
+            } catch (Throwable) {
+                // Keep the provided data.
+            }
         }
 
         $notifier->test($account, $data);
