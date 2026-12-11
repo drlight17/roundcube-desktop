@@ -197,6 +197,20 @@
                     return;
                 }
 
+                if (data.type === 'desktop-open-attachment' && data.url) {
+                    try {
+                        const url = new URL(data.url, window.location.href);
+
+                        if (/^https?:$/.test(url.protocol)) {
+                            window.open(url.href, '_blank', 'noopener');
+                        }
+                    } catch (error) {
+                        // Ignore malformed URLs.
+                    }
+
+                    return;
+                }
+
                 if (data.type === 'desktop-mailbox-state' && data.mailbox) {
                     // Identify the sending frame, not the visible one: the report
                     // comes from a background account mailbox too.

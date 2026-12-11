@@ -1,5 +1,5 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
-import { app } from 'electron';
+import { app, session } from 'electron';
 import state from '../state.js';
 
 // Desktop branding: notification/app name and Windows app id.
@@ -255,4 +255,26 @@ app.whenReady().then(() => {
     };
 
     tick();
+}).catch(() => {});
+
+// Suppress the save dialog for attachment preview loads. Explicit downloads
+// carry _download=1 and are left alone.
+app.whenReady().then(() => {
+    try {
+        session.defaultSession.on('will-download', (event, item) => {
+            const url = item.getURL();
+            const isPart = /[?&]_part=/.test(url);
+            const isDownload = /[?&]_download=/.test(url);
+            const extwin = /[?&]_extwin=1/.test(url);
+            // Preview loads, and the Show fallback inside a tab/window (which
+            // otherwise opens a save dialog alongside the preview) are cancelled.
+            const preview = isPart && (!isDownload || extwin);
+
+            if (preview) {
+                event.preventDefault();
+            }
+        });
+    } catch (e) {
+        // Download interception is best effort.
+    }
 }).catch(() => {});

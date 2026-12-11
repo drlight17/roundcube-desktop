@@ -457,3 +457,60 @@
         bind();
     }
 })();
+
+/* Attachment links run load-attachment via inline onclick, which can also start
+   a download for the fallback path. For previewable types open the window once
+   and suppress the inline handler (and its download dialog). */
+(function () {
+    'use strict';
+
+    document.addEventListener('click', (event) => {
+        const rc = window.rcmail;
+        const link = event.target?.closest?.('a[onclick*="load-attachment"], a[onclick*="open-attachment"]');
+
+        // Tabs/windows (extwin) keep Roundcube's own handling; only the mailbox
+        // preview needs the capture to avoid the download fallback.
+        if (!rc || !link || rc.env?.action === 'compose' || rc.env?.extwin) {
+            return;
+        }
+
+        const match = (link.getAttribute('onclick') || '').match(/'(?:load|open)-attachment',\s*'([^']*)'/);
+
+        if (!match) {
+            return;
+        }
+
+        const part = match[1];
+        const href = link.getAttribute('href') || '';
+
+        // Explicit Download links keep Roundcube's download behaviour.
+        if (/_download=1/.test(href)) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        try {
+            const url = rc.url('get', {
+                _mbox: rc.env.mailbox,
+                _uid: rc.env.uid,
+                _part: part,
+                _frame: 1,
+                _framed: 0,
+            });
+
+            // Popups can be blocked inside a nested frame; open in the top
+            // frame or ask the shell to open it.
+            if (!rc.open_window(url)) {
+                if (window.parent !== window) {
+                    window.parent.postMessage({ type: 'desktop-open-attachment', url }, '*');
+                } else {
+                    window.open(url, '_blank', 'noopener');
+                }
+            }
+        } catch (e) {
+            // Nothing else to do if the window cannot open.
+        }
+    }, true);
+})();
