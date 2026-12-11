@@ -213,6 +213,8 @@ return [
     ],
 
     'setup' => [
+        'exclude_from_unread' => 'Exclude from the summary unread count',
+        'exclude_from_unread_help' => 'Messages still count for this account in its own menu, but not in the tray or toolbar total.',
         'title_add' => 'Add your account',
         'title_edit' => 'Edit account',
         'intro_add' => 'Roundcube Desktop connects directly to your mail provider. Add the IMAP and SMTP details for the account you want to use.',
@@ -269,6 +271,7 @@ return [
     ],
 
     'settings_page' => [
+        'exclude_unread' => 'Exclude from summary',
         'accounts_intro' => 'Each account runs its own isolated official Roundcube instance on localhost.',
         'last_check' => 'Last check:',
         'preferences' => 'Preferences',
@@ -326,6 +329,8 @@ return [
         'no_accounts' => 'No accounts configured',
         'add_account' => 'Add account…',
         'check_now' => 'Check mail now',
+        'latest' => 'Latest notifications',
+        'latest_empty' => 'No notifications yet',
         'settings' => 'Settings…',
         'about' => 'About Roundcube Desktop',
         'quit' => 'Quit Roundcube Desktop',

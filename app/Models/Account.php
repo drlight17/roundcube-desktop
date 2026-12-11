@@ -20,6 +20,7 @@ class Account extends Model
     protected function casts(): array
     {
         return [
+            'exclude_from_unread' => 'boolean',
             'imap_verify_tls' => 'boolean',
             'smtp_verify_tls' => 'boolean',
             'is_active' => 'boolean',
@@ -64,6 +65,14 @@ class Account extends Model
     public function seenMessages(): HasMany
     {
         return $this->hasMany(SeenMessage::class);
+    }
+
+    /**
+     * Accounts that count towards the summary unread total.
+     */
+    public function scopeCountedUnread($query)
+    {
+        return $query->where('exclude_from_unread', false);
     }
 
     public function scopeActive($query)

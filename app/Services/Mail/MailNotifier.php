@@ -44,11 +44,20 @@ class MailNotifier
 
         try {
             $this->show(
-                title: Str::limit($fromName, 70, '…'),
-                body: Str::limit($body, 240, '…'),
+                title: (string) Str::limit($fromName, 70, '…'),
+                body: (string) Str::limit($body, 240, '…'),
                 reference: $reference,
                 icon: $icon,
             );
+
+            // Keep the latest notification per account for the tray menu.
+            Setting::set('notification.latest.' . $account->getKey(), json_encode([
+                'title' => (string) Str::limit($fromName, 70, '…'),
+                'body' => (string) Str::limit($body, 240, '…'),
+                'reference' => $reference,
+                'icon' => $icon,
+                'at' => now()->toIso8601String(),
+            ]));
         } catch (Throwable $e) {
             report($e);
         }
@@ -99,6 +108,40 @@ class MailNotifier
 
         if ($response instanceof Response && $response->failed()) {
             report(new \RuntimeException('Notification endpoint returned ' . $response->status()));
+        }
+    }
+
+    /**
+     * The last notification stored for an account, if any.
+     *
+     * @return array{title: string, body: string, reference: string, icon?: string, at?: string}|null
+     */
+    public function latest(Account $account): ?array
+    {
+        $raw = Setting::get('notification.latest.' . $account->getKey());
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($data) && !empty($data['title']) ? $data : null;
+    }
+
+    /**
+     * Show a previously stored notification again.
+     *
+     * @param  array{title: string, body: string, reference: string, icon?: string}  $data
+     */
+    public function showStored(array $data): void
+    {
+        $icon = !empty($data['icon']) && is_file($data['icon']) ? $data['icon'] : null;
+
+        try {
+            $this->show(
+                title: (string) $data['title'],
+                body: (string) $data['body'],
+                reference: (string) ($data['reference'] ?? ''),
+                icon: $icon,
+            );
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

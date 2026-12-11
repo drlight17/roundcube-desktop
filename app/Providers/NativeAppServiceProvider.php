@@ -47,7 +47,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->rememberState();
 
         try {
-            $unread = (int) Account::query()->sum('unread_count');
+            $unread = (int) Account::query()->countedUnread()->sum('unread_count');
         } catch (Throwable) {
             $unread = 0;
         }

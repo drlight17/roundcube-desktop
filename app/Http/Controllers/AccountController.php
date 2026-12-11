@@ -87,6 +87,22 @@ class AccountController extends Controller
         return redirect($target)->with('status', __('app.flash.account_updated'));
     }
 
+    /**
+     * Toggle whether an account counts towards the summary unread total.
+     */
+    public function excludeUnread(Request $request, Account $account)
+    {
+        $account->forceFill(['exclude_from_unread' => $request->boolean('exclude_from_unread')])->save();
+
+        app(\App\Services\Desktop\TrayManager::class)->refreshFromAccounts();
+
+        $target = $request->input('return') === 'settings'
+            ? route('desktop.settings')
+            : route('desktop.account', ['account' => $account]);
+
+        return redirect($target);
+    }
+
     public function destroy(Request $request, Account $account, RoundcubeServer $server)
     {
         $server->stop($account);
@@ -201,10 +217,14 @@ class AccountController extends Controller
             'smtp_username' => ['required', 'string', 'max:190'],
             'smtp_password' => ['nullable', 'string'],
             'use_imap_credentials' => ['nullable'],
+            'exclude_from_unread' => ['nullable'],
         ]);
 
         $data['imap_host'] = $this->normalizeHost($data['imap_host']);
         $data['smtp_host'] = $this->normalizeHost($data['smtp_host']);
+        if ($request->has('exclude_from_unread')) {
+            $data['exclude_from_unread'] = $request->boolean('exclude_from_unread');
+        }
         $data['imap_verify_tls'] = $request->boolean('imap_verify_tls');
         $data['smtp_verify_tls'] = $request->boolean('smtp_verify_tls');
 

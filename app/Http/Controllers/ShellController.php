@@ -461,7 +461,7 @@ class ShellController extends Controller
         $accounts = $this->accounts();
 
         return response()->json([
-            'total' => (int) $accounts->sum('unread_count'),
+            'total' => (int) $accounts->where('exclude_from_unread', false)->sum('unread_count'),
             'scope' => $preferences->scope(),
             'locale' => app(AppLocale::class)->current(),
             'theme' => app(AppTheme::class)->preference(),
@@ -587,7 +587,7 @@ class ShellController extends Controller
             'accounts' => $accounts,
             'currentAccount' => $account,
             'iframeUrl' => $iframeUrl,
-            'unreadTotal' => (int) $accounts->sum('unread_count'),
+            'unreadTotal' => (int) $accounts->where('exclude_from_unread', false)->sum('unread_count'),
             'showToolbarCounter' => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
             'showAccountCounts' => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
@@ -664,6 +664,6 @@ class ShellController extends Controller
 
     protected function unreadTotal(): int
     {
-        return (int) Account::query()->sum('unread_count');
+        return (int) Account::query()->countedUnread()->sum('unread_count');
     }
 }

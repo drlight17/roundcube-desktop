@@ -6,6 +6,7 @@ use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
 use App\Events\Desktop\OpenSetup;
 use App\Events\Desktop\PollNow;
+use App\Events\Desktop\ShowLatestNotification;
 use App\Events\Desktop\SwitchAccount;
 use App\Events\Desktop\ToggleWindow;
 use App\Models\Account;
@@ -97,7 +98,7 @@ class TrayManager
     public function refreshFromAccounts(): void
     {
         try {
-            $this->refresh((int) Account::query()->active()->sum('unread_count'));
+            $this->refresh((int) Account::query()->active()->countedUnread()->sum('unread_count'));
         } catch (Throwable $e) {
             report($e);
         }
@@ -134,6 +135,34 @@ class TrayManager
 
         $items[] = Menu::make(...$accounts)->label(__('app.tray.accounts'));
         $items[] = Menu::label(__('app.tray.check_now'))->event(PollNow::class);
+
+        // Latest stored notification per account, shown again on click.
+        $latest = [];
+
+        try {
+            $notifier = app(\App\Services\Mail\MailNotifier::class);
+
+            foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
+                $stored = $notifier->latest($account);
+
+                if (!$stored) {
+                    continue;
+                }
+
+                $title = (string) \Illuminate\Support\Str::limit((string) $stored['title'], 42, '…');
+                $latest[] = Menu::label($account->name . ' — ' . $title)
+                    ->id('notification:' . $account->getKey())
+                    ->event(ShowLatestNotification::class);
+            }
+        } catch (Throwable) {
+            // The database may not be ready during the very first boot.
+        }
+
+        if ($latest === []) {
+            $latest[] = Menu::label(__('app.tray.latest_empty'))->disabled();
+        }
+
+        $items[] = Menu::make(...$latest)->label(__('app.tray.latest'));
         $items[] = Menu::separator();
         $items[] = Menu::label(__('app.tray.settings'))->event(OpenSettings::class);
         $items[] = Menu::label(__('app.tray.about'))->event(OpenAbout::class);

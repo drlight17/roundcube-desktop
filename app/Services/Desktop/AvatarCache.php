@@ -63,14 +63,51 @@ class AvatarCache
         }
 
         foreach ($urls as $url) {
-            $icon = $this->readImage($tempDir . '/desktop-avatars/' . sha1($url));
+            $file = $tempDir . '/desktop-avatars/' . sha1($url);
+            $icon = $this->readImage($file);
 
             if ($icon !== null) {
                 return $icon;
             }
+
+            // Not viewed yet: fetch it now and cache it where the plugins look,
+            // so a notification can show the avatar without a prior message view.
+            $fetched = $this->fetchImage($url);
+
+            if ($fetched !== null) {
+                @mkdir($tempDir . '/desktop-avatars', 0700, true);
+                @file_put_contents($file, $fetched['data'], LOCK_EX);
+
+                return $fetched;
+            }
         }
 
         return null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    protected function fetchImage(string $url): ?array
+    {
+        $context = stream_context_create([
+            'http' => ['timeout' => 4, 'follow_location' => 1, 'max_redirects' => 3, 'ignore_errors' => true],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+
+        $data = @file_get_contents($url, false, $context);
+
+        if ($data === false) {
+            return null;
+        }
+
+        $info = @getimagesizefromstring($data);
+
+        if ($info === false) {
+            return null;
+        }
+
+        return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
     }
 
     protected function domainIcon(string $tempDir, string $email): ?array

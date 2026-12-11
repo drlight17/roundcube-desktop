@@ -65,6 +65,16 @@
                             @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
                         >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
 
+                        <form method="POST" action="{{ route('desktop.accounts.exclude_unread', ['account' => $account]) }}" class="account-exclude">
+                            @csrf
+                            <input type="hidden" name="return" value="settings">
+                            <label class="check" title="{{ __('app.setup.exclude_from_unread_help') }}">
+                                <input type="hidden" name="exclude_from_unread" value="0">
+                                <input type="checkbox" name="exclude_from_unread" value="1" @checked($account->exclude_from_unread) onchange="this.form.submit()">
+                                {{ __('app.settings_page.exclude_unread') }}
+                            </label>
+                        </form>
+
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
                         <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(@json(__('app.confirm_remove_account')));">

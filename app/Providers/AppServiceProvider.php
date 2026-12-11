@@ -6,6 +6,7 @@ use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
 use App\Events\Desktop\OpenSetup;
 use App\Events\Desktop\PollNow;
+use App\Events\Desktop\ShowLatestNotification;
 use App\Events\Desktop\SwitchAccount;
 use App\Events\Desktop\ToggleWindow;
 use App\Events\Notifications\MailNotificationClicked;
@@ -60,6 +61,26 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(OpenAbout::class, fn () => app(DesktopActions::class)->openAbout());
         Event::listen(OpenSetup::class, fn () => app(DesktopActions::class)->openSetup());
         Event::listen(PollNow::class, fn () => app(DesktopActions::class)->pollNow());
+        Event::listen(ShowLatestNotification::class, function (ShowLatestNotification $event) {
+            $id = $event->item['id'] ?? null;
+
+            if (!is_string($id) || !str_starts_with($id, 'notification:')) {
+                return;
+            }
+
+            $account = Account::query()->find((int) substr($id, 13));
+
+            if (!$account) {
+                return;
+            }
+
+            $notifier = app(\App\Services\Mail\MailNotifier::class);
+            $latest = $notifier->latest($account);
+
+            if ($latest) {
+                $notifier->showStored($latest);
+            }
+        });
 
         Event::listen(MailNotificationClicked::class, function (MailNotificationClicked $event) {
             app(DesktopActions::class)->openMessageReference($event->reference);

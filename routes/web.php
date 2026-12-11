@@ -24,6 +24,7 @@ Route::post('/accounts/{account}/logo/upload/remove', [AccountLogoController::cl
 Route::post('/accounts/{account}/color/reset', [AccountLogoController::class, 'resetColor'])->name('desktop.accounts.color.reset');
 Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('desktop.accounts.edit');
 Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
+Route::post('/accounts/{account}/exclude-unread', [AccountController::class, 'excludeUnread'])->name('desktop.accounts.exclude_unread');
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
 
 Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->name('desktop.tabs.store');
