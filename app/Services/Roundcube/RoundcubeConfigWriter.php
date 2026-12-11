@@ -51,6 +51,7 @@ class RoundcubeConfigWriter
             'session_name' => 'roundcube_sessid_' . $account->getKey(),
             'session_auth_name' => 'roundcube_sessauth_' . $account->getKey(),
             'messages_cache_ttl' => '10d',
+            'desktop_test_notification' => $this->testNotificationEnabled(),
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),
             'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),
@@ -243,6 +244,15 @@ class RoundcubeConfigWriter
      * The tint color for the page, or null when account colors are off or the
      * color cannot be read (for example before the database exists).
      */
+    protected function testNotificationEnabled(): bool
+    {
+        try {
+            return \App\Models\Setting::bool('test_notification_button', false);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     protected function accountColor(Account $account): ?string
     {
         try {

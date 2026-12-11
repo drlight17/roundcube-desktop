@@ -178,6 +178,13 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_sender_icons_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="test_notification_button" value="0">
+                    <input type="checkbox" name="test_notification_button" value="1" @checked($testNotificationButton)>
+                    {{ __('app.settings_page.test_notification_button') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.test_notification_button_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="account_colors_mailbox" value="0">
                     <input type="checkbox" name="account_colors_mailbox" value="1" @checked($accountColorsMailbox)>
                     {{ __('app.settings_page.account_colors_mailbox') }}

@@ -460,6 +460,30 @@ class ShellController extends Controller
         return ['data' => $svg, 'mime' => 'image/svg+xml'];
     }
 
+    /**
+     * Testing aid: show a notification for a message chosen in the mailbox.
+     */
+    public function testNotification(Request $request, \App\Services\Mail\MailNotifier $notifier)
+    {
+        $data = $request->validate([
+            'uid' => ['required', 'integer'],
+            'mailbox' => ['nullable', 'string', 'max:190'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'sender' => ['nullable', 'string', 'max:255'],
+            'sender_email' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $account = Account::query()->find((int) session('current_account_id'));
+
+        if (!$account) {
+            return response()->noContent();
+        }
+
+        $notifier->test($account, $data);
+
+        return response()->noContent();
+    }
+
     public function status(UnreadPreferences $preferences, ProviderIcon $icons)
     {
         $accounts = $this->accounts();

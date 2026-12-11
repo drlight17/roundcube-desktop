@@ -333,3 +333,127 @@
         start();
     }
 })();
+
+
+
+
+/* Testing aid: append a "Generate test notification" item to the message list
+   context menu itself, avoiding the toolbar-clone labels. */
+(function () {
+    'use strict';
+
+    const itemClass = 'desktop-test-notification';
+    const label = () => {
+        const rc = window.rcmail;
+
+        return (rc && (rc.get_label('desktop_auth.desktop_test_notification')
+            || rc.get_label('desktop_test_notification'))) || 'Generate test notification';
+    };
+
+    const postTest = () => {
+        const uid = window.rcmail?.message_list?.get_single_selection?.();
+
+        if (!uid || window.parent === window) {
+            return;
+        }
+
+        const meta = window.rcmail.env?.desktop_tab_meta?.[String(uid)] || {};
+
+        window.parent.postMessage({
+            type: 'desktop-test-notification',
+            uid: Number(uid),
+            mailbox: window.rcmail.env?.mailbox || 'INBOX',
+            subject: meta.subject || undefined,
+            sender: meta.sender || undefined,
+            senderEmail: meta.email || undefined,
+        }, '*');
+    };
+
+    const appendItem = (menu) => {
+        const container = menu?.container?.[0];
+
+        if (!container) {
+            return;
+        }
+
+        const list = container.querySelector('ul');
+        const sampleRow = list?.querySelector('li');
+        const sampleLink = sampleRow?.querySelector('a');
+
+        if (!list || !sampleRow || !sampleLink) {
+            return;
+        }
+
+        list.querySelectorAll('.' + itemClass).forEach((item) => item.remove());
+
+        const row = document.createElement('li');
+        row.className = itemClass;
+        row.setAttribute('role', 'menuitem');
+
+        const link = document.createElement('a');
+        link.href = '#';
+        link.setAttribute('role', 'button');
+        link.tabIndex = -1;
+        link.className = sampleLink.className;
+        link.classList.remove('disabled', 'active');
+
+        const text = document.createElement('span');
+        text.className = sampleLink.querySelector('span')?.className || 'icon';
+        text.textContent = label();
+        link.appendChild(text);
+        row.appendChild(link);
+
+        link.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            postTest();
+
+            try {
+                window.rcmail.contextmenu.hide_all(event);
+            } catch (e) {
+                // Menu already closed.
+            }
+        }, true);
+
+        list.appendChild(row);
+    };
+
+    let attempts = 0;
+
+    const bind = () => {
+        const rc = window.rcmail;
+
+        if (!rc || rc.env?.extwin || window.parent === window) {
+            return;
+        }
+
+        if (!rc.env?.desktop_test_notification) {
+            return;
+        }
+
+        const menu = rc.env?.contextmenus?.messagelist;
+
+        if (!menu) {
+            if (attempts++ < 60) {
+                setTimeout(bind, 250);
+            }
+
+            return;
+        }
+
+        if (menu.__desktopTestBound) {
+            return;
+        }
+
+        menu.__desktopTestBound = true;
+        menu.addEventListener('init', () => appendItem(menu));
+        menu.addEventListener('activate', () => appendItem(menu));
+        appendItem(menu);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bind);
+    } else {
+        bind();
+    }
+})();

@@ -57,14 +57,13 @@ class MailNotifier
                 icon: $icon,
             );
 
-            // Keep the latest notification per account for the tray menu.
-            Setting::set('notification.latest.' . $account->getKey(), json_encode([
-                'title' => (string) Str::limit($fromName, 70, '…'),
-                'body' => (string) Str::limit($body, 240, '…'),
-                'reference' => $reference,
-                'icon' => $icon,
-                'at' => now()->toIso8601String(),
-            ]));
+            $this->storeLatest(
+                $account,
+                (string) Str::limit($fromName, 70, '…'),
+                (string) Str::limit($body, 240, '…'),
+                $reference,
+                $icon,
+            );
         } catch (Throwable $e) {
             report($e);
         }
@@ -116,6 +115,49 @@ class MailNotifier
         if ($response instanceof Response && $response->failed()) {
             report(new \RuntimeException('Notification endpoint returned ' . $response->status()));
         }
+    }
+
+    /**
+     * Testing aid: show a notification for a message without waiting for mail.
+     *
+     * @param  array{uid: int, mailbox?: string, subject?: string, sender?: string, sender_email?: string}  $data
+     */
+    public function test(Account $account, array $data): void
+    {
+        $uid = (int) ($data['uid'] ?? 0);
+        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $subject = (string) ($data['subject'] ?? '');
+        $sender = (string) ($data['sender'] ?? '');
+        $email = (string) ($data['sender_email'] ?? '');
+
+        $title = $sender !== '' ? $sender : $account->name;
+        $body = $subject !== '' ? $subject : __('app.notification.example_body');
+        $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
+        $icon = $this->senderIconPath($account, $email);
+
+        try {
+            $this->show(
+                title: (string) Str::limit($title, 70, '…'),
+                body: (string) Str::limit($body, 240, '…'),
+                reference: $reference,
+                icon: $icon,
+            );
+
+            $this->storeLatest($account, (string) Str::limit($title, 70, '…'), (string) Str::limit($body, 240, '…'), $reference, $icon);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    protected function storeLatest(Account $account, string $title, string $body, string $reference, ?string $icon): void
+    {
+        Setting::set('notification.latest.' . $account->getKey(), json_encode([
+            'title' => $title,
+            'body' => $body,
+            'reference' => $reference,
+            'icon' => $icon,
+            'at' => now()->toIso8601String(),
+        ]));
     }
 
     /**

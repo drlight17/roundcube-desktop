@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [ShellController::class, 'index'])->name('desktop.home');
 Route::get('/status', [ShellController::class, 'status'])->name('desktop.status');
+Route::post('/desktop/test-notification', [ShellController::class, 'testNotification'])->name('desktop.test_notification');
 
 Route::get('/setup', [AccountController::class, 'create'])->name('desktop.setup');
 Route::post('/setup', [AccountController::class, 'store'])->name('desktop.setup.store');

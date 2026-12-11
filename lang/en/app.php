@@ -296,6 +296,8 @@ return [
         'account_colors_mailbox_help' => 'Adds a semi-transparent account color layer over the mail area. Applies after the account restarts.',
         'tab_sender_icons' => 'Show the sender icon on message tabs',
         'tab_sender_icons_help' => 'The icon comes from the sender photo, with a letter fallback.',
+        'test_notification_button' => 'Show a "Generate test notification" button (testing)',
+        'test_notification_button_help' => 'Adds a message toolbar and context menu item that shows a notification for the selected message.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',
         'start_hidden' => 'Start hidden in the tray',
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',

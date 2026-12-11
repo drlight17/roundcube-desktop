@@ -181,6 +181,22 @@
                     return;
                 }
 
+                if (data.type === 'desktop-test-notification' && data.uid) {
+                    fetch('{{ route('desktop.test_notification') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({
+                            uid: data.uid,
+                            mailbox: data.mailbox || 'INBOX',
+                            subject: data.subject,
+                            sender: data.sender,
+                            sender_email: data.senderEmail,
+                        }),
+                    }).catch(() => {});
+
+                    return;
+                }
+
                 if (data.type === 'desktop-mailbox-state' && data.mailbox) {
                     // Identify the sending frame, not the visible one: the report
                     // comes from a background account mailbox too.

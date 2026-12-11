@@ -65,7 +65,7 @@ class desktop_auth extends rcube_plugin
             }
         }
 
-        $this->add_texts('localization/');
+        $this->add_texts('localization/', true);
 
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('authenticate', [$this, 'on_authenticate']);
@@ -79,6 +79,7 @@ class desktop_auth extends rcube_plugin
 
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('render_page', [$this, 'on_render_page']);
+
     }
 
     /**
@@ -87,6 +88,8 @@ class desktop_auth extends rcube_plugin
      */
     public function on_render_page(array $args): array
     {
+        $this->rc->output->set_env('desktop_test_notification', (bool) $this->rc->config->get('desktop_test_notification', false));
+
         $color = $this->rc->config->get('desktop_account_color');
 
         if (is_string($color) && preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
