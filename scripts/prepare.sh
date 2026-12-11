@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Prepare a fresh clone for development on Linux, macOS and Windows (Git Bash).
+# Usage: ./scripts/prepare.sh
+# Optional: PREPARE_SKIP_NATIVE=1 ./scripts/prepare.sh   (skip Electron download)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m warn:\033[0m %s\n' "$*"; }
+fail() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+case "$(uname -s)" in
+    Darwin) OS=mac ;;
+    Linux) OS=linux ;;
+    MINGW*|MSYS*|CYGWIN*) OS=windows ;;
+    *) OS=unknown ;;
+esac
+
+info "Detected OS: $OS"
+
+# --- PHP 8.3+ ---------------------------------------------------------------
+php_ok() {
+    have php && php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);' >/dev/null 2>&1
+}
+
+if ! php_ok; then
+    warn "PHP 8.3+ not found. Trying the official Laravel installer (php.new)."
+    if [ "$OS" = "windows" ]; then
+        if have powershell.exe; then
+            powershell.exe -NoProfile -Command "Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))"
+            fail "PHP was installed. Reopen Git Bash (so PATH refreshes) and run ./scripts/prepare.sh again."
+        fi
+        fail "Install PHP 8.3+ from https://php.new/install/windows/8.5, reopen the terminal, then rerun this script."
+    fi
+
+    if have curl; then
+        # Installs PHP and Composer into the user's environment.
+        curl -fsSL "https://php.new/install/$OS/8.5" | bash || true
+        export PATH="$HOME/.config/herd-lite/bin:$HOME/.local/bin:/usr/local/bin:$PATH"
+        hash -r || true
+    fi
+
+    php_ok || fail "PHP 8.3+ is still unavailable. Install it from https://php.new and rerun this script."
+fi
+
+info "PHP $(php -r 'echo PHP_VERSION;')"
+
+# --- Composer ---------------------------------------------------------------
+if have composer; then
+    COMPOSER=(composer)
+else
+    warn "Composer not found; installing a local composer.phar."
+    mkdir -p .composer
+    php -r "copy('https://getcomposer.org/installer', '/tmp/composer-setup.php');" \
+        && php /tmp/composer-setup.php --install-dir=.composer --filename=composer.phar --quiet \
+        || fail "Could not download Composer. Install it from https://getcomposer.org then rerun."
+    COMPOSER=(php .composer/composer.phar)
+fi
+
+# --- Node.js / npm ----------------------------------------------------------
+node_ok() {
+    have node && have npm && node -e 'process.exit(parseInt(process.versions.node, 10) >= 18 ? 0 : 1)' >/dev/null 2>&1
+}
+
+if ! node_ok; then
+    warn "Node.js 18+ not found. Attempting to install it."
+    if [ "$OS" = "mac" ] && have brew; then
+        brew install node
+    elif [ "$OS" = "linux" ] && have apt-get; then
+        warn "Run: sudo apt-get install -y nodejs npm   (then rerun this script)"
+    elif [ "$OS" = "windows" ] && have winget.exe; then
+        winget.exe install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+    fi
+    node_ok || fail "Install Node.js 18+ from https://nodejs.org and rerun this script."
+fi
+
+info "Node $(node -v), npm $(npm -v)"
+
+# --- Project dependencies ---------------------------------------------------
+info "Installing PHP dependencies"
+"${COMPOSER[@]}" install --no-interaction --prefer-dist
+
+info "Installing JavaScript dependencies"
+npm install --no-audit --no-fund
+
+# --- Environment ------------------------------------------------------------
+if [ ! -f .env ]; then
+    info "Creating .env from .env.example"
+    cp .env.example .env
+fi
+
+if ! grep -q '^APP_KEY=base64:' .env 2>/dev/null; then
+    info "Generating application key"
+    php artisan key:generate --force --ansi
+fi
+
+mkdir -p database
+[ -f database/database.sqlite ] || touch database/database.sqlite
+
+info "Running database migrations"
+php artisan migrate --force --ansi || warn "Migrations reported an error; check the output above."
+
+# --- Storage permissions ----------------------------------------------------
+info "Preparing storage directories"
+mkdir -p storage/app storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+chmod -R ug+rwX storage bootstrap/cache 2>/dev/null || true
+
+# --- NativePHP / Electron ---------------------------------------------------
+if [ "${PREPARE_SKIP_NATIVE:-0}" = "1" ]; then
+    warn "PREPARE_SKIP_NATIVE=1: skipping NativePHP/Electron installation."
+else
+    info "Installing NativePHP Electron runtime (first run downloads Electron; be patient)"
+    php artisan native:install --force --no-interaction || fail "native:install failed."
+fi
+
+info "Applying Electron patches and keytar"
+php scripts/patch-nativephp-electron.php
+php scripts/ensure-keytar.php
+
+# --- Assets -----------------------------------------------------------------
+if grep -rqs '@vite' resources/views; then
+    info "Building front-end assets"
+    npm run build
+fi
+
+info "Done."
+printf '\nRun the app:            ./scripts/run-native.sh\n'
+printf 'Build a distributable:  ./scripts/build.sh <target>   (e.g. build-linux, build-win, build-mac)\n\n'
