@@ -16,8 +16,46 @@ class ProviderIcon
     /**
      * @return array{data: string, mime: string}
      */
+    /**
+     * Absolute path of an account's uploaded icon file.
+     */
+    public function uploadedIconPath(Account $account): string
+    {
+        $ext = preg_replace('/[^a-z0-9]/', '', strtolower((string) ($account->uploaded_icon ?? '')));
+
+        return storage_path('app/account-icons/' . $account->getKey() . '.' . ($ext !== '' ? $ext : 'png'));
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    protected function uploadedIcon(Account $account): ?array
+    {
+        if (empty($account->uploaded_icon)) {
+            return null;
+        }
+
+        $file = $this->uploadedIconPath($account);
+
+        if (!is_file($file)) {
+            return null;
+        }
+
+        $data = @file_get_contents($file);
+        $mime = @mime_content_type($file) ?: 'image/png';
+
+        return $data !== false ? ['data' => $data, 'mime' => $mime] : null;
+    }
+
     public function forAccount(Account $account): array
     {
+        // An explicitly uploaded icon always wins.
+        $uploaded = $this->uploadedIcon($account);
+
+        if ($uploaded !== null) {
+            return $uploaded;
+        }
+
         try {
             $useFavicon = Setting::bool('provider_icon', true);
         } catch (Throwable) {
@@ -54,6 +92,61 @@ class ProviderIcon
     /**
      * @return array<int, array{key: string, url: string, mime: string, data: string}>
      */
+    /**
+     * Candidates from cache only. When none are cached, a background fetch is
+     * scheduled and an empty list returned, so pages open fast.
+     */
+    public function cached(Account $account): array
+    {
+        $cached = $this->cachedCandidates($account);
+
+        if ($cached === null) {
+            $this->scheduleFetch($account);
+
+            return [];
+        }
+
+        return $cached;
+    }
+
+    /**
+     * The icon the account currently uses, resolving candidates synchronously
+     * (fetching when the cache is missing) so a derived color matches the icon.
+     */
+    public function current(Account $account): array
+    {
+        $uploaded = $this->uploadedIcon($account);
+
+        if ($uploaded !== null) {
+            return $uploaded;
+        }
+
+        try {
+            $useFavicon = Setting::bool('provider_icon', true);
+        } catch (Throwable) {
+            $useFavicon = true;
+        }
+
+        if (!$useFavicon) {
+            return $this->fallback($account);
+        }
+
+        $candidates = $this->candidates($account);
+        $selected = (string) ($account->provider_icon ?? '');
+
+        foreach ($candidates as $candidate) {
+            if ($selected !== '' && $candidate['key'] === $selected) {
+                return ['data' => $candidate['data'], 'mime' => $candidate['mime']];
+            }
+        }
+
+        if ($candidates !== []) {
+            return ['data' => $candidates[0]['data'], 'mime' => $candidates[0]['mime']];
+        }
+
+        return $this->fallback($account);
+    }
+
     public function candidates(Account $account, bool $force = false): array
     {
         $cached = $this->cachedCandidates($account);

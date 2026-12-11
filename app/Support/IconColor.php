@@ -11,6 +11,40 @@ namespace App\Support;
  */
 class IconColor
 {
+    /**
+     * Average color of an image file using ImageMagick when available. Handles
+     * formats the pure-PHP decoder does not (palette PNG, JPEG, interlace, ...).
+     */
+    public static function fromImageFile(string $path): ?string
+    {
+        if (!is_file($path) || !function_exists('exec')) {
+            return null;
+        }
+
+        foreach (['magick', 'convert'] as $binary) {
+            $command = $binary . ' ' . escapeshellarg($path)
+                . ' -alpha remove -alpha off -resize 1x1! -format "%[pixel:p{0,0}]" info: 2>/dev/null';
+
+            $output = [];
+            $code = 0;
+            @exec($command, $output, $code);
+
+            if ($code === 0 && !empty($output)) {
+                $pixel = implode('', $output);
+
+                if (preg_match('/\((\d+)[,.]\s*(\d+)[,.]\s*(\d+)/', $pixel, $m)) {
+                    return sprintf('#%02x%02x%02x', min(255, (int) $m[1]), min(255, (int) $m[2]), min(255, (int) $m[3]));
+                }
+
+                if (preg_match('/^#([0-9a-f]{6})/i', trim($pixel), $m)) {
+                    return '#' . strtolower($m[1]);
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static function fromIcon(string $data, string $mime): string
     {
         $color = match ($mime) {

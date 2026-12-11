@@ -52,6 +52,8 @@
                     <div class="alert warning">{{ __('app.account_logo.empty') }}</div>
                 @endif
 
+                <button type="submit" class="btn small account-logo-refresh" form="account-logo-refresh">{{ __('app.account_logo.refresh_icons') }}</button>
+
                 @if ($colorEnabled)
                     <div class="account-color">
                         <h2>{{ __('app.account_color.title') }}</h2>
@@ -87,6 +89,32 @@
             <form id="account-color-reset" method="POST" action="{{ route('desktop.accounts.color.reset', ['account' => $account]) }}" hidden>
                 @csrf
             </form>
+
+            <form id="account-logo-refresh" method="POST" action="{{ route('desktop.accounts.logo.refresh', ['account' => $account]) }}" hidden>
+                @csrf
+            </form>
+
+            <div class="account-upload">
+                <h2>{{ __('app.account_logo.upload_title') }}</h2>
+                <p class="small muted">{{ __('app.account_logo.upload_help') }}</p>
+
+                @if ($uploaded)
+                    <div class="account-upload-current">
+                        <img src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
+                        <span>{{ __('app.account_logo.upload_current') }}</span>
+                        <form method="POST" action="{{ route('desktop.accounts.logo.upload.remove', ['account' => $account]) }}" class="account-upload-remove">
+                            @csrf
+                            <button type="submit" class="btn small">{{ __('app.account_logo.upload_remove') }}</button>
+                        </form>
+                    </div>
+                @endif
+
+                <form method="POST" action="{{ route('desktop.accounts.logo.upload', ['account' => $account]) }}" enctype="multipart/form-data" class="account-upload-form">
+                    @csrf
+                    <input type="file" name="icon" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" required>
+                    <button type="submit" class="btn">{{ __('app.account_logo.upload_button') }}</button>
+                </form>
+            </div>
         </div>
     </div>
 @endsection

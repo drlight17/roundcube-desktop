@@ -683,6 +683,14 @@
             transition: background .12s ease, border-color .12s ease, color .12s ease;
         }
 
+        .account-logo-refresh { margin-top: 10px; }
+        .account-upload { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+        .account-upload h2 { margin: 0 0 4px; font-size: 15px; }
+        .account-upload-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+        .account-upload-current { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+        .account-upload-current img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
+        .account-upload-remove { margin-left: auto; }
+
         .account-color { margin-top: 18px; }
         .account-color h2 { margin: 0 0 4px; font-size: 15px; }
         .account-color-picker { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; cursor: pointer; }

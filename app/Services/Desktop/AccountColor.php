@@ -64,7 +64,17 @@ class AccountColor
     public function fromIcon(Account $account): string
     {
         try {
-            $icon = $this->icons->forAccount($account);
+            if (!empty($account->uploaded_icon)) {
+                $average = IconColor::fromImageFile($this->icons->uploadedIconPath($account));
+
+                if ($average !== null) {
+                    return $average;
+                }
+            }
+
+            // Resolve the icon the account actually uses, fetching it when the
+            // candidate cache is missing, so the color matches that icon.
+            $icon = $this->icons->current($account);
 
             return IconColor::fromIcon($icon['data'], $icon['mime']);
         } catch (Throwable) {

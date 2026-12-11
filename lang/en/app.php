@@ -34,6 +34,15 @@ return [
 
 
     'account_logo' => [
+        'refresh_icons' => 'Refresh icons',
+        'icons_refreshed' => 'Icons refreshed.',
+        'upload_title' => 'Upload an icon',
+        'upload_help' => 'Use an image from your computer. PNG, JPEG, WebP, GIF or SVG, up to 1 MB.',
+        'upload_button' => 'Upload icon',
+        'upload_current' => 'Uploaded icon in use',
+        'upload_remove' => 'Remove',
+        'upload_done' => 'Icon uploaded.',
+        'upload_removed' => 'Uploaded icon removed.',
         'title' => 'Account logo',
         'intro' => 'Choose the icon used for :account in the account switcher and Settings.',
         'automatic' => 'Automatic (first available)',

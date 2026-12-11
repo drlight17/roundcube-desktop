@@ -18,6 +18,9 @@ Route::post('/accounts/test-smtp', [AccountController::class, 'testSmtp'])->name
 
 Route::get('/accounts/{account}/logo', [AccountLogoController::class, 'edit'])->name('desktop.accounts.logo');
 Route::post('/accounts/{account}/logo', [AccountLogoController::class, 'update'])->name('desktop.accounts.logo.update');
+Route::post('/accounts/{account}/logo/upload', [AccountLogoController::class, 'upload'])->name('desktop.accounts.logo.upload');
+Route::post('/accounts/{account}/logo/refresh', [AccountLogoController::class, 'refreshIcons'])->name('desktop.accounts.logo.refresh');
+Route::post('/accounts/{account}/logo/upload/remove', [AccountLogoController::class, 'removeUploaded'])->name('desktop.accounts.logo.upload.remove');
 Route::post('/accounts/{account}/color/reset', [AccountLogoController::class, 'resetColor'])->name('desktop.accounts.color.reset');
 Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('desktop.accounts.edit');
 Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
