@@ -75,6 +75,26 @@ fi
 
 info "PHP $(php -r 'echo PHP_VERSION;')"
 
+# --- PHP extensions ---------------------------------------------------------
+required_exts_ok() {
+    php -r 'exit(count(array_diff(["fileinfo","zip","mbstring","openssl","pdo_sqlite","sqlite3","xml","tokenizer","ctype"], array_map("strtolower", get_loaded_extensions()))) === 0 ? 0 : 1);' >/dev/null 2>&1
+}
+
+if ! required_exts_ok; then
+    warn "Some required PHP extensions are disabled; trying to enable them."
+    php scripts/enable-php-extensions.php || true
+
+    if ! required_exts_ok; then
+        php -r '
+            $need = ["fileinfo","zip","mbstring","openssl","pdo_sqlite","sqlite3","xml","tokenizer","ctype"];
+            $missing = array_values(array_diff($need, array_map("strtolower", get_loaded_extensions())));
+            fwrite(STDERR, "Missing PHP extensions: " . implode(", ", $missing) . PHP_EOL);
+            fwrite(STDERR, "ini: " . (php_ini_loaded_file() ?: "none") . PHP_EOL);
+        '
+        fail "Enable the PHP extensions above (php.ini) and rerun this script."
+    fi
+fi
+
 # --- Composer ---------------------------------------------------------------
 if have composer; then
     COMPOSER=(composer)
@@ -146,11 +166,22 @@ if [ "${PREPARE_SKIP_NATIVE:-0}" = "1" ]; then
 else
     info "Installing NativePHP Electron runtime (first run downloads Electron; be patient)"
     php artisan native:install --force --no-interaction || fail "native:install failed."
+
+    info "Installing Electron dependencies"
+    (cd vendor/nativephp/desktop/resources/electron && npm install --no-audit --no-fund) \
+        || fail "Installing Electron dependencies failed."
+
+    if [ ! -f vendor/nativephp/desktop/resources/electron/node_modules/electron/path.txt ]; then
+        info "Downloading the Electron binary"
+        (cd vendor/nativephp/desktop/resources/electron && node node_modules/electron/install.js) \
+            || fail "Downloading the Electron binary failed."
+    fi
 fi
 
 info "Applying Electron patches and keytar"
 php scripts/patch-nativephp-electron.php
 php scripts/ensure-keytar.php
+php scripts/patch-nativephp-php-binary.php
 
 # --- Assets -----------------------------------------------------------------
 if grep -rqs '@vite' resources/views; then
