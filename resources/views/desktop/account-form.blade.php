@@ -281,6 +281,9 @@
                 result.textContent = @json(__('app.setup.testing'));
 
                 const data = new FormData(form);
+                // The edit form spoofs PUT; that must not turn the test call into
+                // an account update with the test route as the account id.
+                data.delete('_method');
                 const url = kind === 'imap'
                     ? '{{ route('desktop.accounts.test-imap') }}'
                     : '{{ route('desktop.accounts.test-smtp') }}';
