@@ -33,6 +33,7 @@ Route::delete('/tabs/{key}', [ShellController::class, 'closeTab'])->where('key',
 Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs'])->where('key', '[^/]+')->name('desktop.tabs.close-others');
 Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->where('key', '[^/]+')->name('desktop.tabs.window');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
+Route::post('/accounts/{account}/mailbox-state', [ShellController::class, 'rememberMailbox'])->name('desktop.account.mailbox_state');
 Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
 Route::get('/desktop/accounts/{account}/icon/{key}', [DesktopController::class, 'accountIconCandidate'])->name('desktop.account.icon.candidate');
 

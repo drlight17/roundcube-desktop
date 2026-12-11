@@ -181,6 +181,25 @@
                     return;
                 }
 
+                if (data.type === 'desktop-mailbox-state' && data.mailbox) {
+                    // Identify the sending frame, not the visible one: the report
+                    // comes from a background account mailbox too.
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+                    const key = sender ? sender[0] : '';
+
+                    if (key.startsWith('account:')) {
+                        const accountId = key.slice('account:'.length);
+
+                        fetch('/accounts/' + encodeURIComponent(accountId) + '/mailbox-state', {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify({ mailbox: data.mailbox, action: data.action || '', uid: data.uid || '' }),
+                        }).catch(() => {});
+                    }
+
+                    return;
+                }
+
                 if (data.type === 'desktop-add-account') {
                     window.showPageLoader?.();
                     window.location.href = setupUrl;

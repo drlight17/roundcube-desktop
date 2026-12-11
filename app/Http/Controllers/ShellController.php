@@ -54,13 +54,58 @@ class ShellController extends Controller
         return $this->render($this->roundcube, $account, $accounts);
     }
 
+    /**
+     * URL of an account's mailbox view, restored to the folder the user last
+     * viewed in that account.
+     */
+    protected function mailboxUrl(Account $account): string
+    {
+        $params = ['_task' => 'mail'];
+        $state = Setting::get('mailbox_state.' . $account->getKey());
+        $data = is_string($state) ? json_decode($state, true) : null;
+
+        if (is_array($data) && !empty($data['mailbox'])) {
+            $params['_mbox'] = (string) $data['mailbox'];
+
+            // Keep the mailbox list and highlight the previously previewed message:
+            // the list selects this uid, which opens its preview in the pane. A
+            // full message page would replace the mailbox view.
+            if (($data['action'] ?? '') === 'show' && !empty($data['uid']) && preg_match('/^\d+$/', (string) $data['uid'])) {
+                $params['_uid'] = (int) $data['uid'];
+            }
+        }
+
+        return $this->withAppUrl($this->roundcube->url($account, $params));
+    }
+
+    /**
+     * Remember the view shown in an account's mailbox (folder and open message),
+     * so switching away and back (or restarting) restores it.
+     */
+    public function rememberMailbox(Request $request, Account $account)
+    {
+        $data = $request->validate([
+            'mailbox' => ['required', 'string', 'max:190'],
+            'action' => ['nullable', 'string', 'max:40'],
+            'uid' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        Setting::set('mailbox_state.' . $account->getKey(), json_encode([
+            'mailbox' => $data['mailbox'],
+            'action' => $data['action'] ?? '',
+            'uid' => $data['uid'] ?? '',
+        ]));
+
+        return response()->noContent();
+    }
+
     public function account(Request $request, Account $account)
     {
         session(['current_account_id' => $account->getKey()]);
 
         if ($request->header('X-NativePHP-Partial')) {
             return response()->json([
-                'iframe_url' => $this->withAppUrl($this->roundcube->url($account)),
+                'iframe_url' => $this->mailboxUrl($account),
             ]);
         }
 
@@ -523,7 +568,7 @@ class ShellController extends Controller
     protected function render(RoundcubeManager $roundcube, Account $account, $accounts)
     {
         try {
-            $iframeUrl = $this->withAppUrl($roundcube->url($account));
+            $iframeUrl = $this->mailboxUrl($account);
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }

@@ -276,3 +276,60 @@
 
     setTimeout(post, 150);
 })();
+
+/* Report the folder shown in the mailbox view so the shell can restore it when
+   this account is opened again after switching away or restarting. */
+(function () {
+    'use strict';
+
+    let last = '';
+
+    // Report the view shown in this mailbox (folder and, when a message is open,
+    // its uid) so the shell restores exactly this view when the account is
+    // opened again after switching away or restarting.
+    const post = () => {
+        const env = window.rcmail && window.rcmail.env;
+
+        if (!env || env.task !== 'mail' || !env.mailbox || window.parent === window) {
+            return;
+        }
+
+        // A message opened in the preview pane lives in the nested content frame,
+        // so its uid is read from that frame's own environment.
+        // Only the message currently shown in the preview pane counts; when the
+        // preview is closed or empty, report no message so a stale uid is not kept.
+        const preview = env.contentframe && document.getElementById(env.contentframe);
+        const previewEnv = preview && preview.contentWindow && preview.contentWindow.rcmail
+            ? preview.contentWindow.rcmail.env
+            : null;
+        const previewUid = previewEnv && previewEnv.action === 'preview' && previewEnv.uid
+            ? String(previewEnv.uid)
+            : '';
+
+        const state = {
+            mailbox: env.mailbox,
+            action: previewUid ? 'show' : '',
+            uid: previewUid,
+        };
+        const key = JSON.stringify(state);
+
+        if (key === last) {
+            return;
+        }
+
+        last = key;
+
+        window.parent.postMessage(Object.assign({ type: 'desktop-mailbox-state' }, state), '*');
+    };
+
+    const start = () => {
+        post();
+        setInterval(post, 3000);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();

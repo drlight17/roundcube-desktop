@@ -36,6 +36,51 @@ class DesktopShellTest extends TestCase
             ->assertSee('Work');
     }
 
+    public function test_mailbox_state_restores_the_open_message_and_folder(): void
+    {
+        $account = $this->account('Work');
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('url')->andReturnUsing(
+                fn ($account, array $params = []) => 'http://127.0.0.1:1234/?' . http_build_query($params)
+            );
+        });
+
+        $this->postJson(route('desktop.account.mailbox_state', ['account' => $account]), [
+            'mailbox' => 'Sent',
+            'action' => 'show',
+            'uid' => '42',
+        ])->assertNoContent();
+
+        $this->get(route('desktop.account', ['account' => $account]))
+            ->assertOk()
+            ->assertSee('_mbox=Sent', false)
+            ->assertDontSee('_action=show', false)
+            ->assertSee('_uid=42', false);
+    }
+
+    public function test_mailbox_state_restores_only_the_folder_when_no_message_is_open(): void
+    {
+        $account = $this->account('Work');
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('url')->andReturnUsing(
+                fn ($account, array $params = []) => 'http://127.0.0.1:1234/?' . http_build_query($params)
+            );
+        });
+
+        $this->postJson(route('desktop.account.mailbox_state', ['account' => $account]), [
+            'mailbox' => 'Drafts',
+            'action' => 'list',
+            'uid' => '',
+        ])->assertNoContent();
+
+        $this->get(route('desktop.account', ['account' => $account]))
+            ->assertOk()
+            ->assertSee('_mbox=Drafts', false)
+            ->assertDontSee('_uid=', false);
+    }
+
     public function test_status_endpoint_returns_unread_totals(): void
     {
         $this->account('Work', 3);
