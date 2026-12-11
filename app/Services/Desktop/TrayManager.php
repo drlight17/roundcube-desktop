@@ -5,6 +5,7 @@ namespace App\Services\Desktop;
 use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
 use App\Events\Desktop\OpenSetup;
+use App\Events\Desktop\ClearLatestNotifications;
 use App\Events\Desktop\PollNow;
 use App\Events\Desktop\ShowLatestNotification;
 use App\Events\Desktop\SwitchAccount;
@@ -160,6 +161,9 @@ class TrayManager
 
         if ($latest === []) {
             $latest[] = Menu::label(__('app.tray.latest_empty'))->disabled();
+        } else {
+            $latest[] = Menu::separator();
+            $latest[] = Menu::label(__('app.tray.latest_clear'))->event(ClearLatestNotifications::class);
         }
 
         $items[] = Menu::make(...$latest)->label(__('app.tray.latest'));

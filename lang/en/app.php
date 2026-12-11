@@ -331,6 +331,7 @@ return [
         'check_now' => 'Check mail now',
         'latest' => 'Latest notifications',
         'latest_empty' => 'No notifications yet',
+        'latest_clear' => 'Clear notifications',
         'settings' => 'Settings…',
         'about' => 'About Roundcube Desktop',
         'quit' => 'Quit Roundcube Desktop',

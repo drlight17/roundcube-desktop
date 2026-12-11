@@ -20,6 +20,34 @@ esac
 
 info "Detected OS: $OS"
 
+# --- Windows prerequisites via Chocolatey -----------------------------------
+choco_cmd() {
+    if have choco.exe; then command -v choco.exe; elif have choco; then command -v choco; fi
+}
+
+if [ "$OS" = "windows" ]; then
+    if [ -z "$(choco_cmd)" ] && have powershell.exe; then
+        info "Chocolatey not found; installing it first (may show a UAC prompt)"
+        powershell.exe -NoProfile -Command "Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))" || true
+    fi
+
+    # Chocolatey shims live here; make them visible in this Git Bash session.
+    export PATH="/c/ProgramData/chocolatey/bin:/c/Program Files/nodejs:/c/ProgramData/ComposerSetup/bin:$PATH"
+    hash -r || true
+
+    CH="$(choco_cmd)"
+
+    if [ -n "$CH" ]; then
+        info "Installing Windows dependencies with Chocolatey (PHP, Composer, Node.js, Git)"
+        # Run from an elevated shell (Administrator) if Chocolatey needs it.
+        "$CH" install -y --no-progress php composer nodejs-lts git || \
+            warn "Chocolatey install reported an error; continuing with the checks below."
+        hash -r || true
+    else
+        warn "Chocolatey is unavailable; falling back to php.new and winget where possible."
+    fi
+fi
+
 # --- PHP 8.3+ ---------------------------------------------------------------
 php_ok() {
     have php && php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);' >/dev/null 2>&1
@@ -70,8 +98,13 @@ if ! node_ok; then
         brew install node
     elif [ "$OS" = "linux" ] && have apt-get; then
         warn "Run: sudo apt-get install -y nodejs npm   (then rerun this script)"
-    elif [ "$OS" = "windows" ] && have winget.exe; then
-        winget.exe install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+    elif [ "$OS" = "windows" ]; then
+        if [ -n "$(choco_cmd)" ]; then
+            "$(choco_cmd)" install -y --no-progress nodejs-lts || true
+            hash -r || true
+        elif have winget.exe; then
+            winget.exe install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+        fi
     fi
     node_ok || fail "Install Node.js 18+ from https://nodejs.org and rerun this script."
 fi

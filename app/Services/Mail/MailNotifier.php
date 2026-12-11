@@ -38,7 +38,14 @@ class MailNotifier
         $preview = $this->preview($message);
         $body = $account->name . ' — ' . $subject . ($preview !== '' ? "\n" . $preview : '');
 
-        $reference = $this->reference($account, (int) $message->getUid(), $folder);
+        $reference = $this->reference(
+            $account,
+            (int) $message->getUid(),
+            $folder,
+            $subject,
+            $fromName,
+            (string) ($from?->mail ?? ''),
+        );
 
         $icon = $this->senderIconPath($account, (string) ($from?->mail ?? ''));
 
@@ -232,13 +239,22 @@ class MailNotifier
     /**
      * Reference carried back by the click and action events.
      */
-    public function reference(Account $account, int $uid, string $folder = 'INBOX'): string
-    {
-        return json_encode([
+    public function reference(
+        Account $account,
+        int $uid,
+        string $folder = 'INBOX',
+        ?string $subject = null,
+        ?string $sender = null,
+        ?string $senderEmail = null,
+    ): string {
+        return json_encode(array_filter([
             'account_id' => $account->getKey(),
             'uid' => $uid,
             'mailbox' => $folder,
-        ], JSON_THROW_ON_ERROR);
+            'subject' => $subject !== null && $subject !== '' ? $subject : null,
+            'sender' => $sender !== null && $sender !== '' ? $sender : null,
+            'sender_email' => $senderEmail !== null && $senderEmail !== '' ? $senderEmail : null,
+        ], fn ($value) => $value !== null), JSON_THROW_ON_ERROR);
     }
 
     protected function preview(Message $message): string

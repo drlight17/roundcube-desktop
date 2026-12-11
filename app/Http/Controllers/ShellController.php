@@ -247,9 +247,13 @@ class ShellController extends Controller
 
         $sender = \App\Support\MimeText::decode($data['sender'] ?? '');
 
+        // Never replace a real title with the placeholder when the client sends
+        // no subject (for example when the page title could not be read).
+        $title = $subject !== '' ? mb_substr($subject, 0, 80) : ($tab->title ?: __('app.tabs.no_subject'));
+
         $tab->forceFill([
-            'title' => $subject !== '' ? mb_substr($subject, 0, 80) : __('app.tabs.no_subject'),
-            'subtitle' => $sender !== '' ? mb_substr($sender, 0, 80) : null,
+            'title' => $title,
+            'subtitle' => $sender !== '' ? mb_substr($sender, 0, 80) : $tab->subtitle,
             'params' => $params,
         ])->save();
 

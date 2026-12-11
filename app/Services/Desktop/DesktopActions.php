@@ -150,14 +150,31 @@ class DesktopActions
             return;
         }
 
-        // Notifications open the message as a shell tab.
+        // Notifications open the message as a shell tab, labelled from the
+        // stored reference so it is not briefly "(no subject)".
         $tab = app(\App\Services\Desktop\TabManager::class)->openMessage(
             $account,
             (int) $payload['uid'],
             (string) ($payload['mailbox'] ?? 'INBOX'),
+            isset($payload['subject']) ? (string) $payload['subject'] : null,
+            isset($payload['sender']) ? (string) $payload['sender'] : null,
+            isset($payload['sender_email']) ? (string) $payload['sender_email'] : null,
         );
 
         $this->openMainWindow(route('desktop.tab', ['key' => $tab->key]));
+    }
+
+    /**
+     * Forget all stored latest notifications and rebuild the tray menu.
+     */
+    public function clearLatestNotifications(): void
+    {
+        try {
+            \App\Models\Setting::query()->where('key', 'like', 'notification.latest.%')->delete();
+            app(TrayManager::class)->refreshFromAccounts();
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function pollNow(): void

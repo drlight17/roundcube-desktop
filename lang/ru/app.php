@@ -331,6 +331,7 @@ return [
         'check_now' => 'Проверить почту сейчас',
         'latest' => 'Последние уведомления',
         'latest_empty' => 'Уведомлений пока нет',
+        'latest_clear' => 'Очистить уведомления',
         'settings' => 'Настройки…',
         'about' => 'О Roundcube Desktop',
         'quit' => 'Выйти из Roundcube Desktop',

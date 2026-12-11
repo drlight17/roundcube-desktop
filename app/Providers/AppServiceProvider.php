@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
 use App\Events\Desktop\OpenSetup;
+use App\Events\Desktop\ClearLatestNotifications;
 use App\Events\Desktop\PollNow;
 use App\Events\Desktop\ShowLatestNotification;
 use App\Events\Desktop\SwitchAccount;
@@ -61,6 +62,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(OpenAbout::class, fn () => app(DesktopActions::class)->openAbout());
         Event::listen(OpenSetup::class, fn () => app(DesktopActions::class)->openSetup());
         Event::listen(PollNow::class, fn () => app(DesktopActions::class)->pollNow());
+        Event::listen(ClearLatestNotifications::class, fn () => app(DesktopActions::class)->clearLatestNotifications());
         Event::listen(ShowLatestNotification::class, function (ShowLatestNotification $event) {
             $id = $event->item['id'] ?? null;
 
