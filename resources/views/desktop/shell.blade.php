@@ -1125,6 +1125,28 @@
                 if (event.key === 'Escape') {
                     closeTabMenu();
                 }
+
+                // Ctrl+Tab / Ctrl+Shift+Tab cycle through the open message tabs.
+                if (event.key === 'Tab' && event.ctrlKey && !event.altKey && !event.metaKey) {
+                    const keys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey);
+
+                    if (keys.length === 0) {
+                        return;
+                    }
+
+                    event.preventDefault();
+
+                    const current = tabbar?.dataset.active || '';
+                    const index = keys.indexOf(current);
+                    const step = event.shiftKey ? -1 : 1;
+                    const next = index === -1
+                        ? (step === 1 ? keys[0] : keys[keys.length - 1])
+                        : keys[(index + step + keys.length) % keys.length];
+
+                    if (next && next !== current) {
+                        activateTab(next);
+                    }
+                }
             });
 
                         const refreshStatus = async () => {
