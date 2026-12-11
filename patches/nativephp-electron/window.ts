@@ -349,7 +349,7 @@ router.post('/open', (req, res) => {
         kiosk,
     });
 
-    if ((process.env.NODE_ENV === 'development' || showDevTools === true) && showDevTools !== false) {
+    if (showDevTools === true) {
         window.webContents.openDevTools();
     }
 

@@ -1,5 +1,12 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
 import { app } from 'electron';
+import state from '../state.js';
+
+// Desktop branding: notification/app name and Windows app id.
+app.setName('Roundcube Desktop');
+if (process.platform === 'win32') {
+    app.setAppUserModelId('com.roundcube.desktop');
+}
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -205,3 +212,47 @@ router.post('/show-emoji-panel', (req, res) => {
 });
 
 export default router;
+
+// Give Linux notifications a proper app icon next to the app name.
+function ensureDesktopEntry() {
+    if (process.platform !== 'linux') {
+        return;
+    }
+
+    try {
+        const icon = state.icon;
+
+        if (!icon) {
+            return;
+        }
+
+        const ext = path.extname(icon) || '.png';
+        const icons = path.join(os.homedir(), '.local/share/icons/hicolor/256x256/apps');
+        fs.mkdirSync(icons, { recursive: true });
+        fs.copyFileSync(icon, path.join(icons, 'roundcube-desktop' + ext));
+
+        const dir = path.join(os.homedir(), '.local/share/applications');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(
+            path.join(dir, 'roundcube-desktop.desktop'),
+            '[Desktop Entry]\nType=Application\nName=Roundcube Desktop\nExec=false\nIcon=roundcube-desktop\nNoDisplay=true\nStartupWMClass=Roundcube Desktop\n',
+        );
+        app.setDesktopName('roundcube-desktop.desktop');
+    } catch (e) {
+        // Best effort only.
+    }
+}
+
+app.whenReady().then(() => {
+    // NativePHP sets the icon during bootstrap; retry until it is available.
+    let tries = 0;
+    const tick = () => {
+        if (state.icon) {
+            ensureDesktopEntry();
+        } else if (tries++ < 20) {
+            setTimeout(tick, 500);
+        }
+    };
+
+    tick();
+}).catch(() => {});

@@ -44,6 +44,7 @@ class DesktopActions
         }
 
         $window = Window::open('main')
+            ->showDevTools(false)
             ->title('Roundcube Desktop')
             ->width(1280)
             ->height(860)

@@ -216,7 +216,7 @@ router.post('/open', (req, res) => {
         autoHideMenuBar }, (process.platform === 'linux' ? { icon: state.icon } : {})), { webPreferences: mergePreferences(webPreferences), fullscreen,
         fullscreenable,
         kiosk }));
-    if ((process.env.NODE_ENV === 'development' || showDevTools === true) && showDevTools !== false) {
+    if (showDevTools === true) {
         window.webContents.openDevTools();
     }
     enable(window.webContents);
