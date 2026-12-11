@@ -366,7 +366,23 @@ class desktop_auth extends rcube_plugin
             $_GET['_desktop_target'] = $target;
         }
 
-        if (!$this->isAuthorizedRequest() || !empty($_SESSION['user_id'])) {
+        if (!$this->isAuthorizedRequest()) {
+            return $args;
+        }
+
+        // A desktop token means the session can be opened directly, without an
+        // IMAP login handshake. Online this uses the real password; offline the
+        // storage calls fail fast and show the connection error in the UI.
+        if (!empty($_SESSION['user_id'])) {
+            return $args;
+        }
+
+        if ($this->openDesktopSession()) {
+            // Roundcube already forced the task to "login" because no session
+            // existed. Restore the task the iframe actually asked for.
+            $args['task'] = \rcube_utils::get_input_string('_task', \rcube_utils::INPUT_GPC) ?: 'mail';
+            $args['action'] = \asciiwords(\rcube_utils::get_input_string('_action', \rcube_utils::INPUT_GPC));
+
             return $args;
         }
 
@@ -376,6 +392,91 @@ class desktop_auth extends rcube_plugin
         $args['action'] = 'login';
 
         return $args;
+    }
+
+    /**
+     * @return array{0: string, 1: int, 2: string|bool}
+     */
+    private function imapEndpoint(): array
+    {
+        $raw = (string) $this->rc->config->get('imap_host', '');
+        [$host, $scheme, $port] = \rcube_utils::parse_host_uri($raw, 143, 993);
+        $ssl = in_array($scheme, ['ssl', 'imaps', 'tls'], true) ? $scheme : false;
+
+        return [(string) $host, (int) $port, $ssl];
+    }
+
+    /**
+     * Create or reuse the local user and set the session the way rcmail::login()
+     * does, using the account password from the environment when present. This
+     * avoids the IMAP login round trip, so opening an account is fast and works
+     * with a cached interface when the mail server is down.
+     */
+    private function openDesktopSession(): bool
+    {
+        $username = trim((string) ($this->auth['user'] ?? ''));
+
+        // Roundcube stores usernames lowercased when login_lc is on (the default).
+        if ($this->rc->config->get('login_lc', 2)) {
+            $username = mb_strtolower($username);
+        }
+
+        [$host, $port, $scheme] = $this->imapEndpoint();
+
+        if ($username === '' || $host === '') {
+            return false;
+        }
+
+        try {
+            $user = \rcube_user::query($username, $host);
+
+            if (!$user && $this->rc->config->get('auto_create_user')) {
+                $user = \rcube_user::create($username, $host);
+            }
+
+            if (!$user || !$user->ID) {
+                return false;
+            }
+
+            $password = getenv('DESKTOP_IMAP_PASSWORD');
+            $password = is_string($password) ? $password : (string) ($this->auth['pass'] ?? '');
+
+            $this->rc->set_user($user);
+
+            $_SESSION['user_id'] = $user->ID;
+            $_SESSION['username'] = $user->data['username'];
+            $_SESSION['storage_host'] = $host;
+            $_SESSION['storage_port'] = $port;
+            $_SESSION['storage_ssl'] = $scheme;
+
+            // Offline there is no IMAP connection to learn the hierarchy delimiter
+            // from, and an empty delimiter makes the folder tree crash. Seed the
+            // common "/" only when nothing is known; an online login overwrites it
+            // with the server's real delimiter.
+            if (empty($_SESSION['imap_delimiter'])) {
+                $_SESSION['imap_delimiter'] = '/';
+                $_SESSION['imap_namespace'] = $_SESSION['imap_namespace'] ?? [
+                    'personal' => [['', '/']],
+                    'other' => null,
+                    'shared' => null,
+                    'prefix_in' => '',
+                    'prefix_out' => '',
+                ];
+            }
+            $_SESSION['password'] = $this->rc->encrypt($password);
+            $_SESSION['login_time'] = time();
+
+            // The session auth cookie is checked on every request; a manual
+            // session must create it, otherwise Roundcube kills the session and
+            // shows "session expired".
+            if ($this->rc->session) {
+                $this->rc->session->set_auth_cookie();
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**

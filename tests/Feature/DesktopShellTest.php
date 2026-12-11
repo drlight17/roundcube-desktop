@@ -23,7 +23,7 @@ class DesktopShellTest extends TestCase
 
         $this->mock(RoundcubeManager::class, function ($mock) {
             // Once for the iframe URL, once for the session warm-up request.
-            $mock->shouldReceive('url')->twice()->andReturn('http://127.0.0.1:1234/?_desktop_token=abc');
+            $mock->shouldReceive('url')->once()->andReturn('http://127.0.0.1:1234/?_desktop_token=abc');
         });
 
         $this->get(route('desktop.account', ['account' => $account]))

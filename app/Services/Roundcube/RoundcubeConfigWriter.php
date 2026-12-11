@@ -32,6 +32,25 @@ class RoundcubeConfigWriter
             'db_persistent' => false,
             'db_max_retries' => 3,
             'des_key' => $this->desKey($account),
+            // Cache mail lists and message bodies in the account database, so the
+            // mailbox stays usable and fast when the mail server is slow or down.
+            'imap_cache' => 'db',
+            'messages_cache' => 'db',
+            'imap_cache_ttl' => '10d',
+            // Fail storage operations quickly so a dead server shows the error.
+            'imap_timeout' => 5,
+            // Let the plugin create the local user for an offline desktop session.
+            'auto_create_user' => true,
+            // Native PHP file sessions: with several iframes loading at once,
+            // SQLite session writes lose to locks and the session never persists.
+            'session_storage' => 'php',
+            'session_lifetime' => 86400,
+            // Every account runs on 127.0.0.1 with a different port, but cookies are
+            // not port-scoped. Per-account cookie names stop one account's iframe
+            // from overwriting another account's session cookie.
+            'session_name' => 'roundcube_sessid_' . $account->getKey(),
+            'session_auth_name' => 'roundcube_sessauth_' . $account->getKey(),
+            'messages_cache_ttl' => '10d',
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),
             'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),

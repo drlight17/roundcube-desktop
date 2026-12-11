@@ -442,6 +442,12 @@ class ShellController extends Controller
      */
     protected function warmSession(Account $account): void
     {
+        // Warming logs in over IMAP; with a dead server that means several long
+        // timeouts. Skip it so the shell and the offline page load immediately.
+        if (!$this->imapReachable($account)) {
+            return;
+        }
+
         try {
             $base = null;
             $path = '/';
@@ -464,6 +470,30 @@ class ShellController extends Controller
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * Fast TCP probe of the account's IMAP server, with a short timeout.
+     */
+    protected function imapReachable(Account $account): bool
+    {
+        $host = trim((string) $account->imap_host);
+
+        if ($host === '') {
+            return false;
+        }
+
+        $remote = ($account->imapScheme() === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . (int) $account->imap_port;
+        $context = stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $socket = @stream_socket_client($remote, $errno, $errstr, 2, STREAM_CLIENT_CONNECT, $context);
+
+        if ($socket === false) {
+            return false;
+        }
+
+        @fclose($socket);
+
+        return true;
     }
 
     /**

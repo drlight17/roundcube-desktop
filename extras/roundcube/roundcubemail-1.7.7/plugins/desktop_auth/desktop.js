@@ -25,6 +25,41 @@
         return true;
     };
 
+    // A storage connection failure stays on screen until the mailbox recovers,
+    // instead of vanishing after the usual short timeout.
+    const patchStickyConnectionErrors = () => {
+        const rc = window.rcmail;
+
+        if (!rc || typeof rc.display_message !== 'function' || rc.__desktopStickyPatched) {
+            return Boolean(rc?.__desktopStickyPatched);
+        }
+
+        const original = rc.display_message;
+
+        rc.display_message = function (msg, type, timeout, key) {
+            const text = String(msg || '');
+            const isConnectionError = /storageerror|storage server|connection to [^ ]+ failed|imap[^.]*(fail|unavailable)/i.test(text)
+                || /storage server failed/i.test(text);
+
+            if (isConnectionError && (!type || type === 'error' || type === 'warning')) {
+                // 24 days: effectively until the user reloads or the server recovers.
+                return original.call(this, msg, type || 'error', 2147483647, key || 'desktop-connection-error');
+            }
+
+            return original.apply(this, arguments);
+        };
+
+        rc.__desktopStickyPatched = true;
+
+        return true;
+    };
+
+    if (!patchStickyConnectionErrors()) {
+        document.addEventListener('DOMContentLoaded', patchStickyConnectionErrors);
+        setTimeout(patchStickyConnectionErrors, 100);
+        setTimeout(patchStickyConnectionErrors, 500);
+    }
+
     if (!patchPopupWarning()) {
         document.addEventListener('DOMContentLoaded', patchPopupWarning);
         setTimeout(patchPopupWarning, 100);

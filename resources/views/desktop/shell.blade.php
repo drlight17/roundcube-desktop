@@ -95,6 +95,7 @@
                     src="{{ $iframeUrl }}"
                     title="Roundcube Webmail"
                     allow="clipboard-read; clipboard-write; notifications"
+                    data-panel-key="{{ ($activeTabKey ?? '') !== '' ? $activeTabKey : 'account:' . $currentAccount->getKey() }}"
                 ></iframe>
             </div>
         </div>
@@ -307,7 +308,21 @@
                 });
 
                 menu.querySelectorAll('[data-account-link], .desktop-account-add').forEach((link) => {
-                    link.addEventListener('click', () => window.showPageLoader?.());
+                    link.addEventListener('click', (event) => {
+                        // Account links switch in place so their cached frames are
+                        // reused instantly; only the add-account link navigates.
+                        if (link.classList.contains('desktop-account-add') || !link.dataset.accountLink) {
+                            window.showPageLoader?.();
+
+                            return;
+                        }
+
+                        event.preventDefault();
+
+                        const id = new URL(link.href, window.location.href).pathname.split('/').pop();
+                        closeAccountsMenu();
+                        showMailbox(id);
+                    });
                 });
             };
 
@@ -439,15 +454,64 @@
             const beginNav = () => ++navSeq;
             const isCurrentNav = (token) => token === navSeq;
 
-            const switchIframe = (iframeUrl, token = navSeq) => new Promise((resolve) => {
-                if (!webmailFrame) {
+            // Every account mailbox and every tab keeps its own iframe. Switching
+            // shows the cached frame at once (no reload, no loader), and a frame
+            // whose server goes away keeps its last rendered interface.
+            const webmailContainer = document.querySelector('.webmail');
+            const panels = new Map();
+            let activePanelKey = webmailFrame?.dataset?.panelKey || '';
+
+            Array.from(webmailContainer?.querySelectorAll('iframe') || []).forEach((frame) => {
+                if (frame.dataset.panelKey) {
+                    panels.set(frame.dataset.panelKey, frame);
+                }
+            });
+
+            const showPanel = (frame) => {
+                Array.from(webmailContainer?.querySelectorAll('iframe') || []).forEach((item) => {
+                    item.style.display = item === frame ? 'block' : 'none';
+                });
+
+                activePanelKey = frame.dataset.panelKey || activePanelKey;
+            };
+
+            const removePanel = (key) => {
+                const frame = panels.get(key);
+
+                if (!frame) {
+                    return;
+                }
+
+                if (frame === panels.get(activePanelKey)) {
+                    activePanelKey = '';
+                }
+
+                frame.remove();
+                panels.delete(key);
+            };
+
+            const activeFrame = () => panels.get(activePanelKey) || null;
+
+            // Switch to key's frame, creating it at url when it does not exist yet.
+            const switchIframe = (key, iframeUrl, token = navSeq) => new Promise((resolve) => {
+                if (!webmailContainer) {
                     resolve();
 
                     return;
                 }
 
                 if (!isCurrentNav(token)) {
-                    // A newer action already took over; do nothing to the frame.
+                    resolve();
+
+                    return;
+                }
+
+                const cached = panels.get(key);
+
+                if (cached) {
+                    // Already rendered once: show instantly, no reload, no wait.
+                    showPanel(cached);
+                    window.hidePageLoader?.();
                     resolve();
 
                     return;
@@ -455,17 +519,23 @@
 
                 window.showPageLoader?.();
 
-                // Stop the previous pending switch: resolve it but keep the loader,
-                // because the new switch now owns it.
                 if (pendingSwitch) {
                     pendingSwitch.supersede();
                     pendingSwitch = null;
                 }
 
+                const frame = document.createElement('iframe');
+                frame.title = 'Roundcube Webmail';
+                frame.setAttribute('allow', 'clipboard-read; clipboard-write; notifications');
+                frame.dataset.panelKey = key;
+                frame.style.display = 'none';
+                webmailContainer.appendChild(frame);
+                panels.set(key, frame);
+
                 let done = false;
                 let timer = null;
                 const cleanup = () => {
-                    webmailFrame.removeEventListener('load', onLoad);
+                    frame.removeEventListener('load', onLoad);
 
                     if (timer !== null) {
                         clearTimeout(timer);
@@ -489,13 +559,19 @@
 
                     resolve();
                 };
-                const onLoad = () => settle(true);
+                const onLoad = () => {
+                    showPanel(frame);
+                    settle(true);
+                };
 
                 pendingSwitch = { token, supersede: () => settle(false) };
-                timer = setTimeout(() => settle(true), 15000);
+                timer = setTimeout(() => {
+                    showPanel(frame);
+                    settle(true);
+                }, 15000);
 
-                webmailFrame.addEventListener('load', onLoad);
-                webmailFrame.src = iframeUrl;
+                frame.addEventListener('load', onLoad);
+                frame.src = iframeUrl;
             });
 
             const rememberHistory = (path) => {
@@ -596,7 +672,7 @@
                         syncAccountToggle();
                     }
                     rememberHistory('/tabs/' + encodeURIComponent(key));
-                    await switchIframe(data.url, token);
+                    await switchIframe(key, data.url, token);
                 } catch (error) {
                     window.location.href = '/tabs/' + encodeURIComponent(key);
                 }
@@ -623,7 +699,7 @@
                     }
 
                     if (data.iframe_url) {
-                        await switchIframe(data.iframe_url, token);
+                        await switchIframe('account:' + String(accountId), data.iframe_url, token);
                     }
                 } catch (error) {
                     if (isCurrentNav(token)) {
@@ -648,6 +724,7 @@
                     closedTabs = data.closed || closedTabs;
                     const wasActive = tabbar?.dataset.active === key;
 
+                    removePanel(key);
                     replaceTabs(data.tabs, wasActive ? '' : (tabbar?.dataset.active || ''));
 
                     if (wasActive) {
@@ -674,6 +751,14 @@
 
                 const data = await response.json();
                 closedTabs = data.closed || [];
+                const keep = new Set(Array.from(data.tabs || []).map((tab) => tab.key));
+
+                Array.from(panels.keys()).forEach((panelKey) => {
+                    if (!panelKey.startsWith('account:') && !keep.has(panelKey)) {
+                        removePanel(panelKey);
+                    }
+                });
+
                 replaceTabs(data.tabs, key);
                 await activateTab(key);
             };
@@ -954,7 +1039,7 @@
 
                     replaceTabs(data.tabs, data.tab.key);
                     rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                    await switchIframe(data.iframe_url, token);
+                    await switchIframe(data.tab.key, data.iframe_url, token);
                 } catch (error) {
                     // The message can still be opened from the list.
                 }
@@ -1053,7 +1138,7 @@
 
                     updateAccountSwitcher(data.accounts || [], data.display || {});
 
-                    webmailFrame?.contentWindow?.postMessage({
+                    activeFrame()?.contentWindow?.postMessage({
                         type: 'desktop-accounts',
                         accounts: data.accounts,
                         display: data.display,
