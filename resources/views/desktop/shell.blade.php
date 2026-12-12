@@ -177,7 +177,29 @@
                     return;
                 }
 
+                if (data.type === 'desktop-drag-start') {
+                    dragActive = true;
+                    dragCount = Math.max(1, Number(data.count) || 1);
+                    dragSubject = String(data.subject || '');
+                    document.body.classList.add('message-dragging');
+
+                    return;
+                }
+
+                if (data.type === 'desktop-drag-position') {
+                    updateDragPreview(data, event.source);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-drag-end') {
+                    endDragPreview();
+
+                    return;
+                }
+
                 if (data.type === 'desktop-drag-message' && (Array.isArray(data.messages) || data.uid)) {
+                    endDragPreview();
                     handleMessageDragDrop(data, event.source);
 
                     return;
@@ -596,6 +618,64 @@
             };
 
             const activeFrame = () => panels.get(activePanelKey) || null;
+
+            // While messages are dragged over the tab bar, show a temporary tab
+            // with the drop animation and a grabbing cursor.
+            let dragPreview = null;
+            let dragActive = false;
+            let dragCount = 1;
+            let dragSubject = '';
+
+            const clearDragPreview = () => {
+                dragPreview?.remove();
+                dragPreview = null;
+                tabbar?.classList.remove('drag-over');
+            };
+
+            const showDragPreview = () => {
+                if (!tabbarTabs || dragPreview) {
+                    return;
+                }
+
+                dragPreview = document.createElement('span');
+                dragPreview.className = 'tab tab-drop-preview';
+                dragPreview.textContent = dragCount > 1 ? `+${dragCount}` : '+';
+                dragPreview.title = dragSubject;
+                tabbarTabs.appendChild(dragPreview);
+                tabbar?.classList.add('drag-over');
+            };
+
+            const updateDragPreview = (data, source) => {
+                if (!dragActive) {
+                    return;
+                }
+
+                const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === source);
+
+                if (!sender) {
+                    return;
+                }
+
+                const rect = sender[1].getBoundingClientRect();
+                const pointX = rect.left + Number(data.x);
+                const pointY = rect.top + Number(data.y);
+                const tabsRect = tabbar?.getBoundingClientRect();
+                const over = tabsRect
+                    && pointX >= tabsRect.left && pointX <= tabsRect.right
+                    && pointY >= tabsRect.top && pointY <= tabsRect.bottom;
+
+                if (over) {
+                    showDragPreview();
+                } else {
+                    clearDragPreview();
+                }
+            };
+
+            const endDragPreview = () => {
+                dragActive = false;
+                document.body.classList.remove('message-dragging');
+                clearDragPreview();
+            };
 
             // Switch to key's frame, creating it at url when it does not exist yet.
             const switchIframe = (key, iframeUrl, token = navSeq) => new Promise((resolve) => {

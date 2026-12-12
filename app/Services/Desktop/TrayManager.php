@@ -12,6 +12,7 @@ use App\Events\Desktop\SwitchAccount;
 use App\Events\Desktop\ToggleWindow;
 use App\Models\Account;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Native\Desktop\Facades\App;
 use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\MenuBar;
@@ -150,8 +151,7 @@ class TrayManager
                     continue;
                 }
 
-                $title = (string) \Illuminate\Support\Str::limit((string) $stored['title'], 42, '…');
-                $latest[] = Menu::label($account->name . ' — ' . $title)
+                $latest[] = Menu::label($this->latestNotificationLabel($account, $stored))
                     ->id('notification:' . $account->getKey())
                     ->event(ShowLatestNotification::class);
             }
@@ -174,6 +174,28 @@ class TrayManager
         $items[] = Menu::quit(__('app.tray.quit'));
 
         return Menu::make(...$items);
+    }
+
+    /**
+     * Tray label for the last notification: the account's email and the
+     * cropped message subject.
+     *
+     * @param  array{title?: string, body?: string}  $stored
+     */
+    protected function latestNotificationLabel(Account $account, array $stored): string
+    {
+        $email = trim((string) $account->email) ?: (string) $account->name;
+
+        // The stored body starts with the subject, followed by a preview line.
+        $subject = trim((string) strtok((string) ($stored['body'] ?? ''), "\n"));
+
+        if ($subject === '') {
+            $subject = (string) ($stored['title'] ?? '');
+        }
+
+        $subject = $subject !== '' ? (string) Str::limit($subject, 42, '...') : __('app.tray.latest_empty');
+
+        return $email . ' — ' . $subject;
     }
 
     protected function runKey(): string

@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Services\Desktop\TrayIcon;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
+use App\Models\Account;
 use Illuminate\Support\Facades\Cache;
 use ReflectionProperty;
 use Tests\TestCase;
@@ -49,6 +50,21 @@ class TrayManagerTest extends TestCase
         $this->assertSame([1, 2], $tray->createdCalls, 'A new Electron run should create its own tray.');
     }
 
+    public function test_latest_notification_label_uses_the_account_email_and_cropped_subject(): void
+    {
+        $tray = $this->tray();
+        $account = new Account(['name' => 'Work', 'email' => 'work@example.com']);
+
+        $label = $tray->latestLabel($account, [
+            'title' => 'Work',
+            'body' => "A very long message subject that must be cropped for the tray menu\nPreview text",
+        ]);
+
+        $this->assertStringContainsString('work@example.com — A very long message subject', $label);
+        $this->assertStringEndsWith('...', $label);
+        $this->assertStringNotContainsString("\n", $label);
+    }
+
     protected function tray(): TrayManager
     {
         return new class(new TrayIcon(), new UnreadPreferences()) extends TrayManager
@@ -56,6 +72,11 @@ class TrayManagerTest extends TestCase
             public array $createdCalls = [];
 
             public array $refreshedCalls = [];
+
+            public function latestLabel(Account $account, array $stored): string
+            {
+                return $this->latestNotificationLabel($account, $stored);
+            }
 
             protected function createMenuBar(int $unread, bool $showTray = true): void
             {

@@ -396,16 +396,80 @@
         return;
     }
 
+    let lastMove = 0;
+
+    const selectedMessages = () => {
+        const list = rcmail.message_list;
+
+        if (!list || typeof list.get_selection !== 'function') {
+            return [];
+        }
+
+        const meta = rcmail.env?.desktop_tab_meta || {};
+
+        return list.get_selection().map((uid) => {
+            const item = meta[String(uid)] || {};
+
+            return {
+                uid: Number(uid),
+                subject: item.subject || undefined,
+                sender: item.sender || undefined,
+                senderEmail: item.email || undefined,
+            };
+        });
+    };
+
     const attach = () => {
         const list = rcmail.message_list;
 
-        if (!list || list.desktopDragReporting) {
-            return;
+        if (!list) {
+            return false;
+        }
+
+        if (list.desktopDragReporting) {
+            return true;
         }
 
         list.desktopDragReporting = true;
 
+        list.addEventListener('dragstart', () => {
+            document.body.style.cursor = 'grabbing';
+
+            const messages = selectedMessages();
+
+            window.parent.postMessage({
+                type: 'desktop-drag-start',
+                count: messages.length,
+                subject: messages[0]?.subject || undefined,
+            }, '*');
+        });
+
+        list.addEventListener('dragmove', (event) => {
+            if (!event || event.changedTouches || event.touches) {
+                return;
+            }
+
+            const now = Date.now();
+
+            if (now - lastMove < 60) {
+                return;
+            }
+
+            lastMove = now;
+
+            const x = Number(event.clientX);
+            const y = Number(event.clientY);
+
+            if (Number.isFinite(x) && Number.isFinite(y)) {
+                window.parent.postMessage({ type: 'desktop-drag-position', x, y }, '*');
+            }
+        });
+
         list.addEventListener('dragend', (event) => {
+            document.body.style.cursor = '';
+
+            window.parent.postMessage({ type: 'desktop-drag-end' }, '*');
+
             // Touch drags and keyboard cancels have no pointer position.
             if (!event || event.changedTouches || event.touches) {
                 return;
@@ -423,17 +487,7 @@
                 return;
             }
 
-            const meta = rcmail.env?.desktop_tab_meta || {};
-            const messages = list.get_selection().map((uid) => {
-                const item = meta[String(uid)] || {};
-
-                return {
-                    uid: Number(uid),
-                    subject: item.subject || undefined,
-                    sender: item.sender || undefined,
-                    senderEmail: item.email || undefined,
-                };
-            });
+            const messages = selectedMessages();
 
             if (!messages.length) {
                 return;
@@ -447,6 +501,8 @@
                 y,
             }, '*');
         });
+
+        return true;
     };
 
     attach();

@@ -711,6 +711,27 @@
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
+        .tab.tab-drop-preview {
+            justify-content: center;
+            border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+            background: rgba(59, 130, 246, .08);
+            color: var(--muted);
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(-6px) scale(.92);
+            animation: tab-drop-in 160ms ease-out forwards;
+        }
+
+        @keyframes tab-drop-in {
+            to { opacity: .95; transform: translateY(0) scale(1); }
+        }
+
+        .tabbar.drag-over,
+        .tabbar.drag-over * { cursor: grabbing !important; }
+
+        .message-dragging,
+        .message-dragging * { cursor: grabbing !important; }
+
         .tab-title {
             flex: 1;
             min-width: 0;
