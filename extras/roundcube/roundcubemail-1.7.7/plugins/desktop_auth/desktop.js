@@ -118,28 +118,27 @@
     }
 
     let closing = false;
-    let navConfirmed = false;
 
-    // Roundcube moves del to Trash and handles Shift+Delete as a permanent
-    // removal (with the usual confirmation). Close the tab after success.
+    const isDeleteResponse = (response) => Boolean(response && (response.action === 'move' || response.action === 'delete'));
+
+    const failedResponse = (response) => /display_message\([^)]*,\s*["']error["']/.test(String(response?.exec || ''));
+
+    // Roundcube moves Del to Trash and handles Shift+Delete as a permanent
+    // removal. Close the tab after a successful move/delete response.
     const finish = (args) => {
         if (!closing) {
             return;
         }
 
+        const response = args?.response;
+
+        if (!isDeleteResponse(response)) {
+            return;
+        }
+
         closing = false;
 
-        const exec = String(args?.response?.exec || '');
-
-        // A failed move/delete only shows an error; a successful one refreshes
-        // the view by showing the next message or listing the mailbox.
-        const refreshed = navConfirmed
-            || /command\("show_message"/.test(exec)
-            || /command\("command","list"\)/.test(exec);
-
-        navConfirmed = false;
-
-        if (!refreshed) {
+        if (failedResponse(response)) {
             return;
         }
 
@@ -148,15 +147,21 @@
 
     const beginDelete = () => {
         closing = true;
-        navConfirmed = false;
+
+        // Delete the current message, never ask the server for the next one.
+        if (rcmail.env) {
+            rcmail.env.display_next = false;
+            rcmail.env.next_uid = '';
+        }
+
         window.setTimeout(() => {
             closing = false;
         }, 300000);
     };
 
     // Keep the current message visible while the request is in flight; the tab
-    // is closed as soon as Roundcube confirms, so no next/previous message
-    // should be loaded in the meantime.
+    // is closed as soon as Roundcube confirms, so no next/previous message and
+    // no mailbox list should be loaded in the tab in the meantime.
     const suppressNavigation = (args) => {
         if (!closing) {
             return;
@@ -164,16 +169,13 @@
 
         const response = args?.response;
 
-        if (!response || typeof response.exec !== 'string') {
+        if (!isDeleteResponse(response) || typeof response.exec !== 'string') {
             return;
         }
 
-        navConfirmed = /command\("show_message"/.test(response.exec)
-            || /command\("command","list"\)/.test(response.exec);
-
         response.exec = response.exec
-            .replace(/rcmail\.command\("show_message"[^;]*;\s*/g, '')
-            .replace(/rcmail\.command\("command","list"\);\s*/g, '');
+            .replace(/rcmail\.show_message\([^;]*;\s*/g, '')
+            .replace(/rcmail\.command\("list"\);\s*/g, '');
     };
 
     const remove = (permanent) => {
@@ -192,10 +194,48 @@
     };
 
     if (isTab) {
-        rcmail.addEventListener('responsebeforemove', suppressNavigation);
-        rcmail.addEventListener('responsebeforedelete', suppressNavigation);
-        rcmail.addEventListener('responseaftermove', finish);
-        rcmail.addEventListener('responseafterdelete', finish);
+        // Deleting from the tab toolbar or context menu must close the tab too,
+        // not only the Del key handled above, and must not load the next mail.
+        const deleteMessages = rcmail.delete_messages;
+        rcmail.delete_messages = function (event) {
+            // A Shift+Delete delete opens a confirmation first; only mark the
+            // deletion once its removal request is actually issued.
+            if (!(event && event.shiftKey)) {
+                beginDelete();
+            }
+
+            return deleteMessages.apply(this, arguments);
+        };
+
+        const removeMessages = rcmail.permanently_remove_messages;
+        rcmail.permanently_remove_messages = function () {
+            beginDelete();
+
+            return removeMessages.apply(this, arguments);
+        };
+
+        // Last-resort guard: the delete response must not navigate the tab even
+        // if its commands were not stripped for some reason.
+        const showMessage = rcmail.show_message;
+        rcmail.show_message = function () {
+            if (closing) {
+                return false;
+            }
+
+            return showMessage.apply(this, arguments);
+        };
+
+        const command = rcmail.command;
+        rcmail.command = function (name) {
+            if (closing && name === 'list') {
+                return false;
+            }
+
+            return command.apply(this, arguments);
+        };
+
+        rcmail.addEventListener('responsebefore', suppressNavigation);
+        rcmail.addEventListener('responseafter', finish);
 
         // The shell handles Delete when its own chrome has focus instead of the
         // webmail iframe, so accept the request from the parent window too.
