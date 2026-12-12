@@ -175,12 +175,28 @@
         };
     }
 
+    // An open dialog or popup menu owns the Enter key (confirm an action,
+    // choose a menu entry), so it must not open the selected message as a tab.
+    const dialogOwnsEnter = (event) => {
+        if (event.target?.closest?.('.ui-dialog, .popover, .popupmenu')) {
+            return true;
+        }
+
+        const visible = (element) => Boolean(element.offsetWidth || element.offsetHeight || element.getClientRects().length);
+
+        return Array.from(document.querySelectorAll('.ui-dialog, .ui-widget-overlay, .popover, .popover-overlay, .popupmenu')).some(visible);
+    };
+
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) {
             return;
         }
 
         if (event.target.closest('input, textarea, select, [contenteditable="true"]')) {
+            return;
+        }
+
+        if (dialogOwnsEnter(event)) {
             return;
         }
 
