@@ -96,6 +96,86 @@
         applyTimezone();
     }
 })();
+
+/* Delete / Shift+Delete on a focused message preview or in a shell message tab.
+   The preview forwards the deletion to the mailbox document, which owns the
+   message list. A tab deletes the message itself and asks the shell to close
+   the tab once Roundcube confirms the move/delete. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail' || !rcmail.env?.uid || window.parent === window) {
+        return;
+    }
+
+    const isTab = Boolean(rcmail.env.extwin);
+    const isPreview = !isTab && rcmail.env.action === 'preview';
+
+    if (!isTab && !isPreview) {
+        return;
+    }
+
+    let closing = false;
+
+    // Roundcube moves del to Trash and handles Shift+Delete as a permanent
+    // removal (with the usual confirmation). Close the tab after success.
+    const finish = (args) => {
+        if (!closing) {
+            return;
+        }
+
+        closing = false;
+
+        const exec = String(args?.response?.exec || '');
+
+        // A failed move/delete only shows an error; a successful one refreshes
+        // the view by showing the next message or listing the mailbox.
+        const refreshed = /command\("show_message"/.test(exec)
+            || /command\("command","list"\)/.test(exec);
+
+        if (!refreshed) {
+            return;
+        }
+
+        window.parent.postMessage({ type: 'desktop-close-tab' }, '*');
+    };
+
+    if (isTab) {
+        rcmail.addEventListener('responseaftermove', finish);
+        rcmail.addEventListener('responseafterdelete', finish);
+    }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Delete' || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+
+        if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (isPreview) {
+            // The mailbox list owns the selection; delete the focused message
+            // there so the preview and list both update.
+            window.parent.rcmail?.delete_messages?.(event, rcmail.env.uid);
+
+            return;
+        }
+
+        closing = true;
+        window.setTimeout(() => {
+            closing = false;
+        }, 300000);
+
+        rcmail.delete_messages(event);
+    }, true);
+})();
+
 /* Sync the Roundcube colour mode selected in the iframe with the desktop shell. */
 (function () {
     'use strict';
@@ -205,6 +285,78 @@
             event.stopImmediatePropagation();
         }
     }, true);
+})();
+
+/* A message dragged out of the mailbox reports where it was released: the shell
+   turns it into a tab when it lands on the tab bar, or a window when dropped
+   outside the app. The mouse stays captured by this frame during the drag, so
+   the shell cannot observe the drop itself. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.extwin || window.parent === window || rcmail.env?.task !== 'mail') {
+        return;
+    }
+
+    const attach = () => {
+        const list = rcmail.message_list;
+
+        if (!list || list.desktopDragReporting) {
+            return;
+        }
+
+        list.desktopDragReporting = true;
+
+        list.addEventListener('dragend', (event) => {
+            // Touch drags and keyboard cancels have no pointer position.
+            if (!event || event.changedTouches || event.touches) {
+                return;
+            }
+
+            const x = Number(event.clientX);
+            const y = Number(event.clientY);
+
+            if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                return;
+            }
+
+            // Only drags that leave this frame are meant for the shell.
+            if (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) {
+                return;
+            }
+
+            const meta = rcmail.env?.desktop_tab_meta || {};
+            const messages = list.get_selection().map((uid) => {
+                const item = meta[String(uid)] || {};
+
+                return {
+                    uid: Number(uid),
+                    subject: item.subject || undefined,
+                    sender: item.sender || undefined,
+                    senderEmail: item.email || undefined,
+                };
+            });
+
+            if (!messages.length) {
+                return;
+            }
+
+            window.parent.postMessage({
+                type: 'desktop-drag-message',
+                messages,
+                mailbox: rcmail.env?.mailbox || 'INBOX',
+                x,
+                y,
+            }, '*');
+        });
+    };
+
+    attach();
+
+    // The list widget is created during Roundcube's init.
+    rcmail.addEventListener('init', attach);
 })();
 
 /* The auto-login form must return to the requested message after login. */

@@ -52,6 +52,51 @@ class WindowTabsTest extends TestCase
         $this->assertDatabaseHas('window_tabs', ['key' => 'message:1:INBOX:42', 'account_id' => $account->getKey()]);
     }
 
+    public function test_a_message_can_be_opened_in_a_window_without_a_tab(): void
+    {
+        $account = $this->account('Work');
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('messageUrl')
+                ->withArgs(fn ($account, $uid, $mailbox) => $uid === 42 && $mailbox === 'Sent')
+                ->once()
+                ->andReturn('http://127.0.0.1:1234/?_action=show&_uid=42&_extwin=1');
+        });
+
+        $response = $this->postJson(route('desktop.account.message_window', ['account' => $account]), [
+            'uid' => 42,
+            'mailbox' => 'Sent',
+        ])->assertOk();
+
+        $this->assertStringContainsString('_extwin=1', $response->json('url'));
+        $this->assertStringContainsString('_uid=42', $response->json('url'));
+        $this->assertSame(0, WindowTab::query()->count());
+    }
+
+    public function test_dragging_several_messages_opens_a_tab_for_each_of_them(): void
+    {
+        $account = $this->account('Work');
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('messageUrl')->andReturn('http://127.0.0.1:1234/?_action=show&_extwin=1');
+        });
+
+        $response = $this->postJson(route('desktop.tabs.store-batch', ['account' => $account]), [
+            'mailbox' => 'INBOX',
+            'messages' => [
+                ['uid' => 1, 'subject' => 'One', 'sender' => 'A', 'sender_email' => 'a@example.com'],
+                ['uid' => 2, 'subject' => 'Two', 'sender' => 'B', 'sender_email' => 'b@example.com'],
+            ],
+        ])->assertCreated();
+
+        $this->assertSame(2, WindowTab::query()->count());
+        $this->assertSame(0, $response->json('skipped'));
+        $this->assertCount(2, $response->json('tabs'));
+        $this->assertSame('message:' . $account->getKey() . ':INBOX:2', $response->json('tab.key'));
+        $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:1']);
+        $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:2']);
+    }
+
     public function test_tabs_are_per_account_and_can_be_closed_reordered_and_restored(): void
     {
         $work = $this->account('Work');
@@ -76,7 +121,8 @@ class WindowTabsTest extends TestCase
         $this->deleteJson(route('desktop.tabs.close', ['key' => $first->key]))
             ->assertOk()
             ->assertJsonCount(1, 'tabs')
-            ->assertJsonPath('closed.0.key', $first->key);
+            ->assertJsonPath('closed.0.key', $first->key)
+            ->assertJsonPath('account_id', $work->getKey());
 
         $this->postJson(route('desktop.tabs.restore', ['key' => $first->key]))
             ->assertOk()

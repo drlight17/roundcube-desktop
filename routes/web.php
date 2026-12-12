@@ -29,6 +29,7 @@ Route::post('/accounts/{account}/exclude-unread', [AccountController::class, 'ex
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
 
 Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->name('desktop.tabs.store');
+Route::post('/accounts/{account}/tabs/batch', [ShellController::class, 'storeTabs'])->name('desktop.tabs.store-batch');
 Route::post('/tabs/reorder', [ShellController::class, 'reorderTabs'])->name('desktop.tabs.reorder');
 Route::post('/tabs/{key}/update', [ShellController::class, 'updateTab'])->where('key', '[^/]+')->name('desktop.tabs.update');
 Route::post('/tabs/restore/{key}', [ShellController::class, 'restoreTab'])->where('key', '[^/]+')->name('desktop.tabs.restore');
@@ -39,6 +40,7 @@ Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs
 Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->where('key', '[^/]+')->name('desktop.tabs.window');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
 Route::post('/accounts/{account}/mailbox-state', [ShellController::class, 'rememberMailbox'])->name('desktop.account.mailbox_state');
+Route::post('/accounts/{account}/message-window', [ShellController::class, 'messageWindow'])->name('desktop.account.message_window');
 Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
 Route::get('/desktop/accounts/{account}/icon/{key}', [DesktopController::class, 'accountIconCandidate'])->name('desktop.account.icon.candidate');
 

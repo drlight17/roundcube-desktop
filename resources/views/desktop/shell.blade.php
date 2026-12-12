@@ -112,6 +112,8 @@
             const homeUrl = @json(route('desktop.home'));
             const setupUrl = @json(route('desktop.setup'));
             const storeUrl = @json(route('desktop.tabs.store', ['account' => $currentAccount]));
+            const batchStoreUrl = @json(route('desktop.tabs.store-batch', ['account' => $currentAccount]));
+            const accountsUrl = @json(url('/accounts'));
             let currentAccountId = @json((string) $currentAccount->getKey());
             const accountIconUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account.icon', ['account' => $a])]));
             const accountColors = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => app(\App\Services\Desktop\AccountColor::class)->display($a)]));
@@ -171,6 +173,23 @@
 
                 if (data.type === 'desktop-open-message' && data.uid) {
                     openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender, data.senderEmail);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-drag-message' && (Array.isArray(data.messages) || data.uid)) {
+                    handleMessageDragDrop(data, event.source);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-close-tab') {
+                    // A message tab deleted its message from Roundcube; close it.
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+
+                    if (sender && !sender[0].startsWith('account:')) {
+                        closeTab(sender[0]);
+                    }
 
                     return;
                 }
@@ -772,16 +791,15 @@
                     const data = await response.json();
                     closedTabs = data.closed || closedTabs;
                     const wasActive = tabbar?.dataset.active === key;
+                    const accountId = data.account_id ? String(data.account_id) : currentAccountId;
 
                     removePanel(key);
                     replaceTabs(data.tabs, wasActive ? '' : (tabbar?.dataset.active || ''));
 
                     if (wasActive) {
-                        if (data.tabs.length > 0) {
-                            await activateTab(data.tabs[0].key);
-                        } else {
-                            await showMailbox(currentAccountId);
-                        }
+                        // Return to the mailbox of the account whose tab was closed,
+                        // even when other tabs remain.
+                        await showMailbox(accountId);
                     }
                 } catch (error) {
                     // Ignore transient failures.
@@ -845,6 +863,28 @@
                     return true;
                 } catch (error) {
                     return false;
+                }
+            };
+
+            const openMessageWindow = async (accountId, uid, mailbox) => {
+                try {
+                    const response = await fetch(`${accountsUrl}/${encodeURIComponent(accountId)}/message-window`, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ uid, mailbox }),
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const data = await response.json();
+
+                    if (data.url) {
+                        window.open(data.url, '_blank', 'noopener');
+                    }
+                } catch (error) {
+                    // The message can still be opened from the list.
                 }
             };
 
@@ -1091,6 +1131,96 @@
                     await switchIframe(data.tab.key, data.iframe_url, token);
                 } catch (error) {
                     // The message can still be opened from the list.
+                }
+            };
+
+            const openMessageTabs = async (messages, mailbox) => {
+                const token = beginNav();
+                try {
+                    const response = await fetch(batchStoreUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ mailbox, messages }),
+                    });
+
+                    const data = await response.json().catch(() => ({}));
+
+                    if (!response.ok) {
+                        if (data.error) {
+                            window.alert(data.error);
+                        }
+
+                        return;
+                    }
+
+                    if (!isCurrentNav(token)) {
+                        return;
+                    }
+
+                    replaceTabs(data.tabs, data.tab.key);
+                    rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
+                    await switchIframe(data.tab.key, data.iframe_url, token);
+
+                    if (data.skipped > 0) {
+                        window.alert(tabLabels.tooMany);
+                    }
+                } catch (error) {
+                    // The messages can still be opened from the list.
+                }
+            };
+
+            const openMessageWindows = async (accountId, messages, mailbox) => {
+                for (const message of messages) {
+                    await openMessageWindow(accountId, message.uid, mailbox);
+                }
+            };
+
+            const handleMessageDragDrop = (data, source) => {
+                const x = Number(data.x);
+                const y = Number(data.y);
+
+                if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                    return;
+                }
+
+                const messages = (Array.isArray(data.messages)
+                    ? data.messages
+                    : [{ uid: data.uid, subject: data.subject, sender: data.sender, senderEmail: data.senderEmail }])
+                    .map((message) => ({
+                        uid: Number(message.uid),
+                        subject: message.subject,
+                        sender: message.sender,
+                        senderEmail: message.senderEmail,
+                    }))
+                    .filter((message) => Number.isInteger(message.uid) && message.uid > 0);
+
+                if (!messages.length) {
+                    return;
+                }
+
+                const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === source);
+
+                if (!sender) {
+                    return;
+                }
+
+                const [key, frame] = sender;
+                const accountId = key.startsWith('account:') ? key.slice('account:'.length) : String(currentAccountId);
+                const rect = frame.getBoundingClientRect();
+                const pointX = rect.left + x;
+                const pointY = rect.top + y;
+                const tabsRect = tabbar?.getBoundingClientRect();
+
+                // Released on the tab bar: open a tab for every selected message.
+                if (tabsRect && pointX >= tabsRect.left && pointX <= tabsRect.right && pointY >= tabsRect.top && pointY <= tabsRect.bottom) {
+                    openMessageTabs(messages, data.mailbox || 'INBOX');
+
+                    return;
+                }
+
+                // Released outside the app window: open every selected message.
+                if (pointX < 0 || pointY < 0 || pointX > window.innerWidth || pointY > window.innerHeight) {
+                    openMessageWindows(accountId, messages, data.mailbox || 'INBOX');
                 }
             };
 

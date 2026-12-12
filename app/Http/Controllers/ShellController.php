@@ -99,6 +99,28 @@ class ShellController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * URL for opening a message in a separate OS window without creating a tab.
+     */
+    public function messageWindow(Request $request, Account $account)
+    {
+        $data = $request->validate([
+            'uid' => ['required', 'integer'],
+            'mailbox' => ['nullable', 'string', 'max:190'],
+        ]);
+
+        session(['current_account_id' => $account->getKey()]);
+        $this->warmSession($account);
+
+        return response()->json([
+            'url' => $this->withAppUrl($this->roundcube->messageUrl(
+                $account,
+                (int) $data['uid'],
+                (string) ($data['mailbox'] ?? 'INBOX'),
+            )),
+        ]);
+    }
+
     public function account(Request $request, Account $account)
     {
         session(['current_account_id' => $account->getKey()]);
@@ -180,9 +202,85 @@ class ShellController extends Controller
         ], 201);
     }
 
+    /**
+     * Open a tab for every selected message, respecting the tab limit.
+     */
+    public function storeTabs(Request $request, Account $account, ImapAccountClient $imap)
+    {
+        $data = $request->validate([
+            'mailbox' => ['nullable', 'string', 'max:190'],
+            'messages' => ['required', 'array', 'min:1'],
+            'messages.*.uid' => ['required', 'integer'],
+            'messages.*.subject' => ['nullable', 'string', 'max:255'],
+            'messages.*.sender' => ['nullable', 'string', 'max:255'],
+            'messages.*.sender_email' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $remaining = max(0, TabManager::MAX_TABS - WindowTab::query()->count());
+
+        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $last = null;
+        $skipped = 0;
+
+        foreach ($data['messages'] as $message) {
+            $uid = (int) $message['uid'];
+            $key = $this->tabs->messageKey($account, $uid, $mailbox);
+            $exists = WindowTab::query()->where('key', $key)->exists();
+
+            if (!$exists && $remaining <= 0) {
+                $skipped++;
+
+                continue;
+            }
+
+            $subject = $message['subject'] ?? null;
+            $sender = $message['sender'] ?? null;
+            $senderEmail = $message['sender_email'] ?? null;
+
+            if ($subject === null || $subject === '' || $senderEmail === null) {
+                try {
+                    $fetched = $imap->fetchMessage($account, $uid);
+                    $subject = $subject ?: $fetched?->getSubject();
+                    $froms = $fetched?->getFrom();
+                    $from = $froms[0] ?? null;
+                    $sender = $sender ?: (string) ($from?->personal ?? '');
+                    $senderEmail = $senderEmail ?: (string) ($from?->mail ?? '');
+                } catch (Throwable) {
+                    // A tab title is optional.
+                }
+            }
+
+            $last = $this->tabs->openMessage($account, $uid, $mailbox, $subject, $sender, $senderEmail);
+
+            if (!$exists) {
+                $remaining--;
+            }
+        }
+
+        if ($last === null) {
+            return response()->json(['error' => __('app.tabs.too_many')], 422);
+        }
+
+        session(['current_account_id' => $account->getKey()]);
+        Setting::set('last_tab_key', $last->key);
+        $this->warmSession($account);
+
+        return response()->json([
+            'tab' => $this->tabPayload($last),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'skipped' => $skipped,
+            'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
+                $account,
+                (int) ($last->params['uid'] ?? 0),
+                $mailbox,
+            )),
+        ], 201);
+    }
+
     public function closeTab(string $key)
     {
         $tab = WindowTab::query()->where('key', $key)->first();
+        $accountId = $tab?->account_id;
 
         if ($tab) {
             $this->tabs->close($tab);
@@ -195,6 +293,8 @@ class ShellController extends Controller
         return response()->json([
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
             'closed' => $this->closedPayload(),
+            // The mailbox to show when the closed tab was the active one.
+            'account_id' => $accountId,
         ]);
     }
 
