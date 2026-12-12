@@ -83,12 +83,19 @@ class desktop_auth extends rcube_plugin
     }
 
     /**
-     * Publish the account color so the page can tint its regions. Only a valid
-     * #rrggbb value is used, and the feature is off when the config value is null.
+     * Publish the account color and icon so the page can tint its regions and
+     * use the account's icon as the preview-pane watermark.
      */
     public function on_render_page(array $args): array
     {
         $this->rc->output->set_env('desktop_test_notification', (bool) $this->rc->config->get('desktop_test_notification', false));
+
+        $accountId = (int) ($_SESSION['desktop_account_id'] ?? 0);
+        $iconUrl = $accountId > 0 ? $this->accountIconUrl($accountId) : '';
+
+        if ($iconUrl !== '') {
+            $this->rc->output->set_env('desktop_account_icon', $iconUrl);
+        }
 
         $color = $this->rc->config->get('desktop_account_color');
 
@@ -373,6 +380,8 @@ class desktop_auth extends rcube_plugin
             return $args;
         }
 
+        $this->captureAccountId();
+
         // A desktop token means the session can be opened directly, without an
         // IMAP login handshake. Online this uses the real password; offline the
         // storage calls fail fast and show the connection error in the UI.
@@ -618,6 +627,21 @@ class desktop_auth extends rcube_plugin
         return $this->appUrl !== ''
             ? $this->appUrl . '/desktop/accounts/' . $id . '/icon'
             : '';
+    }
+
+    /**
+     * Remember which desktop account this Roundcube instance belongs to, so the
+     * preview watermark can use that account's icon. The id arrives in the URL
+     * built by the desktop shell; the session carries it across subsequent
+     * requests that Roundcube generates itself.
+     */
+    private function captureAccountId(): void
+    {
+        $id = $_GET['_desktop_account_id'] ?? null;
+
+        if (is_string($id) && ctype_digit($id) && (int) $id > 0) {
+            $_SESSION['desktop_account_id'] = (int) $id;
+        }
     }
 
     /**

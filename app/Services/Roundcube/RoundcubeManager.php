@@ -14,6 +14,7 @@ class RoundcubeManager
 
         $parameters = array_merge([
             '_desktop_token' => $account->desktop_token,
+            '_desktop_account_id' => $account->getKey(),
         ], $parameters);
 
         return 'http://127.0.0.1:' . $port . '/?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);

@@ -514,3 +514,108 @@
         }
     }, true);
 })();
+
+/* Show the account's icon as the watermark in the empty preview pane instead of
+   the product logo baked into the blank page. The blank page is same-origin, so
+   its background image can be replaced from here. */
+(function () {
+    'use strict';
+
+    const paint = (frame, icon, blankpage) => {
+        let doc;
+
+        try {
+            doc = frame.contentDocument;
+        } catch (e) {
+            return;
+        }
+
+        if (!doc || !doc.body) {
+            return;
+        }
+
+        const href = doc.location ? doc.location.href : '';
+
+        // A real message (or anything else) is shown in the frame.
+        if (blankpage && href && href.indexOf(blankpage) === -1) {
+            return;
+        }
+
+        let style = doc.getElementById('desktop-account-watermark');
+
+        if (!style) {
+            style = doc.createElement('style');
+            style.id = 'desktop-account-watermark';
+            (doc.head || doc.documentElement).appendChild(style);
+        }
+
+        const url = String(icon).replace(/["'()\\\s]/g, (char) => encodeURIComponent(char));
+        style.textContent = 'body { background-image: url("' + url + '") !important; }';
+    };
+
+    const setup = () => {
+        const rc = window.rcmail;
+        const icon = rc && rc.env && rc.env.desktop_account_icon;
+
+        if (!icon || rc.env.extwin) {
+            return;
+        }
+
+        const frame = document.getElementById(rc.env.contentframe || 'messagecontframe');
+
+        if (!frame) {
+            return;
+        }
+
+        const run = () => paint(frame, icon, rc.env.blankpage);
+
+        frame.addEventListener('load', run);
+        run();
+
+        // Roundcube may swap the blank page back in without reusing this listener.
+        document.addEventListener('visibilitychange', run);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setup);
+    } else {
+        setup();
+    }
+})();
+
+/* Folders are navigation targets, not draggable items. A native anchor drag can
+   drop the folder URL into the preview frame and replace the mailbox view, so
+   cancel drags that start on the folder list. */
+(function () {
+    'use strict';
+
+    document.addEventListener('dragstart', (event) => {
+        if (event.target?.closest?.('#mailboxlist')) {
+            event.preventDefault();
+        }
+    }, true);
+
+    // Explicitly opt the folder links out for browsers that start drags early.
+    const mark = () => {
+        document.querySelectorAll('#mailboxlist a').forEach((link) => {
+            link.setAttribute('draggable', 'false');
+        });
+    };
+
+    const start = () => {
+        mark();
+
+        // The folder tree can be rebuilt after a refresh; keep new links out too.
+        const container = document.getElementById('folderlist-content');
+
+        if (container && window.MutationObserver) {
+            new MutationObserver(mark).observe(container, { childList: true, subtree: true });
+        }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();
