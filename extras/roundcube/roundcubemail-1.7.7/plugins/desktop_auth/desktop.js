@@ -142,9 +142,28 @@
         window.parent.postMessage({ type: 'desktop-close-tab' }, '*');
     };
 
+    const remove = (permanent) => {
+        closing = true;
+        window.setTimeout(() => {
+            closing = false;
+        }, 300000);
+
+        rcmail.delete_messages({ shiftKey: permanent });
+    };
+
     if (isTab) {
         rcmail.addEventListener('responseaftermove', finish);
         rcmail.addEventListener('responseafterdelete', finish);
+
+        // The shell handles Delete when its own chrome has focus instead of the
+        // webmail iframe, so accept the request from the parent window too.
+        window.addEventListener('message', (event) => {
+            if (event.source !== window.parent || event.data?.type !== 'desktop-delete-message') {
+                return;
+            }
+
+            remove(Boolean(event.data.permanent));
+        });
     }
 
     document.addEventListener('keydown', (event) => {
@@ -167,12 +186,7 @@
             return;
         }
 
-        closing = true;
-        window.setTimeout(() => {
-            closing = false;
-        }, 300000);
-
-        rcmail.delete_messages(event);
+        remove(event.shiftKey);
     }, true);
 })();
 

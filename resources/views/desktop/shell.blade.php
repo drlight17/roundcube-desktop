@@ -1008,6 +1008,10 @@
 
                         event.preventDefault();
 
+                        // A mouse-activated tab should not keep focus: pressing a
+                        // modifier key afterwards would draw a focus ring on it.
+                        tab.blur();
+
                         if (!tab.classList.contains('active')) {
                             activateTab(tab.dataset.tabKey);
                         }
@@ -1041,6 +1045,7 @@
 
                     tab.addEventListener('dragend', (event) => {
                         tab.classList.remove('dragging');
+                        tab.blur();
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
 
                         const key = draggedKey;
@@ -1284,6 +1289,24 @@
             document.addEventListener('keydown', (event) => {
                 if (event.key === 'Escape') {
                     closeTabMenu();
+                }
+
+                // Del/Shift+Del in a message tab also works while the shell's own
+                // chrome has focus; the tab iframe performs the deletion.
+                if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    const active = tabbar?.dataset.active || '';
+                    const frame = active ? panels.get(active) : null;
+                    const busy = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+                    const menuOpen = Boolean(tabMenu)
+                        || Boolean(appMenu?.open)
+                        || Boolean(accountsSlot?.querySelector('.desktop-accounts-menu:not([hidden])'));
+
+                    if (active && !active.startsWith('account:') && frame && !busy && !menuOpen) {
+                        event.preventDefault();
+                        frame.contentWindow?.postMessage({ type: 'desktop-delete-message', permanent: event.shiftKey }, '*');
+                    }
+
+                    return;
                 }
 
                 // Ctrl+Tab / Ctrl+Shift+Tab cycle through the open message tabs.
