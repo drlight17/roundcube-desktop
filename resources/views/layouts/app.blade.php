@@ -817,9 +817,10 @@
             overflow: hidden;
             background: #fff;
             box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+            position: relative;
         }
 
-        .webmail iframe { width: 100%; height: 100%; border: 0; display: block; }
+        .webmail iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
 
         .zoom-controls {
             display: inline-flex;

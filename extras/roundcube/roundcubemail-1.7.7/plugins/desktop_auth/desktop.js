@@ -913,3 +913,98 @@
         start();
     }
 })();
+
+/* The startup mailbox can render with the Roundcube message-list widget never
+   created or never initialized over the rendered rows. In that state clicks,
+   dragging and double-clicks have no handlers until the page is reloaded. Force
+   the widget initialization once the document is ready. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.extwin || window.parent === window || rcmail.env?.task !== 'mail') {
+        return;
+    }
+
+    if (!document.getElementById('messagelist')) {
+        return;
+    }
+
+    const hasRows = () => document.querySelectorAll('#messagelist tbody tr[id^="rcmrow"]').length > 0;
+
+    const ensure = () => {
+        const rc = window.rcmail;
+
+        if (!rc) {
+            return;
+        }
+
+        const list = rc.message_list;
+
+        if (!list) {
+            // Roundcube's init did not get as far as creating the widget.
+            if (!rc.gui_objects?.messagelist || rc.desktopInitForced) {
+                return;
+            }
+
+            rc.desktopInitForced = true;
+
+            try {
+                rc.init();
+            } catch (error) {
+                // Leave the rendered page as it is.
+            }
+
+            return;
+        }
+
+        // The widget exists but was not initialized over the rows in the DOM.
+        if (!list.tbody || !list.rows || !list.frame || (hasRows() && Object.keys(list.rows).length === 0)) {
+            try {
+                list.init();
+            } catch (error) {
+                // Leave the rendered page as it is.
+            }
+        }
+
+        // A frame initialized while hidden has zero column widths; recompute the
+        // fixed header now that the frame is visible.
+        try {
+            list.resize?.();
+        } catch (error) {
+            // Ignore a list without a fixed header.
+        }
+    };
+
+    const schedule = () => {
+        window.setTimeout(ensure, 300);
+        window.setTimeout(ensure, 1500);
+    };
+
+    if (document.readyState === 'complete') {
+        schedule();
+    } else {
+        window.addEventListener('load', schedule);
+    }
+
+    // The shell opens account mailboxes in hidden iframes when the app starts on
+    // a restored tab, then shows them later. Re-run the initialization once the
+    // frame is actually visible.
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-panel-shown') {
+            return;
+        }
+
+        window.setTimeout(() => {
+            if (window.rcmail) {
+                // A hidden attempt may have aborted; retry now that the frame is
+                // visible (the flag only guards against a missing widget).
+                window.rcmail.desktopInitForced = false;
+            }
+
+            ensure();
+        }, 50);
+        window.setTimeout(ensure, 500);
+    });
+})();

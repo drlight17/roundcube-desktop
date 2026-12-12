@@ -564,6 +564,20 @@
                 });
 
                 activePanelKey = frame.dataset.panelKey || activePanelKey;
+
+                // Hidden frames (created while a restored tab was shown) can miss
+                // Roundcube's list initialization; ask the frame to re-check now
+                // that it is visible. Repeat because the frame script may still be
+                // loading when the first message arrives.
+                [0, 500].forEach((delay) => {
+                    window.setTimeout(() => {
+                        try {
+                            frame.contentWindow?.postMessage({ type: 'desktop-panel-shown' }, '*');
+                        } catch (error) {
+                            // Cross-origin frame not ready.
+                        }
+                    }, delay);
+                });
             };
 
             const removePanel = (key) => {
@@ -619,7 +633,10 @@
                 frame.title = 'Roundcube Webmail';
                 frame.setAttribute('allow', 'clipboard-read; clipboard-write; notifications');
                 frame.dataset.panelKey = key;
-                frame.style.display = 'none';
+                // Load the frame with layout (under the page loader) instead of
+                // display:none; Roundcube builds its message list during load and
+                // needs a laid out document for the widget to be interactive.
+                frame.style.display = 'block';
                 webmailContainer.appendChild(frame);
                 panels.set(key, frame);
 
