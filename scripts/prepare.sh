@@ -6,10 +6,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Remember the caller's PATH so we can tell them about PHP locations we add.
+ORIGINAL_PATH="$PATH"
+
+. scripts/lib/php-path.sh
+
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m warn:\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# A previous run may have installed PHP outside this shell's PATH.
+ensure_php_path || true
 
 case "$(uname -s)" in
     Darwin) OS=mac ;;
@@ -66,8 +74,7 @@ if ! php_ok; then
     if have curl; then
         # Installs PHP and Composer into the user's environment.
         curl -fsSL "https://php.new/install/$OS/8.5" | bash || true
-        export PATH="$HOME/.config/herd-lite/bin:$HOME/.local/bin:/usr/local/bin:$PATH"
-        hash -r || true
+        ensure_php_path || true
     fi
 
     php_ok || fail "PHP 8.3+ is still unavailable. Install it from https://php.new and rerun this script."
@@ -187,6 +194,20 @@ php scripts/patch-nativephp-php-binary.php
 if grep -rqs '@vite' resources/views; then
     info "Building front-end assets"
     npm run build
+fi
+
+# --- Shell PATH hint --------------------------------------------------------
+HERD_LITE_BIN="${HERD_LITE_BIN:-$HOME/.config/herd-lite/bin}"
+if [ -x "$HERD_LITE_BIN/php" ]; then
+    case ":$ORIGINAL_PATH:" in
+        *":$HERD_LITE_BIN:"*) ;;
+        *)
+            warn "PHP is installed in $HERD_LITE_BIN, which is not on your shell's PATH."
+            printf '    The dev scripts find it automatically, but to use php/composer directly:\n'
+            printf '      fish:     fish_add_path %s\n' "$HERD_LITE_BIN"
+            printf '      bash/zsh: echo '\''export PATH="%s:$PATH"'\'' >> ~/.profile\n' "$HERD_LITE_BIN"
+            ;;
+    esac
 fi
 
 info "Done."
