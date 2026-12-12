@@ -118,6 +118,7 @@
     }
 
     let closing = false;
+    let navConfirmed = false;
 
     // Roundcube moves del to Trash and handles Shift+Delete as a permanent
     // removal (with the usual confirmation). Close the tab after success.
@@ -132,8 +133,11 @@
 
         // A failed move/delete only shows an error; a successful one refreshes
         // the view by showing the next message or listing the mailbox.
-        const refreshed = /command\("show_message"/.test(exec)
+        const refreshed = navConfirmed
+            || /command\("show_message"/.test(exec)
             || /command\("command","list"\)/.test(exec);
+
+        navConfirmed = false;
 
         if (!refreshed) {
             return;
@@ -142,16 +146,54 @@
         window.parent.postMessage({ type: 'desktop-close-tab' }, '*');
     };
 
-    const remove = (permanent) => {
+    const beginDelete = () => {
         closing = true;
+        navConfirmed = false;
         window.setTimeout(() => {
             closing = false;
         }, 300000);
+    };
 
-        rcmail.delete_messages({ shiftKey: permanent });
+    // Keep the current message visible while the request is in flight; the tab
+    // is closed as soon as Roundcube confirms, so no next/previous message
+    // should be loaded in the meantime.
+    const suppressNavigation = (args) => {
+        if (!closing) {
+            return;
+        }
+
+        const response = args?.response;
+
+        if (!response || typeof response.exec !== 'string') {
+            return;
+        }
+
+        navConfirmed = /command\("show_message"/.test(response.exec)
+            || /command\("command","list"\)/.test(response.exec);
+
+        response.exec = response.exec
+            .replace(/rcmail\.command\("show_message"[^;]*;\s*/g, '')
+            .replace(/rcmail\.command\("command","list"\);\s*/g, '');
+    };
+
+    const remove = (permanent) => {
+        if (permanent) {
+            // Same confirmation as Shift+Delete in the mailbox view.
+            rcmail.confirm_dialog(rcmail.get_label('deletemessagesconfirm'), 'delete', () => {
+                beginDelete();
+                rcmail.permanently_remove_messages();
+            });
+
+            return;
+        }
+
+        beginDelete();
+        rcmail.delete_messages();
     };
 
     if (isTab) {
+        rcmail.addEventListener('responsebeforemove', suppressNavigation);
+        rcmail.addEventListener('responsebeforedelete', suppressNavigation);
         rcmail.addEventListener('responseaftermove', finish);
         rcmail.addEventListener('responseafterdelete', finish);
 
@@ -420,10 +462,12 @@
 (function () {
     'use strict';
 
+    let last = '';
+
     const post = () => {
         const env = window.rcmail && window.rcmail.env;
 
-        if (!env || !env.uid || window.parent === window) {
+        if (!env || !env.uid || !env.extwin || window.parent === window) {
             return;
         }
 
@@ -440,6 +484,14 @@
 
         subject = subject.replace(/\s+[-–—|]\s+.*$/, '').trim();
 
+        const key = [env.uid, env.mailbox, sender, subject].join('\n');
+
+        if (key === last) {
+            return;
+        }
+
+        last = key;
+
         window.parent.postMessage({
             type: 'desktop-tab-updated',
             uid: Number(env.uid),
@@ -454,6 +506,12 @@
         document.addEventListener('DOMContentLoaded', post);
     } else {
         post();
+    }
+
+    if (window.rcmail) {
+        window.rcmail.addEventListener('init', post);
+        // Prev/next navigation updates the message environment via Ajax.
+        window.rcmail.addEventListener('responseafter', () => window.setTimeout(post, 0));
     }
 
     setTimeout(post, 150);
@@ -516,8 +574,62 @@
     }
 })();
 
+/* When the mailbox loads a sender photo (Gravatar/domain icon), ask the shell
+   to refresh tab icons so they show the same fetched avatar. */
+(function () {
+    'use strict';
 
+    const rcmail = window.rcmail;
 
+    if (!rcmail || rcmail.env?.task !== 'mail' || rcmail.env?.extwin || window.parent === window) {
+        return;
+    }
+
+    let timer = null;
+
+    const notify = () => {
+        if (timer) {
+            return;
+        }
+
+        timer = window.setTimeout(() => {
+            timer = null;
+            window.parent.postMessage({ type: 'desktop-refresh-tab-icons' }, '*');
+        }, 300);
+    };
+
+    const watched = new WeakSet();
+
+    const watch = () => {
+        document.querySelectorAll('img.sender-avatar').forEach((image) => {
+            if (watched.has(image)) {
+                return;
+            }
+
+            watched.add(image);
+
+            if (image.complete) {
+                if (image.naturalWidth > 0) {
+                    notify();
+                }
+            } else {
+                image.addEventListener('load', notify, { once: true });
+            }
+        });
+    };
+
+    const list = document.getElementById('messagelist');
+
+    if (list && window.MutationObserver) {
+        new MutationObserver(watch).observe(list, { childList: true, subtree: true });
+    }
+
+    watch();
+
+    if (typeof rcmail.addEventListener === 'function') {
+        rcmail.addEventListener('init', watch);
+    }
+})();
 
 /* Testing aid: append a "Generate test notification" item to the message list
    context menu itself, avoiding the toolbar-clone labels. */

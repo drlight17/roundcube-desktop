@@ -97,6 +97,24 @@ class WindowTabsTest extends TestCase
         $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:2']);
     }
 
+    public function test_updating_the_same_message_records_a_late_sender_email(): void
+    {
+        $account = $this->account('Work');
+        $tab = app(TabManager::class)->openMessage($account, 5, 'INBOX', 'Hello');
+
+        $this->postJson(route('desktop.tabs.update', ['key' => $tab->key]), [
+            'uid' => 5,
+            'mailbox' => 'INBOX',
+            'sender' => 'Sender',
+            'sender_email' => 'Sender@Example.com',
+            'subject' => 'Hello',
+        ])->assertOk();
+
+        $tab->refresh();
+
+        $this->assertSame('sender@example.com', $tab->params['sender_email'] ?? null);
+    }
+
     public function test_tabs_are_per_account_and_can_be_closed_reordered_and_restored(): void
     {
         $work = $this->account('Work');

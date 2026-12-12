@@ -175,7 +175,7 @@ class ShellController extends Controller
 
         if ($subject === null || $subject === '' || $senderEmail === null) {
             try {
-                $message = $imap->fetchMessage($account, (int) $data['uid']);
+                $message = $imap->fetchMessage($account, (int) $data['uid'], $mailbox);
                 $subject = $subject ?: $message?->getSubject();
                 $froms = $message?->getFrom();
                 $from = $froms[0] ?? null;
@@ -239,7 +239,7 @@ class ShellController extends Controller
 
             if ($subject === null || $subject === '' || $senderEmail === null) {
                 try {
-                    $fetched = $imap->fetchMessage($account, $uid);
+                    $fetched = $imap->fetchMessage($account, $uid, $mailbox);
                     $subject = $subject ?: $fetched?->getSubject();
                     $froms = $fetched?->getFrom();
                     $from = $froms[0] ?? null;
@@ -324,6 +324,15 @@ class ShellController extends Controller
             && (string) ($params['mailbox'] ?? 'INBOX') === (string) ($data['mailbox'] ?? 'INBOX');
 
         if ($sameMessage) {
+            $email = strtolower(trim((string) ($data['sender_email'] ?? '')));
+            $current = strtolower(trim((string) ($params['sender_email'] ?? '')));
+
+            if ($email !== '' && $email !== $current) {
+                $params['sender_email'] = $email;
+                unset($params['sender_checked_at']);
+                $tab->forceFill(['params' => $params])->save();
+            }
+
             return response()->json([
                 'tab' => $this->tabPayload($tab),
                 'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
@@ -492,8 +501,8 @@ class ShellController extends Controller
         $letter = $this->letterAvatarData($tab, $email);
 
         return response($letter['data'], 200, [
-            // Short cache: a real photo fetched later must take over soon.
-            'Cache-Control' => 'public, max-age=60',
+            // Never cache a letter: a Gravatar photo fetched later must take over.
+            'Cache-Control' => 'no-store',
             'Content-Type' => $letter['mime'],
         ]);
     }
@@ -510,14 +519,16 @@ class ShellController extends Controller
      */
     protected function resolveSenderEmail(WindowTab $tab): string
     {
-        if (!$tab->account || (string) ($tab->params['mailbox'] ?? 'INBOX') !== 'INBOX') {
+        if (!$tab->account) {
             return '';
         }
 
+        $mailbox = (string) ($tab->params['mailbox'] ?? 'INBOX');
+
         try {
-            $message = app(ImapAccountClient::class)->fetchMessage($tab->account, (int) ($tab->params['uid'] ?? 0));
+            $message = app(ImapAccountClient::class)->fetchMessage($tab->account, (int) ($tab->params['uid'] ?? 0), $mailbox);
             $froms = $message?->getFrom();
-                $from = $froms[0] ?? null;
+            $from = $froms[0] ?? null;
             $email = strtolower(trim((string) ($from?->mail ?? '')));
             $name = trim((string) ($from?->personal ?? ''));
 
@@ -566,18 +577,51 @@ class ShellController extends Controller
 
     protected function letterAvatarData(WindowTab $tab, string $email): array
     {
-        $label = trim((string) ($tab->subtitle ?? '')) ?: $email ?: (string) ($tab->account?->name ?? '');
+        // Match the letter and colour the mailbox view renders for the same
+        // sender, so a tab without a photo does not look like a different person.
+        $name = trim((string) ($tab->subtitle ?? ''));
+        $label = $name !== '' ? $name : ($email !== '' ? $email : (string) ($tab->account?->name ?? ''));
         $letter = mb_strtoupper(mb_substr($label !== '' ? $label : '?', 0, 1, 'UTF-8'), 'UTF-8');
         $letter = $letter !== '' ? $letter : '?';
-        $hue = hexdec(substr(sha1('sender|' . ($email ?: $label)), 0, 4)) % 360;
+        [$red, $green, $blue] = $this->avatarColor($email !== '' ? $email : $name);
 
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
-            . '<circle cx="24" cy="24" r="24" fill="hsl(' . $hue . ',58%,52%)"/>'
+            . '<circle cx="24" cy="24" r="24" fill="rgb(' . $red . ',' . $green . ',' . $blue . ')"/>'
             . '<text x="24" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">'
             . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
             . '</text></svg>';
 
         return ['data' => $svg, 'mime' => 'image/svg+xml'];
+    }
+
+    /**
+     * Same stable colour derivation as the desktop_avatars plugin.
+     *
+     * @return array{0:int,1:int,2:int}
+     */
+    protected function avatarColor(string $seed): array
+    {
+        $hash = sha1(mb_strtolower(trim($seed), 'UTF-8'));
+        $hue = hexdec(substr($hash, 0, 6)) / 0xFFFFFF;
+        $saturation = 0.58;
+        $value = 0.72;
+        $h = $hue * 6;
+        $i = (int) floor($h);
+        $f = $h - $i;
+        $p = $value * (1 - $saturation);
+        $q = $value * (1 - $f * $saturation);
+        $t = $value * (1 - (1 - $f) * $saturation);
+
+        [$r, $g, $b] = match ($i % 6) {
+            0 => [$value, $t, $p],
+            1 => [$q, $value, $p],
+            2 => [$p, $value, $t],
+            3 => [$p, $q, $value],
+            4 => [$t, $p, $value],
+            default => [$value, $p, $q],
+        };
+
+        return [(int) round($r * 255), (int) round($g * 255), (int) round($b * 255)];
     }
 
     /**
@@ -605,7 +649,7 @@ class ShellController extends Controller
         // the notification uses the same avatar as the list.
         if ($data['sender_email'] === '' || empty($data['sender'])) {
             try {
-                $message = app(ImapAccountClient::class)->fetchMessage($account, (int) $data['uid']);
+                $message = app(ImapAccountClient::class)->fetchMessage($account, (int) $data['uid'], (string) ($data['mailbox'] ?? 'INBOX'));
                 $froms = $message?->getFrom();
                 $from = $froms[0] ?? null;
                 $email = strtolower(trim((string) ($from?->mail ?? '')));

@@ -194,6 +194,12 @@
                     return;
                 }
 
+                if (data.type === 'desktop-refresh-tab-icons') {
+                    refreshTabIcons();
+
+                    return;
+                }
+
                 if (data.type === 'desktop-tab-updated' && data.uid) {
                     refreshActiveTab(data);
 
@@ -319,6 +325,23 @@
                 tabbar?.setAttribute('data-active', key || '');
                 tabbarTabs?.querySelectorAll('[data-tab-key]').forEach((item) => {
                     item.classList.toggle('active', (item.dataset.tabKey || '') === (key || ''));
+                });
+            };
+
+            // Force tab sender icons to load again after the mailbox view fetched
+            // a Gravatar (or prev/next switched the message), bypassing the cache.
+            let iconRefresh = 0;
+            const refreshTabIcons = () => {
+                const stamp = `${Date.now().toString(36)}${(++iconRefresh).toString(36)}`;
+
+                tabbarTabs?.querySelectorAll('.tab-sender-icon').forEach((image) => {
+                    try {
+                        const url = new URL(image.src, window.location.href);
+                        url.searchParams.set('_r', stamp);
+                        image.src = url.href;
+                    } catch (error) {
+                        // Keep the previous icon.
+                    }
                 });
             };
 
@@ -993,6 +1016,7 @@
 
                     if (result.tabs) {
                         replaceTabs(result.tabs, result.tab?.key || key);
+                        refreshTabIcons();
                     }
                 } catch (error) {
                     // The tab keeps its previous label.

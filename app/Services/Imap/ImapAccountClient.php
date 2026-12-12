@@ -89,13 +89,13 @@ class ImapAccountClient
         return array_values(array_filter($folders));
     }
 
-    public function fetchMessage(Account $account, int $uid): ?\Webklex\PHPIMAP\Message
+    public function fetchMessage(Account $account, int $uid, string $folder = 'INBOX'): ?\Webklex\PHPIMAP\Message
     {
         $client = $this->client($account);
 
         try {
             $client->connect();
-            $folder = $client->getFolder('INBOX');
+            $folder = $client->getFolderByPath($folder);
 
             if (!$folder) {
                 return null;
