@@ -15,6 +15,24 @@ app.setName('Roundcube Desktop');
 if (process.platform === 'win32') {
     app.setAppUserModelId('com.roundcube.desktop');
 }
+// The application menu is removed, so register the platform quit shortcuts on
+// every window instead: Cmd+Q on macOS and Alt+X on Windows and Linux.
+const isMac = process.platform === 'darwin';
+app.on('browser-window-created', (_event, window) => {
+    window.webContents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || input.isAutoRepeat) {
+            return;
+        }
+        const key = (input.key || '').toLowerCase();
+        const quit = isMac
+            ? input.meta && !input.control && !input.alt && !input.shift && key === 'q'
+            : input.alt && !input.control && !input.meta && !input.shift && key === 'x';
+        if (quit) {
+            event.preventDefault();
+            app.quit();
+        }
+    });
+});
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';

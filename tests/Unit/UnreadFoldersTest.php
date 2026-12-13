@@ -30,8 +30,18 @@ class UnreadFoldersTest extends TestCase
     {
         $icons = new TrayIcon();
 
-        $this->assertStringEndsWith('tray-0.png', $icons->pathFor(0));
-        $this->assertStringEndsWith('tray-8.png', $icons->pathFor(8));
-        $this->assertStringEndsWith('tray-100.png', $icons->pathFor(123));
+        $this->assertStringEndsWith('tray-0.png', $icons->pathFor(0, 'Linux'));
+        $this->assertStringEndsWith('tray-8.png', $icons->pathFor(8, 'Windows'));
+        $this->assertStringEndsWith('tray-100.png', $icons->pathFor(123, 'Linux'));
+    }
+
+    public function test_macos_uses_a_template_menu_bar_icon(): void
+    {
+        $icons = new TrayIcon();
+
+        $this->assertStringEndsWith('trayTemplate.png', $icons->pathFor(0, 'Darwin'));
+        $this->assertStringEndsWith('trayTemplate.png', $icons->pathFor(123, 'Darwin'));
+        $this->assertFileExists($icons->pathFor(0, 'Darwin'));
+        $this->assertFileExists(public_path('tray/trayTemplate@2x.png'));
     }
 }

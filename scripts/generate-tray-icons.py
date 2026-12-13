@@ -5,7 +5,7 @@ import struct
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 OUT = PUBLIC / "tray"
@@ -57,6 +57,33 @@ def draw_icon(base: Image.Image, size: int, count: int) -> Image.Image:
     return image
 
 
+def draw_template_icon(base: Image.Image, size: int) -> Image.Image:
+    """Convert the app icon to a macOS menu bar template image.
+
+    Electron tints images whose name ends in ``Template`` with the menu bar
+    foreground colour, so only the alpha channel matters. The luminance of the
+    app icon becomes that alpha: the light envelope stays solid while the
+    coloured background becomes partially transparent. The source alpha keeps
+    the rounded icon silhouette.
+    """
+    image = base.resize((size, size), Image.LANCZOS).convert("RGBA")
+    luminance = image.convert("L")
+
+    # Keep the background visible at 40% and make the light envelope solid.
+    floor, span, low, width = 102, 153, 148, 56
+    lut = [
+        max(0, min(255, round(floor + span * min(1.0, max(0.0, (value - low) / width)))))
+        for value in range(256)
+    ]
+
+    mask = ImageChops.multiply(luminance.point(lut), image.getchannel("A"))
+
+    template = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    template.putalpha(mask)
+
+    return template
+
+
 def write_icns(image: Image.Image, path: Path) -> None:
     """Write a modern PNG-based ICNS container without macOS tooling."""
     entries = [
@@ -92,6 +119,9 @@ def main() -> None:
         name = "100" if count == 100 else str(count)
         draw_icon(base, 22, count).save(OUT / f"tray-{name}.png")
         draw_icon(base, 44, count).save(OUT / f"tray-{name}@2x.png")
+
+    draw_template_icon(base, 22).save(OUT / "trayTemplate.png")
+    draw_template_icon(base, 44).save(OUT / "trayTemplate@2x.png")
 
     app_icon = base.resize((512, 512), Image.LANCZOS)
     app_icon.save(PUBLIC / "icon.png")
