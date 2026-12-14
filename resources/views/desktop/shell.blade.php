@@ -630,6 +630,7 @@
                 dragPreview?.remove();
                 dragPreview = null;
                 tabbar?.classList.remove('drag-over');
+                syncTabbarOverflow();
             };
 
             const showDragPreview = () => {
@@ -643,6 +644,48 @@
                 dragPreview.title = dragSubject;
                 tabbarTabs.appendChild(dragPreview);
                 tabbar?.classList.add('drag-over');
+            };
+
+            // Put the preview where the pointer is, and scroll it into view when
+            // the strip is scrolled (many tabs).
+            const placeDragPreview = (pointX) => {
+                if (!tabbarTabs || !dragPreview) {
+                    return;
+                }
+
+                const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'));
+                let reference = null;
+                let after = false;
+
+                for (const item of tabs) {
+                    const rect = item.getBoundingClientRect();
+
+                    if (pointX < rect.left + rect.width / 2) {
+                        reference = item;
+                        after = false;
+                        break;
+                    }
+
+                    reference = item;
+                    after = true;
+                }
+
+                if (reference) {
+                    reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', dragPreview);
+                } else {
+                    tabbarTabs.appendChild(dragPreview);
+                }
+
+                const strip = tabbarTabs.getBoundingClientRect();
+                const preview = dragPreview.getBoundingClientRect();
+
+                if (preview.left < strip.left) {
+                    tabbarTabs.scrollLeft -= (strip.left - preview.left) + 8;
+                } else if (preview.right > strip.right) {
+                    tabbarTabs.scrollLeft += (preview.right - strip.right) + 8;
+                }
+
+                syncTabbarOverflow();
             };
 
             const updateDragPreview = (data, source) => {
@@ -666,6 +709,7 @@
 
                 if (over) {
                     showDragPreview();
+                    placeDragPreview(pointX);
                 } else {
                     clearDragPreview();
                 }
