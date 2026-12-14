@@ -715,7 +715,7 @@
             flex: 0 0 auto;
             width: 96px;
             min-width: 96px;
-            scroll-margin-inline: 8px;
+            scroll-margin-inline: 12px;
             justify-content: center;
             border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
             background: rgba(59, 130, 246, .08);

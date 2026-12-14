@@ -199,8 +199,9 @@
                 }
 
                 if (data.type === 'desktop-drag-message' && (Array.isArray(data.messages) || data.uid)) {
+                    const anchor = dragPreview?.nextElementSibling?.dataset?.tabKey || '';
                     endDragPreview();
-                    handleMessageDragDrop(data, event.source);
+                    handleMessageDragDrop(data, event.source, anchor);
 
                     return;
                 }
@@ -678,13 +679,15 @@
 
                 const strip = tabbarTabs.getBoundingClientRect();
                 const preview = dragPreview.getBoundingClientRect();
+                const margin = 12;
 
-                if (preview.left < strip.left) {
-                    tabbarTabs.scrollLeft -= (strip.left - preview.left) + 8;
-                } else if (preview.right > strip.right) {
-                    tabbarTabs.scrollLeft += (preview.right - strip.right) + 8;
+                if (preview.left < strip.left + margin) {
+                    tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
+                } else if (preview.right > strip.right - margin) {
+                    tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
                 }
 
+                dragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 syncTabbarOverflow();
             };
 
@@ -720,6 +723,58 @@
                 document.body.classList.remove('message-dragging');
                 clearDragPreview();
             };
+
+            // Dragging a message happens inside the webmail iframe, whose move
+            // events stop at the iframe edge. The strip itself receives drag
+            // events while hovered, so place/scroll the preview from those.
+            if (tabbarTabs) {
+                ['dragenter', 'dragover'].forEach((type) => {
+                    tabbarTabs.addEventListener(type, (event) => {
+                        if (!dragActive || draggedKey) {
+                            return;
+                        }
+
+                        event.preventDefault();
+
+                        if (event.dataTransfer) {
+                            event.dataTransfer.dropEffect = 'copy';
+                        }
+
+                        showDragPreview();
+                        placeDragPreview(event.clientX);
+                    });
+                });
+
+                tabbarTabs.addEventListener('dragleave', (event) => {
+                    if (!dragActive || draggedKey) {
+                        return;
+                    }
+
+                    const rect = tabbarTabs.getBoundingClientRect();
+                    const inside = event.clientX >= rect.left && event.clientX <= rect.right
+                        && event.clientY >= rect.top && event.clientY <= rect.bottom;
+
+                    if (!inside) {
+                        clearDragPreview();
+                    }
+                });
+
+                tabbar.addEventListener('dragover', (event) => {
+                    if (!dragActive || draggedKey) {
+                        return;
+                    }
+
+                    // Auto-scroll the strip when the pointer is near an edge.
+                    const rect = tabbarTabs.getBoundingClientRect();
+                    const margin = 32;
+
+                    if (event.clientX < rect.left + margin) {
+                        tabbarTabs.scrollLeft -= 12;
+                    } else if (event.clientX > rect.right - margin) {
+                        tabbarTabs.scrollLeft += 12;
+                    }
+                });
+            }
 
             // Switch to key's frame, creating it at url when it does not exist yet.
             const switchIframe = (key, iframeUrl, token = navSeq) => new Promise((resolve) => {
@@ -1304,7 +1359,7 @@
                 }
             };
 
-            const openMessageTabs = async (messages, mailbox) => {
+            const openMessageTabs = async (messages, mailbox, anchorKey = '') => {
                 const token = beginNav();
                 try {
                     const response = await fetch(batchStoreUrl, {
@@ -1327,7 +1382,36 @@
                         return;
                     }
 
+                    const existing = new Set(
+                        Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey),
+                    );
+                    const created = (data.tabs || [])
+                        .map((tab) => tab.key)
+                        .filter((key) => !existing.has(key));
+
                     replaceTabs(data.tabs, data.tab.key);
+
+                    // Drop position: move the created tabs next to the preview.
+                    if (anchorKey && created.length) {
+                        const anchor = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(anchorKey)}"]`);
+
+                        created.forEach((key) => {
+                            const element = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+
+                            if (!element) {
+                                return;
+                            }
+
+                            if (anchor) {
+                                anchor.insertAdjacentElement('beforebegin', element);
+                            } else {
+                                tabbarTabs.appendChild(element);
+                            }
+                        });
+
+                        await persistOrder();
+                    }
+
                     rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
                     await switchIframe(data.tab.key, data.iframe_url, token);
 
@@ -1345,7 +1429,7 @@
                 }
             };
 
-            const handleMessageDragDrop = (data, source) => {
+            const handleMessageDragDrop = (data, source, anchorKey = '') => {
                 const x = Number(data.x);
                 const y = Number(data.y);
 
@@ -1383,7 +1467,7 @@
 
                 // Released on the tab bar: open a tab for every selected message.
                 if (tabsRect && pointX >= tabsRect.left && pointX <= tabsRect.right && pointY >= tabsRect.top && pointY <= tabsRect.bottom) {
-                    openMessageTabs(messages, data.mailbox || 'INBOX');
+                    openMessageTabs(messages, data.mailbox || 'INBOX', anchorKey);
 
                     return;
                 }
