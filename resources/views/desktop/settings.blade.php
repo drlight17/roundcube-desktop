@@ -101,7 +101,7 @@
                         <span>{{ __('app.language') }}</span>
                         <select name="app_locale">
                             @foreach ($appLocales as $code => $label)
-                                <option value="{{ $code }}" @selected($appLocale === $code)>{{ $label }}</option>
+                                <option value="{{ $code }}" @selected(($appLocaleSetting ?? $appLocale) === $code)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </label>

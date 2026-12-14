@@ -22,6 +22,12 @@ class PluginSettings
         'desktop_banner',
     ];
 
+    /**
+     * Entries shown in the plugins list that are implemented by more than one
+     * Roundcube plugin (and so are not in ORDER, which builds that list).
+     */
+    public const UI_PLUGINS = ['desktop_avatars'];
+
     public const SWIPE_ACTIONS = [
         'none' => 'None',
         'archive' => 'Archive',
@@ -53,6 +59,7 @@ class PluginSettings
             'swipe' => true,
             'zipdownload' => true,
             'desktop_banner' => true,
+            'desktop_avatars' => true,
         ],
         'managesieve' => [
             'host' => '',

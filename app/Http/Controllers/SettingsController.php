@@ -31,7 +31,8 @@ class SettingsController extends Controller
             'unreadDisplays' => $preferences->displays(),
             'unreadPlaces' => UnreadPreferences::PLACES,
             'appLocale' => $locale->current(),
-            'appLocales' => AppLocale::SUPPORTED,
+            'appLocaleSetting' => \App\Models\Setting::get('app_locale', 'en'),
+            'appLocales' => AppLocale::options(),
             'appTheme' => $theme->preference(),
             'appThemes' => AppTheme::SUPPORTED,
             'uiZoom' => $zoom->current(),
@@ -72,6 +73,7 @@ class SettingsController extends Controller
         return view('desktop.plugins', [
             'settings' => $plugins->all(),
             'pluginOrder' => PluginSettings::ORDER,
+            'uiPlugins' => PluginSettings::UI_PLUGINS,
             'swipeActions' => PluginSettings::SWIPE_ACTIONS,
             'swipeDownActions' => PluginSettings::SWIPE_DOWN_ACTIONS,
         ]);
@@ -101,7 +103,7 @@ class SettingsController extends Controller
 
         $enabled = [];
 
-        foreach (PluginSettings::ORDER as $plugin) {
+        foreach (array_merge(PluginSettings::ORDER, PluginSettings::UI_PLUGINS) as $plugin) {
             $enabled[$plugin] = $request->boolean('enabled.' . $plugin);
         }
 
@@ -154,7 +156,7 @@ class SettingsController extends Controller
                 'charset' => (string) $request->input('zipdownload_charset', 'ISO-8859-1'),
             ],
             'avatars' => [
-                'enabled' => $request->boolean('avatars_enabled'),
+                'enabled' => (bool) ($enabled['desktop_avatars'] ?? true),
                 'gravatar' => $request->boolean('avatars_gravatar'),
                 'custom_source' => (string) $request->input('avatars_custom_source', ''),
                 'size' => (int) $request->input('avatars_size', 128),
@@ -181,7 +183,7 @@ class SettingsController extends Controller
     public function update(Request $request, TrayManager $tray)
     {
         $request->validate([
-            'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::SUPPORTED))],
+            'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::options()))],
             'app_theme' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppTheme::SUPPORTED))],
             'ui_zoom' => ['nullable', 'numeric', 'between:0.5,2.0'],
             'unread_display' => ['nullable', 'array'],

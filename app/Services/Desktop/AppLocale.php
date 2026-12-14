@@ -12,6 +12,18 @@ class AppLocale
         'ru' => 'Русский',
     ];
 
+    public const SYSTEM = 'system';
+
+    /**
+     * Options for the language select, including automatic detection.
+     *
+     * @return array<string, string>
+     */
+    public static function options(): array
+    {
+        return [self::SYSTEM => __('app.system_language')] + self::SUPPORTED;
+    }
+
     public function current(): string
     {
         try {
@@ -20,7 +32,43 @@ class AppLocale
             $locale = 'en';
         }
 
+        if ($locale === self::SYSTEM) {
+            $locale = $this->detect();
+        }
+
         return array_key_exists($locale, self::SUPPORTED) ? $locale : 'en';
+    }
+
+    /**
+     * Best guess of the operating system language.
+     */
+    public function detect(): string
+    {
+        $candidates = [];
+
+        try {
+            $candidates[] = \Native\Desktop\Facades\App::getLocale();
+        } catch (Throwable) {
+            // Not available outside the desktop runtime.
+        }
+
+        foreach (['LC_ALL', 'LC_MESSAGES', 'LANG'] as $name) {
+            $value = getenv($name);
+
+            if (is_string($value) && $value !== '') {
+                $candidates[] = $value;
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            $code = strtolower(substr((string) $candidate, 0, 2));
+
+            if (array_key_exists($code, self::SUPPORTED)) {
+                return $code;
+            }
+        }
+
+        return 'en';
     }
 
     public function apply(): void

@@ -121,6 +121,10 @@ class RoundcubeServer
         }
 
         if ($this->isNative()) {
+            // php -S writes access logs to stderr, which NativePHP surfaces as
+            // ERROR lines. Send stderr to a log file instead.
+            $command = $this->quietCommand($command, $this->paths->accountLogDir($account) . DIRECTORY_SEPARATOR . 'php-server.log');
+
             try {
                 ChildProcess::stop($this->alias($account));
             } catch (\Throwable) {
@@ -152,6 +156,26 @@ class RoundcubeServer
         }
 
         $this->startDetached($account, $command, $core, $environment);
+    }
+
+    /**
+     * Wrap the server command so its stderr goes to a log file rather than being
+     * reported as application errors.
+     *
+     * @param  array<int, string>  $command
+     * @return array<int, string>
+     */
+    protected function quietCommand(array $command, string $logFile): array
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $line = implode(' ', array_map(fn ($part) => '"' . str_replace('"', '""', $part) . '"', $command));
+
+            return ['cmd', '/c', $line . ' 2>>"' . $logFile . '"'];
+        }
+
+        $line = implode(' ', array_map('escapeshellarg', $command));
+
+        return ['/bin/sh', '-c', 'exec ' . $line . ' 2>>' . escapeshellarg($logFile)];
     }
 
     protected function startDetached(Account $account, array $command, string $cwd, array $environment): void

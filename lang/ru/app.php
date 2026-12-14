@@ -2,6 +2,7 @@
 
 return [
     'language' => 'Язык',
+    'system_language' => 'Системный язык',
     'language_help' => 'Приложение и встроенный интерфейс Roundcube используют этот язык. Собственная настройка языка Roundcube скрыта.',
     'account' => 'Аккаунт',
     'selected_account' => 'Выбранный аккаунт',
@@ -127,6 +128,7 @@ return [
             'swipe-select' => 'Выбрать',
             'checkmail' => 'Проверить почту',
         ],
+        'desktop_avatars' => ['name' => 'Аватары отправителей'],
         'avatars' => [
             'name' => 'Аватары отправителей',
             'enabled' => 'Показывать аватары отправителей',

@@ -35,24 +35,19 @@
                 <p class="small muted">{{ __('app.plugins.enabled_help') }}</p>
 
                 <div class="grid two" style="margin-top:10px">
-                    @foreach ($pluginOrder as $plugin)
+                    @foreach (array_merge($pluginOrder, $uiPlugins ?? []) as $plugin)
                         <label class="check">
                             <input type="hidden" name="enabled[{{ $plugin }}]" value="0">
-                            <input type="checkbox" name="enabled[{{ $plugin }}]" value="1" @checked((bool) ($settings['enabled'][$plugin] ?? true))>
+                            <input type="checkbox" name="enabled[{{ $plugin }}]" value="1" data-plugin-toggle="{{ $plugin }}" @checked((bool) ($settings['enabled'][$plugin] ?? true))>
                             {{ __('app.plugins.' . $plugin . '.name') }}
                         </label>
                     @endforeach
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="desktop_avatars">
                 <h2>{{ __('app.plugins.avatars.name') }}</h2>
                 <label class="check">
-                    <input type="hidden" name="avatars_enabled" value="0">
-                    <input type="checkbox" name="avatars_enabled" value="1" @checked((bool) old('avatars_enabled', $settings['avatars']['enabled']))>
-                    {{ __('app.plugins.avatars.enabled') }}
-                </label>
-                <label class="check" style="margin-top:10px">
                     <input type="hidden" name="avatars_gravatar" value="0">
                     <input type="checkbox" name="avatars_gravatar" value="1" @checked((bool) old('avatars_gravatar', $settings['avatars']['gravatar']))>
                     {{ __('app.plugins.avatars.gravatar') }}
@@ -83,7 +78,7 @@
                 <p class="small muted">{{ __('app.plugins.avatars.custom_source_help') }}</p>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="desktop_banner">
                 <h2>{{ __('app.plugins.banner.title') }}</h2>
                 <label class="check">
                     <input type="hidden" name="banner_external" value="0">
@@ -102,7 +97,7 @@
                 </label>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="managesieve">
                 <h2>{{ __('app.plugins.managesieve.name') }}</h2>
                 <div class="grid two">
                     <label class="field">
@@ -130,7 +125,7 @@
                 <p class="small muted">{{ __('app.plugins.managesieve.host_help') }}</p>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="contextmenu">
                 <h2>{{ __('app.plugins.contextmenu.name') }}</h2>
                 <label class="field" style="max-width:320px">
                     <span>{{ __('app.plugins.contextmenu.timeout') }}</span>
@@ -138,7 +133,7 @@
                 </label>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="infinitescroll">
                 <h2>{{ __('app.plugins.infinitescroll.name') }}</h2>
                 <label class="check">
                     <input type="hidden" name="infinitescroll_default" value="0">
@@ -147,7 +142,7 @@
                 </label>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="attachment_reminder">
                 <h2>{{ __('app.plugins.attachment_reminder.name') }}</h2>
                 <label class="check">
                     <input type="hidden" name="attachment_reminder_default" value="0">
@@ -156,7 +151,7 @@
                 </label>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="acl">
                 <h2>{{ __('app.plugins.acl.name') }}</h2>
                 <label class="check">
                     <input type="hidden" name="acl_advanced_mode" value="0">
@@ -165,7 +160,7 @@
                 </label>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="archive">
                 <h2>{{ __('app.plugins.archive.name') }}</h2>
                 <label class="field" style="max-width:420px">
                     <span>{{ __('app.plugins.archive.mailbox') }}</span>
@@ -174,7 +169,7 @@
                 <p class="small muted">{{ __('app.plugins.archive.mailbox_help') }}</p>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="markasjunk">
                 <h2>{{ __('app.plugins.markasjunk.name') }}</h2>
                 <div class="grid two">
                     <label class="field">
@@ -220,7 +215,7 @@
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="swipe">
                 <h2>{{ __('app.plugins.swipe.name') }}</h2>
                 <div class="grid two">
                     @foreach (['left' => 'left', 'right' => 'right', 'down' => 'down'] as $direction => $translation)
@@ -236,7 +231,7 @@
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" data-plugin-panel="zipdownload">
                 <h2>{{ __('app.plugins.zipdownload.name') }}</h2>
                 <div class="grid two">
                     <label class="field">
@@ -259,5 +254,23 @@
                 <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
             </div>
         </form>
+
+    <script>
+        (() => {
+            const sync = () => {
+                document.querySelectorAll('[data-plugin-toggle]').forEach((toggle) => {
+                    document.querySelectorAll('[data-plugin-panel="' + toggle.dataset.pluginToggle + '"]').forEach((panel) => {
+                        panel.hidden = !toggle.checked;
+                    });
+                });
+            };
+
+            document.querySelectorAll('[data-plugin-toggle]').forEach((toggle) => {
+                toggle.addEventListener('change', sync);
+            });
+
+            sync();
+        })();
+    </script>
     </div>
 @endsection

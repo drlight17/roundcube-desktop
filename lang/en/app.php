@@ -2,6 +2,7 @@
 
 return [
     'language' => 'Language',
+    'system_language' => 'System language',
     'language_help' => 'The app and the embedded Roundcube interface use this language. Roundcube\'s own language setting is hidden.',
     'account' => 'Account',
     'selected_account' => 'Selected account',
@@ -127,6 +128,7 @@ return [
             'swipe-select' => 'Select',
             'checkmail' => 'Check mail',
         ],
+        'desktop_avatars' => ['name' => 'Sender avatars'],
         'avatars' => [
             'name' => 'Sender avatars',
             'enabled' => 'Show sender avatars',
