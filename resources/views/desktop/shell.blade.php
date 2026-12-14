@@ -193,12 +193,20 @@
                 }
 
                 if (data.type === 'desktop-drag-end') {
-                    endDragPreview();
+                    // dragend is posted just before the drop message; keep the
+                    // preview briefly so its position can be read on drop.
+                    clearTimeout(dragEndTimer);
+                    dragEndTimer = setTimeout(() => {
+                        dragEndTimer = null;
+                        endDragPreview();
+                    }, 150);
 
                     return;
                 }
 
                 if (data.type === 'desktop-drag-message' && (Array.isArray(data.messages) || data.uid)) {
+                    clearTimeout(dragEndTimer);
+                    dragEndTimer = null;
                     const anchor = dragPreview?.nextElementSibling?.dataset?.tabKey || '';
                     endDragPreview();
                     handleMessageDragDrop(data, event.source, anchor);
@@ -626,6 +634,7 @@
             let dragActive = false;
             let dragCount = 1;
             let dragSubject = '';
+            let dragEndTimer = null;
 
             const clearDragPreview = () => {
                 dragPreview?.remove();
