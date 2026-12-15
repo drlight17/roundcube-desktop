@@ -714,6 +714,17 @@
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
+        .tab.tab-closing {
+            pointer-events: none;
+            overflow: hidden;
+            animation: tab-close-out 180ms ease-out forwards;
+        }
+
+        @keyframes tab-close-out {
+            from { max-width: 220px; opacity: 1; }
+            to { max-width: 0; min-width: 0; width: 0; padding-left: 0; padding-right: 0; gap: 0; opacity: 0; }
+        }
+
         .tab.marked {
             border-color: var(--accent);
             box-shadow: inset 0 0 0 1px var(--accent);

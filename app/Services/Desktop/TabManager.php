@@ -55,10 +55,33 @@ class TabManager
         return $tab;
     }
 
-    public function close(WindowTab $tab): void
+    public function close(WindowTab $tab, bool $remember = true): void
     {
-        $this->pushClosed($tab);
+        if ($remember) {
+            $this->pushClosed($tab);
+        }
+
         $tab->delete();
+    }
+
+    /**
+     * Drop recently-closed entries for a message that was removed, so it cannot
+     * be restored from the recent list.
+     */
+    public function forgetClosedMessage(int $accountId, string $mailbox, int $uid): void
+    {
+        $closed = collect($this->closedTabs())
+            ->reject(function ($item) use ($accountId, $mailbox, $uid) {
+                $params = (array) ($item['params'] ?? []);
+
+                return (int) ($item['account_id'] ?? 0) === $accountId
+                    && (string) ($params['mailbox'] ?? 'INBOX') === $mailbox
+                    && (int) ($params['uid'] ?? 0) === $uid;
+            })
+            ->values()
+            ->all();
+
+        $this->storeClosed($closed);
     }
 
     public function closeOthers(WindowTab $tab): void

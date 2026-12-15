@@ -224,7 +224,7 @@
                     const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
 
                     if (sender && !sender[0].startsWith('account:')) {
-                        closeTab(sender[0]);
+                        closeTab(sender[0], true);
                     }
 
                     return;
@@ -272,6 +272,65 @@
 
                 if (data.type === 'desktop-tab-updated' && data.uid) {
                     refreshActiveTab(data);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-messages-deleted' && Array.isArray(data.uids) && data.uids.length) {
+                    let accountId = String(currentAccountId);
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
+                    fetch('{{ route('desktop.tabs.forget_closed') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({
+                            account_id: Number(accountId),
+                            mailbox: data.mailbox || 'INBOX',
+                            uids: data.uids,
+                        }),
+                    }).then((response) => (response.ok ? response.json() : null))
+                        .then((result) => {
+                            if (result?.closed) {
+                                closedTabs = result.closed;
+                            }
+                        })
+                        .catch(() => {});
+
+                    return;
+                }
+
+                if (data.type === 'desktop-open-messages' && Array.isArray(data.messages) && data.messages.length) {
+                    let accountId = String(currentAccountId);
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
+                    const mailbox = data.mailbox || 'INBOX';
+
+                    if (data.messages.length === 1) {
+                        const message = data.messages[0];
+                        openMessageTab(message.uid, mailbox, message.subject, message.sender, message.senderEmail);
+                    } else {
+                        openMessageTabs(data.messages, mailbox, '', accountId);
+                    }
 
                     return;
                 }
@@ -476,7 +535,7 @@
                 const stamp = `${Date.now().toString(36)}${(++iconRefresh).toString(36)}`;
                 const target = key || tabbar?.dataset.active || '';
                 const tab = target
-                    ? tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(target)}"]`)
+                    ? tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(target)}"]:not(.tab-pending)`)
                     : null;
                 const images = tab
                     ? tab.querySelectorAll('.tab-sender-icon')
@@ -1258,9 +1317,27 @@
                 }
             };
 
-            const closeTab = async (key) => {
+            // Ease-out collapse animation for tabs about to be removed.
+            const animateTabClose = (keys) => new Promise((resolve) => {
+                const elements = (keys || [])
+                    .map((key) => tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`))
+                    .filter(Boolean);
+
+                if (elements.length === 0) {
+                    resolve();
+
+                    return;
+                }
+
+                elements.forEach((element) => element.classList.add('tab-closing'));
+                setTimeout(resolve, 190);
+            });
+
+            const closeTab = async (key, deleted = false) => {
+                await animateTabClose([key]);
+
                 try {
-                    const response = await fetch('/tabs/' + encodeURIComponent(key), {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + (deleted ? '?deleted=1' : ''), {
                         method: 'DELETE',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: '{}',
@@ -1289,6 +1366,11 @@
             };
 
             const closeOtherTabs = async (key) => {
+                const closingKeys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || [])
+                    .map((tab) => tab.dataset.tabKey)
+                    .filter((item) => item !== key);
+                await animateTabClose(closingKeys);
+
                 const response = await fetch('/tabs/' + encodeURIComponent(key) + '/close-others', {
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
@@ -1485,6 +1567,8 @@
                     return;
                 }
 
+                await animateTabClose([key]);
+
                 try {
                     const response = await fetch('/tabs/' + encodeURIComponent(key) + '/delete', {
                         method: 'POST',
@@ -1503,6 +1587,7 @@
             // Close several tabs one by one, applying the final server tab list.
             const closeTabs = async (keys) => {
                 const activeBefore = tabbar?.dataset.active || '';
+                await animateTabClose(keys);
                 let lastTabs = null;
                 let lastAccount = String(currentAccountId);
                 let activeClosed = false;
@@ -1558,6 +1643,7 @@
                 }
 
                 const activeBefore = tabbar?.dataset.active || '';
+                await animateTabClose(keys);
                 let lastTabs = null;
                 let lastAccount = String(currentAccountId);
                 let activeClosed = false;
@@ -1658,6 +1744,12 @@
                     link.style.removeProperty('--tab-color');
                 }
 
+                // A pending tab shows the spinner in place of the avatar; do not
+                // add or move an avatar onto it while loading.
+                if (link.classList.contains('tab-pending')) {
+                    return;
+                }
+
                 const icon = link.querySelector('.tab-sender-icon');
 
                 if (tab.sender_icon && icon) {
@@ -1670,10 +1762,10 @@
                     image.src = tab.sender_icon;
                     image.alt = '';
                     image.addEventListener('error', () => image.remove(), { once: true });
-                    const closeButton = link.querySelector('.tab-close');
+                    const title = link.querySelector('.tab-title');
 
-                    if (closeButton) {
-                        link.insertBefore(image, closeButton);
+                    if (title) {
+                        link.insertBefore(image, title);
                     } else {
                         link.prepend(image);
                     }

@@ -1196,3 +1196,198 @@
         }
     });
 })();
+
+
+/* Add "Open in tab" to the message list context menu for the selected email(s). */
+(function () {
+    'use strict';
+
+    const itemClass = 'desktop-open-tab';
+
+    const label = () => {
+        const rc = window.rcmail;
+
+        return (rc && (rc.get_label('desktop_auth.desktop_open_tab')
+            || rc.get_label('desktop_open_tab'))) || 'Open in tab';
+    };
+
+    const selectedMessages = () => {
+        const rc = window.rcmail;
+        const list = rc?.message_list;
+
+        if (!list || typeof list.get_selection !== 'function') {
+            return [];
+        }
+
+        const meta = rc.env?.desktop_tab_meta || {};
+
+        return list.get_selection().map((uid) => {
+            const item = meta[String(uid)] || {};
+
+            return {
+                uid: Number(uid),
+                subject: item.subject || undefined,
+                sender: item.sender || undefined,
+                senderEmail: item.email || undefined,
+            };
+        }).filter((message) => Number.isInteger(message.uid) && message.uid > 0);
+    };
+
+    const appendItem = (menu) => {
+        const container = menu?.container?.[0];
+
+        if (!container) {
+            return;
+        }
+
+        const list = container.querySelector('ul');
+        const sampleRow = list?.querySelector('li');
+        const sampleLink = sampleRow?.querySelector('a');
+
+        if (!list || !sampleRow || !sampleLink) {
+            return;
+        }
+
+        list.querySelectorAll('.' + itemClass).forEach((item) => item.remove());
+
+        const row = document.createElement('li');
+        row.className = itemClass;
+        row.setAttribute('role', 'menuitem');
+
+        const link = document.createElement('a');
+        link.href = '#';
+        link.setAttribute('role', 'button');
+        link.tabIndex = -1;
+        link.className = sampleLink.className;
+        link.classList.remove('disabled', 'active');
+
+        const text = document.createElement('span');
+        text.className = sampleLink.querySelector('span')?.className || 'icon';
+        text.textContent = label();
+        link.appendChild(text);
+        row.appendChild(link);
+
+        link.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            const messages = selectedMessages();
+
+            if (messages.length > 0 && window.parent !== window) {
+                window.parent.postMessage({
+                    type: 'desktop-open-messages',
+                    mailbox: window.rcmail.env?.mailbox || 'INBOX',
+                    messages,
+                }, '*');
+            }
+
+            try {
+                window.rcmail.contextmenu.hide_all(event);
+            } catch (e) {
+                // Menu already closed.
+            }
+        }, true);
+
+        // Place it at the top of the menu, above the other actions.
+        list.insertBefore(row, list.firstChild);
+    };
+
+    let attempts = 0;
+
+    const bind = () => {
+        const rc = window.rcmail;
+
+        if (!rc || rc.env?.extwin || window.parent === window) {
+            return;
+        }
+
+        const menu = rc.env?.contextmenus?.messagelist;
+
+        if (!menu) {
+            if (attempts++ < 60) {
+                setTimeout(bind, 250);
+            }
+
+            return;
+        }
+
+        if (menu.__desktopOpenTabBound) {
+            return;
+        }
+
+        menu.__desktopOpenTabBound = true;
+        menu.addEventListener('init', () => appendItem(menu));
+        menu.addEventListener('activate', () => appendItem(menu));
+        appendItem(menu);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bind);
+    } else {
+        bind();
+    }
+})();
+
+
+/* Report messages deleted in the mailbox list so the shell removes them from
+   the recently-closed tabs list. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail' || rcmail.env?.extwin
+        || rcmail.env?.action === 'preview' || window.parent === window) {
+        return;
+    }
+
+    let pendingUids = [];
+
+    const capture = () => {
+        const list = rcmail.message_list;
+
+        if (list && typeof list.get_selection === 'function') {
+            pendingUids = list.get_selection().map((uid) => Number(uid)).filter((uid) => uid > 0);
+        }
+    };
+
+    const failed = (response) => /display_message\([^)]*,\s*["']error["']/.test(String(response?.exec || ''));
+
+    rcmail.addEventListener('responseafter', (args) => {
+        const response = args?.response;
+
+        if (!response || (response.action !== 'move' && response.action !== 'delete')) {
+            return;
+        }
+
+        const uids = pendingUids;
+        pendingUids = [];
+
+        if (uids.length === 0 || failed(response)) {
+            return;
+        }
+
+        window.parent.postMessage({
+            type: 'desktop-messages-deleted',
+            mailbox: rcmail.env?.mailbox || 'INBOX',
+            uids,
+        }, '*');
+    });
+
+    const wrap = (name) => {
+        const original = rcmail[name];
+
+        if (typeof original !== 'function') {
+            return;
+        }
+
+        rcmail[name] = function () {
+            capture();
+
+            return original.apply(this, arguments);
+        };
+    };
+
+    wrap('delete_messages');
+    wrap('permanently_remove_messages');
+})();

@@ -279,7 +279,8 @@ class ShellController extends Controller
             return response()->json(['ok' => false], 422);
         }
 
-        $this->tabs->close($tab);
+        $this->tabs->close($tab, false);
+        $this->tabs->forgetClosedMessage((int) $tab->account_id, $folder, $uid);
 
         if ((string) Setting::get('last_tab_key', '') === $key) {
             Setting::set('last_tab_key', '');
@@ -298,13 +299,23 @@ class ShellController extends Controller
         ]);
     }
 
-    public function closeTab(string $key)
+    public function closeTab(Request $request, string $key)
     {
         $tab = WindowTab::query()->where('key', $key)->first();
         $accountId = $tab?->account_id;
+        $deleted = $request->boolean('deleted');
 
         if ($tab) {
-            $this->tabs->close($tab);
+            $this->tabs->close($tab, !$deleted);
+
+            if ($deleted) {
+                $params = (array) $tab->params;
+                $this->tabs->forgetClosedMessage(
+                    (int) $tab->account_id,
+                    (string) ($params['mailbox'] ?? 'INBOX'),
+                    (int) ($params['uid'] ?? 0),
+                );
+            }
 
             if ((string) Setting::get('last_tab_key', '') === $key) {
                 Setting::set('last_tab_key', '');
@@ -417,6 +428,27 @@ class ShellController extends Controller
         return response()->json([
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
         ]);
+    }
+
+    /**
+     * Forget recently-closed entries for messages deleted in the mailbox view.
+     */
+    public function forgetClosedMessages(Request $request)
+    {
+        $data = $request->validate([
+            'account_id' => ['required', 'integer'],
+            'mailbox' => ['nullable', 'string', 'max:190'],
+            'uids' => ['required', 'array', 'min:1'],
+            'uids.*' => ['integer'],
+        ]);
+
+        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+
+        foreach ($data['uids'] as $uid) {
+            $this->tabs->forgetClosedMessage((int) $data['account_id'], $mailbox, (int) $uid);
+        }
+
+        return response()->json(['closed' => $this->closedPayload()]);
     }
 
     public function restoreTab(string $key)
