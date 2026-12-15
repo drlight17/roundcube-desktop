@@ -711,8 +711,22 @@
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
-        .tab.tab-pending { opacity: .7; }
+        .tab.tab-pending { opacity: .85; }
         .tab.tab-pending .tab-title { animation: tab-pending-pulse 700ms ease-in-out infinite alternate; }
+
+        .tab-pending-spinner {
+            flex: 0 0 auto;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+            border-top-color: var(--accent);
+            animation: tab-pending-spin 700ms linear infinite;
+        }
+
+        @keyframes tab-pending-spin {
+            to { transform: rotate(360deg); }
+        }
 
         @keyframes tab-pending-pulse {
             from { opacity: .45; }

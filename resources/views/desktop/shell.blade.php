@@ -945,6 +945,12 @@
                 });
                 link.classList.add('tab-pending');
 
+                // Show a small loading spinner where the sender avatar will be.
+                const spinner = document.createElement('span');
+                spinner.className = 'tab-pending-spinner';
+                spinner.setAttribute('aria-hidden', 'true');
+                link.insertBefore(spinner, link.querySelector('.tab-title'));
+
                 if (beforeKey) {
                     const anchor = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(beforeKey)}"]`);
 
@@ -1590,15 +1596,22 @@
                     const data = await response.json();
                     const current = isCurrentNav(token);
                     const activeNow = tabbar?.dataset.active || '';
-                    // If the user switched to another tab meanwhile, keep that tab
-                    // in the foreground and only add the finished tab in the list.
-                    const keepActive = current ? data.tab.key : activeNow;
-
-                    mergeTabs(data.tabs, keepActive);
 
                     if (current) {
+                        // Keep the pending spinner until the frame has loaded (and at
+                        // least briefly), so the loading state is visible.
+                        const minimum = new Promise((resolve) => setTimeout(resolve, 350));
                         rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                        await switchIframe(data.tab.key, data.iframe_url, token);
+                        await Promise.all([
+                            switchIframe(data.tab.key, data.iframe_url, token),
+                            minimum,
+                        ]);
+
+                        const stillCurrent = isCurrentNav(token);
+                        mergeTabs(data.tabs, stillCurrent ? data.tab.key : (tabbar?.dataset.active || ''));
+                    } else {
+                        // Switched elsewhere meanwhile: finish in the background.
+                        mergeTabs(data.tabs, activeNow);
                     }
                 } catch (error) {
                     removePendingTab(key);
@@ -1645,7 +1658,18 @@
                         .map((tab) => tab.key)
                         .filter((key) => !existingBefore.has(key));
 
-                    mergeTabs(data.tabs, current ? data.tab.key : activeNow);
+                    if (current) {
+                        // Keep the pending spinners until the active frame loads.
+                        const minimum = new Promise((resolve) => setTimeout(resolve, 350));
+                        rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
+                        await Promise.all([
+                            switchIframe(data.tab.key, data.iframe_url, token),
+                            minimum,
+                        ]);
+                    }
+
+                    const stillCurrent = isCurrentNav(token);
+                    mergeTabs(data.tabs, current && stillCurrent ? data.tab.key : (tabbar?.dataset.active || activeNow));
 
                     // Drop position: move the created tabs next to the preview.
                     if (anchorKey && created.length) {
@@ -1666,11 +1690,6 @@
                         });
 
                         await persistOrder();
-                    }
-
-                    if (current) {
-                        rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                        await switchIframe(data.tab.key, data.iframe_url, token);
                     }
 
                     if (data.skipped > 0) {
