@@ -887,6 +887,92 @@
                 }
             };
 
+            const createTabElement = (tab) => {
+                const link = document.createElement('a');
+                link.className = 'tab';
+                link.href = tab.url;
+                link.dataset.tabKey = tab.key;
+                link.draggable = true;
+                link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+
+                if (tab.color) {
+                    link.style.setProperty('--tab-color', tab.color);
+                }
+
+                if (tab.sender_icon) {
+                    const avatar = document.createElement('img');
+                    avatar.className = 'tab-sender-icon';
+                    avatar.src = tab.sender_icon;
+                    avatar.alt = '';
+                    avatar.loading = 'lazy';
+                    avatar.addEventListener('error', () => avatar.remove(), { once: true });
+                    link.appendChild(avatar);
+                }
+
+                const title = document.createElement('span');
+                title.className = 'tab-title';
+                title.textContent = tab.title;
+                link.appendChild(title);
+
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'tab-close';
+                close.dataset.tabClose = tab.key;
+                close.setAttribute('aria-label', tabLabels.close);
+                close.textContent = '×';
+                link.appendChild(close);
+
+                return link;
+            };
+
+            // Show a tab immediately while its payload is still loading.
+            const addPendingTab = (key, title, color = null, beforeKey = '') => {
+                if (!tabbarTabs || !key) {
+                    return null;
+                }
+
+                const existing = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+
+                if (existing) {
+                    return existing;
+                }
+
+                const link = createTabElement({
+                    key,
+                    title: title || tabLabels.noSubject,
+                    url: '/tabs/' + encodeURIComponent(key),
+                    color,
+                });
+                link.classList.add('tab-pending');
+
+                if (beforeKey) {
+                    const anchor = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(beforeKey)}"]`);
+
+                    if (anchor) {
+                        anchor.insertAdjacentElement('beforebegin', link);
+                    } else {
+                        tabbarTabs.appendChild(link);
+                    }
+                } else {
+                    tabbarTabs.appendChild(link);
+                }
+
+                bindTabs();
+                link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                syncTabbarOverflow();
+
+                return link;
+            };
+
+            const removePendingTab = (key) => {
+                const link = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"].tab-pending`);
+
+                if (link) {
+                    link.remove();
+                    syncTabbarOverflow();
+                }
+            };
+
             const replaceTabs = (tabs, activeKey) => {
                 if (!tabbarTabs) {
                     return;
@@ -894,43 +980,7 @@
 
                 const fragment = document.createDocumentFragment();
 
-                tabs.forEach((tab) => {
-                    const link = document.createElement('a');
-                    link.className = 'tab';
-                    link.href = tab.url;
-                    link.dataset.tabKey = tab.key;
-                    link.draggable = true;
-                    link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
-
-                    if (tab.color) {
-                        link.style.setProperty('--tab-color', tab.color);
-                    }
-
-                    if (tab.sender_icon) {
-                        const avatar = document.createElement('img');
-                        avatar.className = 'tab-sender-icon';
-                        avatar.src = tab.sender_icon;
-                        avatar.alt = '';
-                        avatar.loading = 'lazy';
-                        avatar.addEventListener('error', () => avatar.remove(), { once: true });
-                        link.appendChild(avatar);
-                    }
-
-                    const title = document.createElement('span');
-                    title.className = 'tab-title';
-                    title.textContent = tab.title;
-                    link.appendChild(title);
-
-                    const close = document.createElement('button');
-                    close.type = 'button';
-                    close.className = 'tab-close';
-                    close.dataset.tabClose = tab.key;
-                    close.setAttribute('aria-label', tabLabels.close);
-                    close.textContent = '×';
-                    link.appendChild(close);
-
-                    fragment.appendChild(link);
-                });
+                tabs.forEach((tab) => fragment.appendChild(createTabElement(tab)));
 
                 tabbarTabs.replaceChildren(fragment);
                 bindTabs();
@@ -938,9 +988,77 @@
                 syncTabbarOverflow();
             };
 
+            // Merge server tab data while keeping already-loaded tab elements
+            // (listeners, active state) and resolving pending tabs in place.
+            const mergeTabs = (tabs, activeKey) => {
+                if (!tabbarTabs) {
+                    return;
+                }
+
+                const before = new Map();
+
+                tabbarTabs.querySelectorAll('[data-tab-key]').forEach((element) => {
+                    before.set(element.dataset.tabKey, element);
+                });
+
+                tabbarTabs.querySelectorAll('.tab-pending').forEach((element) => element.remove());
+
+                const wanted = new Set((tabs || []).map((tab) => tab.key));
+
+                tabbarTabs.querySelectorAll('[data-tab-key]').forEach((element) => {
+                    if (!wanted.has(element.dataset.tabKey)) {
+                        element.remove();
+                    }
+                });
+
+                (tabs || []).forEach((tab) => {
+                    const existing = before.get(tab.key);
+
+                    if (existing && existing.isConnected && !existing.classList.contains('tab-pending')) {
+                        updateTabElement(tab);
+                        tabbarTabs.appendChild(existing);
+                    } else {
+                        tabbarTabs.appendChild(createTabElement(tab));
+                    }
+                });
+
+                bindTabs();
+
+                if (activeKey !== undefined && activeKey !== null) {
+                    setActiveTab(activeKey);
+                }
+
+                syncTabbarOverflow();
+            };
+
             const activateTab = async (key) => {
                 const token = beginNav();
                 setActiveTab(key);
+
+                // An already-rendered tab switches instantly. The server request
+                // (remembering the tab, establishing the account session) runs in
+                // the background, so a pending slow request cannot block it.
+                const cachedPanel = panels.get(key);
+
+                if (cachedPanel) {
+                    const parts = String(key).split(':');
+
+                    if (parts[0] === 'message' && parts[1] && String(parts[1]) !== String(currentAccountId)) {
+                        currentAccountId = String(parts[1]);
+                        syncAccountToggle();
+                    }
+
+                    showPanel(cachedPanel);
+                    window.hidePageLoader?.();
+                    rememberHistory('/tabs/' + encodeURIComponent(key));
+
+                    fetch('/tabs/' + encodeURIComponent(key) + '/window', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    }).catch(() => {});
+
+                    return;
+                }
 
                 try {
                     const response = await fetch('/tabs/' + encodeURIComponent(key) + '/window', {
@@ -992,6 +1110,17 @@
                 rememberHistory('/');
 
                 const accountUrl = accountUrls[String(accountId)] || accountUrls[currentAccountId];
+                const cachedPanel = panels.get('account:' + String(accountId));
+
+                if (cachedPanel) {
+                    showPanel(cachedPanel);
+                    window.hidePageLoader?.();
+                    fetch(accountUrl, {
+                        headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    }).catch(() => {});
+
+                    return;
+                }
 
                 try {
                     const response = await fetch(accountUrl, {
@@ -1310,12 +1439,23 @@
 
             const bindTabs = () => {
                 tabbarTabs?.querySelectorAll('.tab').forEach((tab) => {
+                    if (tab.dataset.bound === '1') {
+                        return;
+                    }
+
+                    tab.dataset.bound = '1';
+
                     tab.addEventListener('click', (event) => {
                         if (event.target.closest('.tab-close') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                             return;
                         }
 
                         event.preventDefault();
+
+                        // The tab is still loading; ignore activation for now.
+                        if (tab.classList.contains('tab-pending')) {
+                            return;
+                        }
 
                         // A mouse-activated tab should not keep focus: pressing a
                         // modifier key afterwards would draw a focus ring on it.
@@ -1407,6 +1547,12 @@
                 });
 
                 tabbarTabs?.querySelectorAll('[data-tab-close]').forEach((button) => {
+                    if (button.dataset.bound === '1') {
+                        return;
+                    }
+
+                    button.dataset.bound = '1';
+
                     button.addEventListener('click', (event) => {
                         event.preventDefault();
                         event.stopPropagation();
@@ -1417,6 +1563,12 @@
 
             const openMessageTab = async (uid, mailbox, subject, sender, senderEmail) => {
                 const token = beginNav();
+                const key = `message:${String(currentAccountId)}:${mailbox}:${uid}`;
+
+                // Show the tab at once; its payload loads asynchronously.
+                addPendingTab(key, subject || tabLabels.noSubject);
+                setActiveTab(key);
+
                 try {
                     const response = await fetch(storeUrl, {
                         method: 'POST',
@@ -1425,6 +1577,7 @@
                     });
 
                     if (!response.ok) {
+                        removePendingTab(key);
                         const data = await response.json().catch(() => ({}));
 
                         if (data.error) {
@@ -1435,21 +1588,38 @@
                     }
 
                     const data = await response.json();
+                    const current = isCurrentNav(token);
+                    const activeNow = tabbar?.dataset.active || '';
+                    // If the user switched to another tab meanwhile, keep that tab
+                    // in the foreground and only add the finished tab in the list.
+                    const keepActive = current ? data.tab.key : activeNow;
 
-                    if (!isCurrentNav(token)) {
-                        return;
+                    mergeTabs(data.tabs, keepActive);
+
+                    if (current) {
+                        rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
+                        await switchIframe(data.tab.key, data.iframe_url, token);
                     }
-
-                    replaceTabs(data.tabs, data.tab.key);
-                    rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                    await switchIframe(data.tab.key, data.iframe_url, token);
                 } catch (error) {
+                    removePendingTab(key);
                     // The message can still be opened from the list.
                 }
             };
 
-            const openMessageTabs = async (messages, mailbox, anchorKey = '') => {
+            const openMessageTabs = async (messages, mailbox, anchorKey = '', accountId = String(currentAccountId)) => {
                 const token = beginNav();
+                const existingBefore = new Set(
+                    Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey),
+                );
+                const pendingKeys = [];
+
+                messages.forEach((message) => {
+                    const key = `message:${String(accountId)}:${mailbox}:${message.uid}`;
+
+                    pendingKeys.push(key);
+                    addPendingTab(key, message.subject || tabLabels.noSubject, null, anchorKey);
+                });
+
                 try {
                     const response = await fetch(batchStoreUrl, {
                         method: 'POST',
@@ -1460,6 +1630,8 @@
                     const data = await response.json().catch(() => ({}));
 
                     if (!response.ok) {
+                        pendingKeys.forEach(removePendingTab);
+
                         if (data.error) {
                             window.alert(data.error);
                         }
@@ -1467,18 +1639,13 @@
                         return;
                     }
 
-                    if (!isCurrentNav(token)) {
-                        return;
-                    }
-
-                    const existing = new Set(
-                        Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey),
-                    );
+                    const current = isCurrentNav(token);
+                    const activeNow = tabbar?.dataset.active || '';
                     const created = (data.tabs || [])
                         .map((tab) => tab.key)
-                        .filter((key) => !existing.has(key));
+                        .filter((key) => !existingBefore.has(key));
 
-                    replaceTabs(data.tabs, data.tab.key);
+                    mergeTabs(data.tabs, current ? data.tab.key : activeNow);
 
                     // Drop position: move the created tabs next to the preview.
                     if (anchorKey && created.length) {
@@ -1501,8 +1668,10 @@
                         await persistOrder();
                     }
 
-                    rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
-                    await switchIframe(data.tab.key, data.iframe_url, token);
+                    if (current) {
+                        rememberHistory('/tabs/' + encodeURIComponent(data.tab.key));
+                        await switchIframe(data.tab.key, data.iframe_url, token);
+                    }
 
                     if (data.skipped > 0) {
                         window.alert(tabLabels.tooMany);
@@ -1556,7 +1725,7 @@
 
                 // Released on the tab bar: open a tab for every selected message.
                 if (tabsRect && pointX >= tabsRect.left && pointX <= tabsRect.right && pointY >= tabsRect.top && pointY <= tabsRect.bottom) {
-                    openMessageTabs(messages, data.mailbox || 'INBOX', anchorKey);
+                    openMessageTabs(messages, data.mailbox || 'INBOX', anchorKey, accountId);
 
                     return;
                 }

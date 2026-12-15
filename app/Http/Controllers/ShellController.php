@@ -110,8 +110,6 @@ class ShellController extends Controller
         ]);
 
         session(['current_account_id' => $account->getKey()]);
-        $this->warmSession($account);
-
         return response()->json([
             'url' => $this->withAppUrl($this->roundcube->messageUrl(
                 $account,
@@ -173,24 +171,12 @@ class ShellController extends Controller
         $sender = $data['sender'] ?? null;
         $senderEmail = $data['sender_email'] ?? null;
 
-        if ($subject === null || $subject === '' || $senderEmail === null) {
-            try {
-                $message = $imap->fetchMessage($account, (int) $data['uid'], $mailbox);
-                $subject = $subject ?: $message?->getSubject();
-                $froms = $message?->getFrom();
-                $from = $froms[0] ?? null;
-                $sender = $sender ?: (string) ($from?->personal ?? '');
-                $senderEmail = $senderEmail ?: (string) ($from?->mail ?? '');
-            } catch (Throwable) {
-                // A tab title is optional.
-            }
-        }
+        // Title/sender/email come from the list metadata; do not fetch from IMAP
+        // here, so opening a tab never blocks on a slow mail server.
 
         $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender, $senderEmail);
         session(['current_account_id' => $account->getKey()]);
         Setting::set('last_tab_key', $tab->key);
-        $this->warmSession($account);
-
         return response()->json([
             'tab' => $this->tabPayload($tab),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
@@ -237,18 +223,7 @@ class ShellController extends Controller
             $sender = $message['sender'] ?? null;
             $senderEmail = $message['sender_email'] ?? null;
 
-            if ($subject === null || $subject === '' || $senderEmail === null) {
-                try {
-                    $fetched = $imap->fetchMessage($account, $uid, $mailbox);
-                    $subject = $subject ?: $fetched?->getSubject();
-                    $froms = $fetched?->getFrom();
-                    $from = $froms[0] ?? null;
-                    $sender = $sender ?: (string) ($from?->personal ?? '');
-                    $senderEmail = $senderEmail ?: (string) ($from?->mail ?? '');
-                } catch (Throwable) {
-                    // A tab title is optional.
-                }
-            }
+            // Use the metadata sent by the list; no blocking IMAP lookup here.
 
             $last = $this->tabs->openMessage($account, $uid, $mailbox, $subject, $sender, $senderEmail);
 
@@ -263,8 +238,6 @@ class ShellController extends Controller
 
         session(['current_account_id' => $account->getKey()]);
         Setting::set('last_tab_key', $last->key);
-        $this->warmSession($account);
-
         return response()->json([
             'tab' => $this->tabPayload($last),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
@@ -475,8 +448,6 @@ class ShellController extends Controller
 
         session(['current_account_id' => $tab->account_id]);
         Setting::set('last_tab_key', $tab->key);
-        $this->warmSession($tab->account);
-
 
         return response()->json([
             'account_id' => (int) $tab->account_id,
@@ -835,8 +806,6 @@ class ShellController extends Controller
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }
-
-        $this->warmSession($account);
 
         return $this->shellView($account, $iframeUrl, $accounts);
     }
