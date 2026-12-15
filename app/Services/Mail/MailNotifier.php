@@ -251,47 +251,10 @@ class MailNotifier
      */
     protected function letterIconPath(string $label, string $email): ?string
     {
-        $label = trim($label) !== '' ? trim($label) : ($email !== '' ? $email : '?');
-        $letter = mb_strtoupper(mb_substr($label, 0, 1, 'UTF-8'), 'UTF-8') ?: '?';
-        $hue = hexdec(substr(sha1('sender|' . ($email !== '' ? $email : $label)), 0, 4)) % 360;
+        $name = $email === '' ? $label : '';
+        $avatar = \App\Support\LetterAvatar::make($email !== '' ? $email : $label, $name, 128);
 
-        $dir = storage_path('app/notification-icons');
-
-        try {
-            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir, 0700, true);
-        } catch (Throwable) {
-            return null;
-        }
-
-        $file = $dir . '/letter-' . sha1($letter . '|' . $hue) . '.png';
-
-        if (is_file($file)) {
-            return $file;
-        }
-
-        if (!function_exists('exec')) {
-            return null;
-        }
-
-        // Draw with ImageMagick's text engine and a font that has Cyrillic
-        // glyphs; rasterizing SVG text can yield a "?" placeholder.
-        foreach (['magick', 'convert'] as $binary) {
-            $command = $binary
-                . ' -size 96x96 xc:none'
-                . ' -fill ' . escapeshellarg('hsl(' . $hue . ',58%,52%)')
-                . ' -draw ' . escapeshellarg('circle 48,48 48,96')
-                . ' -font DejaVu-Sans -pointsize 44 -fill white -gravity center'
-                . ' -annotate +0+2 ' . escapeshellarg($letter)
-                . ' ' . escapeshellarg($file) . ' 2>/dev/null';
-
-            @exec($command, $output, $code);
-
-            if ($code === 0 && is_file($file)) {
-                return $file;
-            }
-        }
-
-        return null;
+        return $this->writeIconFile($avatar);
     }
 
     /**

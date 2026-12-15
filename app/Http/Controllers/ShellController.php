@@ -596,51 +596,17 @@ class ShellController extends Controller
 
     protected function letterAvatarData(WindowTab $tab, string $email): array
     {
-        // Match the letter and colour the mailbox view renders for the same
-        // sender, so a tab without a photo does not look like a different person.
-        $name = trim((string) ($tab->subtitle ?? ''));
-        $label = $name !== '' ? $name : ($email !== '' ? $email : (string) ($tab->account?->name ?? ''));
-        $letter = mb_strtoupper(mb_substr($label !== '' ? $label : '?', 0, 1, 'UTF-8'), 'UTF-8');
-        $letter = $letter !== '' ? $letter : '?';
-        [$red, $green, $blue] = $this->avatarColor($email !== '' ? $email : $name);
+        // Same generated avatar as the mailbox/email view (desktop_avatars):
+        // same seed colour and initial derived from the email address.
+        try {
+            $size = (int) app(\App\Services\Desktop\PluginSettings::class)->get('avatars.size', 128);
+        } catch (Throwable) {
+            $size = 128;
+        }
 
-        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
-            . '<circle cx="24" cy="24" r="24" fill="rgb(' . $red . ',' . $green . ',' . $blue . ')"/>'
-            . '<text x="24" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">'
-            . htmlspecialchars($letter, ENT_QUOTES, 'UTF-8')
-            . '</text></svg>';
+        $name = $email === '' ? trim((string) ($tab->subtitle ?? $tab->account?->name ?? '')) : '';
 
-        return ['data' => $svg, 'mime' => 'image/svg+xml'];
-    }
-
-    /**
-     * Same stable colour derivation as the desktop_avatars plugin.
-     *
-     * @return array{0:int,1:int,2:int}
-     */
-    protected function avatarColor(string $seed): array
-    {
-        $hash = sha1(mb_strtolower(trim($seed), 'UTF-8'));
-        $hue = hexdec(substr($hash, 0, 6)) / 0xFFFFFF;
-        $saturation = 0.58;
-        $value = 0.72;
-        $h = $hue * 6;
-        $i = (int) floor($h);
-        $f = $h - $i;
-        $p = $value * (1 - $saturation);
-        $q = $value * (1 - $f * $saturation);
-        $t = $value * (1 - (1 - $f) * $saturation);
-
-        [$r, $g, $b] = match ($i % 6) {
-            0 => [$value, $t, $p],
-            1 => [$q, $value, $p],
-            2 => [$p, $value, $t],
-            3 => [$p, $q, $value],
-            4 => [$t, $p, $value],
-            default => [$value, $p, $q],
-        };
-
-        return [(int) round($r * 255), (int) round($g * 255), (int) round($b * 255)];
+        return \App\Support\LetterAvatar::make($email, $name, $size);
     }
 
     /**
