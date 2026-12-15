@@ -226,7 +226,7 @@
                 }
 
                 if (data.type === 'desktop-refresh-tab-icons') {
-                    refreshTabIcons();
+                    refreshTabIcons(tabbar?.dataset.active || null);
 
                     return;
                 }
@@ -362,10 +362,17 @@
             // Force tab sender icons to load again after the mailbox view fetched
             // a Gravatar (or prev/next switched the message), bypassing the cache.
             let iconRefresh = 0;
-            const refreshTabIcons = () => {
+            const refreshTabIcons = (key = null) => {
                 const stamp = `${Date.now().toString(36)}${(++iconRefresh).toString(36)}`;
+                const target = key || tabbar?.dataset.active || '';
+                const tab = target
+                    ? tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(target)}"]`)
+                    : null;
+                const images = tab
+                    ? tab.querySelectorAll('.tab-sender-icon')
+                    : tabbarTabs?.querySelectorAll('.tab-sender-icon') || [];
 
-                tabbarTabs?.querySelectorAll('.tab-sender-icon').forEach((image) => {
+                images.forEach((image) => {
                     try {
                         const url = new URL(image.src, window.location.href);
                         url.searchParams.set('_r', stamp);
@@ -1191,6 +1198,59 @@
             // Follow the message shown in the iframe (prev/next navigation): update
             // the active tab's title, sender and icon without reloading the frame.
             let tabRefreshToken = 0;
+            // Update one rendered tab (title, color, icon) without touching the
+            // others, so prev/next refreshes only the tab being viewed.
+            const updateTabElement = (tab) => {
+                const key = tab?.key;
+
+                if (!key || !tabbarTabs) {
+                    return;
+                }
+
+                const link = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+
+                if (!link) {
+                    return;
+                }
+
+                const title = link.querySelector('.tab-title');
+
+                if (title) {
+                    title.textContent = tab.title;
+                }
+
+                link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+
+                if (tab.color) {
+                    link.style.setProperty('--tab-color', tab.color);
+                } else {
+                    link.style.removeProperty('--tab-color');
+                }
+
+                const icon = link.querySelector('.tab-sender-icon');
+
+                if (tab.sender_icon && icon) {
+                    if (icon.getAttribute('src') !== tab.sender_icon) {
+                        icon.src = tab.sender_icon;
+                    }
+                } else if (tab.sender_icon && !icon) {
+                    const image = document.createElement('img');
+                    image.className = 'tab-sender-icon';
+                    image.src = tab.sender_icon;
+                    image.alt = '';
+                    image.addEventListener('error', () => image.remove(), { once: true });
+                    const closeButton = link.querySelector('.tab-close');
+
+                    if (closeButton) {
+                        link.insertBefore(image, closeButton);
+                    } else {
+                        link.prepend(image);
+                    }
+                } else if (!tab.sender_icon && icon) {
+                    icon.remove();
+                }
+            };
+
             const refreshActiveTab = async (data) => {
                 const key = tabbar?.dataset.active || '';
 
@@ -1219,9 +1279,9 @@
 
                     const result = await response.json();
 
-                    if (result.tabs) {
-                        replaceTabs(result.tabs, result.tab?.key || key);
-                        refreshTabIcons();
+                    if (result.tab) {
+                        updateTabElement(result.tab);
+                        refreshTabIcons(result.tab.key || key);
                     }
                 } catch (error) {
                     // The tab keeps its previous label.
