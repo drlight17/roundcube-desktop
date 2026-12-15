@@ -1,5 +1,5 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
-import { app, session } from 'electron';
+import { app, session, shell } from 'electron';
 import state from '../state.js';
 
 // Desktop branding: notification/app name and Windows app id.
@@ -301,3 +301,42 @@ app.whenReady().then(() => {
         // Download interception is best effort.
     }
 }).catch(() => {});
+
+// Open links to external sites in the system default browser instead of a new
+// Electron window; localhost addresses stay inside the app.
+const openExternalLink = (target) => {
+    try {
+        const url = new URL(String(target));
+        const local = ['127.0.0.1', 'localhost', '::1', '[::1]'];
+
+        return /^https?:$/.test(url.protocol) && !local.includes(url.hostname);
+    } catch (e) {
+        return false;
+    }
+};
+
+app.on('web-contents-created', (_event, contents) => {
+    try {
+        contents.setWindowOpenHandler((details) => {
+            if (openExternalLink(details.url)) {
+                shell.openExternal(details.url).catch(() => {});
+
+                return { action: 'deny' };
+            }
+
+            return { action: 'allow' };
+        });
+
+        const intercept = (event, url) => {
+            if (openExternalLink(url)) {
+                event.preventDefault();
+                shell.openExternal(url).catch(() => {});
+            }
+        };
+
+        contents.on('will-navigate', intercept);
+        contents.on('will-frame-navigate', intercept);
+    } catch (e) {
+        // Best effort.
+    }
+});

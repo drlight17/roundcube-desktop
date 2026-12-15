@@ -811,10 +811,16 @@
             let dragCount = 1;
             let dragSubject = '';
             let dragEndTimer = null;
+            let dragPreviewKey = '';
+            let dragMoveTimer = null;
+            let dragMoveX = 0;
 
             const clearDragPreview = () => {
+                clearTimeout(dragMoveTimer);
+                dragMoveTimer = null;
                 dragPreview?.remove();
                 dragPreview = null;
+                dragPreviewKey = '';
                 tabbar?.classList.remove('drag-over');
                 syncTabbarOverflow();
             };
@@ -856,6 +862,16 @@
                     after = true;
                 }
 
+                const placement = (reference?.dataset.tabKey || '') + (reference ? (after ? ':after' : ':before') : ':end');
+
+                // Do not move the preview while the insertion point is unchanged;
+                // re-inserting it would restart the drop-in animation on every move.
+                if (placement === dragPreviewKey) {
+                    return;
+                }
+
+                dragPreviewKey = placement;
+
                 if (reference) {
                     reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', dragPreview);
                 } else {
@@ -874,6 +890,25 @@
 
                 dragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 syncTabbarOverflow();
+            };
+
+            // Throttle pointer-driven placement so the preview animation is not
+            // restarted on every mouse move.
+            const requestDragPreview = (pointX) => {
+                dragMoveX = pointX;
+
+                if (dragMoveTimer) {
+                    return;
+                }
+
+                placeDragPreview(dragMoveX);
+                dragMoveTimer = setTimeout(() => {
+                    dragMoveTimer = null;
+
+                    if (dragPreview) {
+                        placeDragPreview(dragMoveX);
+                    }
+                }, 70);
             };
 
             const updateDragPreview = (data, source) => {
@@ -897,7 +932,7 @@
 
                 if (over) {
                     showDragPreview();
-                    placeDragPreview(pointX);
+                    requestDragPreview(pointX);
                 } else {
                     clearDragPreview();
                 }
@@ -926,7 +961,7 @@
                         }
 
                         showDragPreview();
-                        placeDragPreview(event.clientX);
+                        requestDragPreview(event.clientX);
                     });
                 });
 
