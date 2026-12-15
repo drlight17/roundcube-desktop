@@ -78,6 +78,12 @@ class AccountController extends Controller
         // Restart so new credentials and server settings are used immediately.
         $server->stop($account);
 
+        // Roundcube sessions keep the old encrypted password; drop them so the
+        // next request re-opens the session with the updated credentials.
+        if ((is_string($imapPassword) && $imapPassword !== '') || (is_string($smtpPassword) && $smtpPassword !== '')) {
+            $this->forgetRoundcubeSessions($account);
+        }
+
         $this->afterSave($account, $server);
 
         $target = $request->input('return') === 'settings'
@@ -148,7 +154,8 @@ class AccountController extends Controller
         $password = (string) ($data['imap_password'] ?? '');
 
         if ($password === '' && !empty($data['account_id'])) {
-            $password = (string) Account::query()->findOrFail($data['account_id'])->imap_password;
+            $account = Account::query()->findOrFail($data['account_id']);
+            $password = (string) (app(\App\Services\Desktop\CredentialStore::class)->get($account, 'imap') ?? '');
         }
 
         try {
@@ -182,7 +189,8 @@ class AccountController extends Controller
         $password = (string) ($data['smtp_password'] ?? '');
 
         if ($password === '' && !empty($data['account_id'])) {
-            $password = (string) Account::query()->findOrFail($data['account_id'])->smtp_password;
+            $account = Account::query()->findOrFail($data['account_id']);
+            $password = (string) (app(\App\Services\Desktop\CredentialStore::class)->get($account, 'smtp') ?? '');
         }
 
         try {
@@ -261,6 +269,35 @@ class AccountController extends Controller
         unset($data['use_imap_credentials']);
 
         return $data;
+    }
+
+    /**
+     * Remove cached Roundcube sessions for the account so a changed password is
+     * picked up on the next request instead of failing against the stored one.
+     */
+    protected function forgetRoundcubeSessions(Account $account): void
+    {
+        try {
+            $paths = app(\App\Services\Roundcube\AppPaths::class);
+            $database = $paths->accountDatabase($account);
+
+            if (is_file($database)) {
+                $pdo = new \PDO('sqlite:' . $database);
+                $pdo->exec('DELETE FROM session');
+            }
+
+            $sessionDir = $paths->accountTempDir($account) . DIRECTORY_SEPARATOR . 'session';
+
+            if (is_dir($sessionDir)) {
+                foreach (glob($sessionDir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
+                    if (is_file($file)) {
+                        @unlink($file);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     protected function storePasswords(Account $account, ?string $imapPassword, ?string $smtpPassword): void

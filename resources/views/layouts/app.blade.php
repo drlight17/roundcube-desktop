@@ -642,7 +642,7 @@
             --fade-right: 0px;
             -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
             mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent 100%);
-            transition: --fade-left 300ms ease-in-out, --fade-right 300ms ease-in-out;
+            transition: --fade-left 90ms ease-out, --fade-right 90ms ease-out;
         }
 
         /* Registered as lengths so the transition interpolates instead of jumping. */

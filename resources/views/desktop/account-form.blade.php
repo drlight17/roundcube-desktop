@@ -224,6 +224,35 @@
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             };
 
+            const tested = { imap: false, smtp: false };
+
+            const markUntested = (kind) => {
+                if (!kind) {
+                    return;
+                }
+
+                tested[kind] = false;
+
+                const result = document.querySelector(`[data-${kind}-result]`);
+
+                if (result) {
+                    result.className = 'test-result';
+                    result.textContent = '';
+                }
+            };
+
+            const sectionKind = (step) => {
+                if (step.querySelector('[data-test-imap]')) {
+                    return 'imap';
+                }
+
+                if (step.querySelector('[data-test-smtp]')) {
+                    return 'smtp';
+                }
+
+                return '';
+            };
+
             const validateCurrentStep = () => {
                 const fields = steps[current].querySelectorAll('input, select');
 
@@ -235,12 +264,40 @@
                     }
                 }
 
+                const kind = sectionKind(steps[current]);
+
+                if (kind && !tested[kind]) {
+                    const result = document.querySelector(`[data-${kind}-result]`);
+                    result.className = 'test-result fail';
+                    result.textContent = @json(__('app.setup.test_required'));
+
+                    return false;
+                }
+
                 return true;
             };
 
             nextButton.addEventListener('click', () => {
                 if (validateCurrentStep()) {
                     showStep(current + 1);
+                }
+            });
+
+            form.addEventListener('input', (event) => {
+                const name = event.target?.name || '';
+
+                if (name.startsWith('imap_')) {
+                    markUntested('imap');
+                } else if (name.startsWith('smtp_')) {
+                    markUntested('smtp');
+                }
+            });
+
+            form.addEventListener('submit', (event) => {
+                if (!tested.imap || !tested.smtp) {
+                    event.preventDefault();
+                    showStep(!tested.imap ? 1 : 2);
+                    validateCurrentStep();
                 }
             });
 
@@ -301,12 +358,14 @@
                     const payload = await response.json();
 
                     if (response.ok && payload.ok) {
+                        tested[kind] = true;
                         result.className = 'test-result ok';
                         result.textContent = payload.message;
 
                         return;
                     }
 
+                    tested[kind] = false;
                     result.className = 'test-result fail';
                     result.textContent = payload.message
                         || Object.values(payload.errors || {}).flat().join(' ')

@@ -386,6 +386,15 @@ class desktop_auth extends rcube_plugin
         // IMAP login handshake. Online this uses the real password; offline the
         // storage calls fail fast and show the connection error in the UI.
         if (!empty($_SESSION['user_id'])) {
+            // Keep an existing session in step with the account password the
+            // desktop passes to this process, so changed credentials apply
+            // without waiting for the session to expire.
+            $envPassword = getenv('DESKTOP_IMAP_PASSWORD');
+
+            if (is_string($envPassword) && $envPassword !== '' && isset($this->rc->session)) {
+                $_SESSION['password'] = $this->rc->encrypt($envPassword);
+            }
+
             return $args;
         }
 

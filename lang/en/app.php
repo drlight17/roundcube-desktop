@@ -265,6 +265,7 @@ return [
         'smtp_ok' => 'SMTP connection and authentication successful.',
         'testing' => 'Testing…',
         'test_failed' => 'The connection test failed.',
+        'test_required' => 'Test the connection successfully before continuing.',
         'test_unavailable' => 'The connection test could not be completed.',
         'next' => 'Next',
         'back' => 'Back',
