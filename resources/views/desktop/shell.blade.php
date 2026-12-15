@@ -42,7 +42,7 @@
                     <div class="tabbar-tabs" id="tabbar-tabs">
                         @foreach ($tabs as $tab)
                             <a
-                                class="tab @if (($activeTabKey ?? '') === $tab['key']) active @endif"
+                                class="tab @if (($activeTabKey ?? '') === $tab['key']) active @endif @if (request()->boolean('new') && ($activeTabKey ?? '') === $tab['key']) tab-enter @endif"
                                 href="{{ $tab['url'] }}"
                                 data-tab-key="{{ $tab['key'] }}"
                                 draggable="true"
@@ -123,6 +123,7 @@
                 closeOthers: @json(__('app.tabs.close_others')),
                 openWindow: @json(__('app.tabs.open_window')),
                 recent: @json(__('app.tabs.recent')),
+                noRecent: @json(__('app.tabs.no_recent')),
                 noSubject: @json(__('app.tabs.no_subject')),
                 tooMany: @json(__('app.tabs.too_many')),
                 addAccount: @json(__('app.tabs.add_account')),
@@ -948,6 +949,14 @@
             // events stop at the iframe edge. The strip itself receives drag
             // events while hovered, so place/scroll the preview from those.
             if (tabbarTabs) {
+                tabbarTabs.addEventListener('contextmenu', (event) => {
+                    if (event.target.closest('.tab')) {
+                        return;
+                    }
+
+                    openTabMenu(event, '');
+                });
+
                 ['dragenter', 'dragover'].forEach((type) => {
                     tabbarTabs.addEventListener(type, (event) => {
                         if (!dragActive || draggedKey) {
@@ -1089,7 +1098,7 @@
                 }
             };
 
-            const createTabElement = (tab) => {
+            const createTabElement = (tab, animate = false) => {
                 const link = document.createElement('a');
                 link.className = 'tab';
                 link.href = tab.url;
@@ -1124,6 +1133,11 @@
                 close.textContent = '×';
                 link.appendChild(close);
 
+                if (animate) {
+                    link.classList.add('tab-enter');
+                    link.addEventListener('animationend', () => link.classList.remove('tab-enter'), { once: true });
+                }
+
                 return link;
             };
 
@@ -1144,7 +1158,7 @@
                     title: title || tabLabels.noSubject,
                     url: '/tabs/' + encodeURIComponent(key),
                     color,
-                });
+                }, true);
                 link.classList.add('tab-pending');
 
                 // Show a small loading spinner where the sender avatar will be.
@@ -1186,9 +1200,10 @@
                     return;
                 }
 
+                const existing = new Set(Array.from(tabbarTabs.querySelectorAll('[data-tab-key]')).map((tab) => tab.dataset.tabKey));
                 const fragment = document.createDocumentFragment();
 
-                tabs.forEach((tab) => fragment.appendChild(createTabElement(tab)));
+                tabs.forEach((tab) => fragment.appendChild(createTabElement(tab, !existing.has(tab.key))));
 
                 tabbarTabs.replaceChildren(fragment);
                 bindTabs();
@@ -1205,9 +1220,14 @@
                 }
 
                 const before = new Map();
+                const pendingKeys = new Set();
 
                 tabbarTabs.querySelectorAll('[data-tab-key]').forEach((element) => {
                     before.set(element.dataset.tabKey, element);
+
+                    if (element.classList.contains('tab-pending')) {
+                        pendingKeys.add(element.dataset.tabKey);
+                    }
                 });
 
                 tabbarTabs.querySelectorAll('.tab-pending').forEach((element) => element.remove());
@@ -1227,7 +1247,7 @@
                         updateTabElement(tab);
                         tabbarTabs.appendChild(existing);
                     } else {
-                        tabbarTabs.appendChild(createTabElement(tab));
+                        tabbarTabs.appendChild(createTabElement(tab, !before.has(tab.key) && !pendingKeys.has(tab.key)));
                     }
                 });
 
@@ -1494,7 +1514,7 @@
                 tabMenuBackdrop = null;
             };
 
-            const openTabMenu = (event, key) => {
+            const openTabMenu = (event, key = '') => {
                 event.preventDefault();
                 closeTabMenu();
 
@@ -1514,22 +1534,34 @@
                     menu.appendChild(item);
                 };
 
-                const targets = targetsFor(key);
-                const multiple = targets.length > 1;
+                if (key) {
+                    const targets = targetsFor(key);
+                    const multiple = targets.length > 1;
 
-                addAction(tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
-                addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
-                addAction(tabLabels.closeOthers, () => (multiple ? closeUnmarkedTabs(targets) : closeOtherTabs(key)));
-                addAction(tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
-                addAction(tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
+                    addAction(tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
+                    addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
+                    addAction(tabLabels.closeOthers, () => (multiple ? closeUnmarkedTabs(targets) : closeOtherTabs(key)));
+                    addAction(tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
+                    addAction(tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
+                }
 
-                if (closedTabs.length > 0) {
+                // Recently closed tabs are available from the tab menu and from
+                // the context menu of an empty tab strip.
+                if (closedTabs.length > 0 || !key) {
                     const heading = document.createElement('div');
                     heading.className = 'tab-menu-heading';
                     heading.textContent = tabLabels.recent;
                     menu.appendChild(heading);
 
-                    closedTabs.forEach((tab) => addAction(tab.title || tabLabels.noSubject, () => restoreTab(tab.key)));
+                    if (closedTabs.length > 0) {
+                        closedTabs.forEach((tab) => addAction(tab.title || tabLabels.noSubject, () => restoreTab(tab.key)));
+                    } else {
+                        const empty = document.createElement('button');
+                        empty.type = 'button';
+                        empty.disabled = true;
+                        empty.textContent = tabLabels.noRecent;
+                        menu.appendChild(empty);
+                    }
                 }
 
                 // A backdrop over the whole window catches clicks anywhere,

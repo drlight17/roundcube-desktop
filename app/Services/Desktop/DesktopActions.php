@@ -162,7 +162,8 @@ class DesktopActions
             isset($payload['sender_email']) ? (string) $payload['sender_email'] : null,
         );
 
-        $this->openMainWindow(route('desktop.tab', ['key' => $tab->key]));
+        // Mark the tab as freshly created so the shell plays its enter animation.
+        $this->openMainWindow(route('desktop.tab', ['key' => $tab->key, 'new' => 1]));
     }
 
     /**

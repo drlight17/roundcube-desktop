@@ -714,6 +714,15 @@
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
+        .tab.tab-enter {
+            animation: tab-enter 160ms ease-in both;
+        }
+
+        @keyframes tab-enter {
+            from { opacity: 0; transform: translateY(-6px) scale(.94); }
+            to { opacity: 1; transform: none; }
+        }
+
         .tab.tab-closing {
             pointer-events: none;
             overflow: hidden;

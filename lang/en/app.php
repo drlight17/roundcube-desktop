@@ -166,6 +166,7 @@ return [
         'close_others' => 'Close other tabs',
         'open_window' => 'Open in new window',
         'recent' => 'Recently closed',
+        'no_recent' => 'No recently closed tabs',
         'too_many' => 'The maximum number of tabs is open. Close a tab first.',
         'mail' => 'Message tabs',
         'add_account' => 'Add account',
