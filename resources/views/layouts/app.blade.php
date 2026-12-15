@@ -594,9 +594,11 @@
         .tabbar {
             display: flex;
             align-items: center;
+            align-self: stretch;
             flex: 1 1 0;
             min-width: 0;
             max-width: 100%;
+            min-height: 36px;
             margin-left: 12px;
             overflow: hidden;
         }
@@ -609,6 +611,7 @@
             width: 100%;
             gap: 4px;
             min-width: 0;
+            min-height: 36px;
             overflow-x: auto;
             overflow-y: hidden;
             scrollbar-width: none;
