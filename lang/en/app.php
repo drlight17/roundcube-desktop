@@ -171,6 +171,7 @@ return [
         'add_account' => 'Add account',
         'delete_trash' => 'Move email to recycle bin',
         'delete_permanent' => 'Delete email permanently',
+        'delete_permanent_confirm' => 'Delete the selected emails permanently? This cannot be undone.',
     ],
 
     'menu' => [

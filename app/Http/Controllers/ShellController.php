@@ -291,7 +291,11 @@ class ShellController extends Controller
             // Counts update on the next poll anyway.
         }
 
-        return response()->json(['ok' => true]);
+        return response()->json([
+            'ok' => true,
+            'account_id' => (int) $tab->account_id,
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+        ]);
     }
 
     public function closeTab(string $key)

@@ -714,6 +714,11 @@
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
+        .tab.marked {
+            border-color: var(--accent);
+            box-shadow: inset 0 0 0 1px var(--accent);
+        }
+
         .tab.tab-pending { opacity: .85; }
         .tab.tab-pending .tab-title { animation: tab-pending-pulse 700ms ease-in-out infinite alternate; }
 

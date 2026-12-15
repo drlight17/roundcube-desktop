@@ -670,28 +670,65 @@
     }
 })();
 
-/* When the mailbox loads a sender photo (Gravatar/domain icon), ask the shell
-   to refresh tab icons so they show the same fetched avatar. */
+/* When a sender photo (Gravatar/domain icon) loads in the mailbox list or in a
+   message view, tell the shell which message it belongs to so that message's
+   tab icon is refreshed and stays in sync. */
 (function () {
     'use strict';
 
     const rcmail = window.rcmail;
 
-    if (!rcmail || rcmail.env?.task !== 'mail' || rcmail.env?.extwin || window.parent === window) {
+    if (!rcmail || rcmail.env?.task !== 'mail' || window.parent === window) {
         return;
     }
 
     let timer = null;
+    const pending = new Map();
 
-    const notify = () => {
-        if (timer) {
+    const flush = () => {
+        timer = null;
+
+        if (pending.size === 0) {
             return;
         }
 
-        timer = window.setTimeout(() => {
-            timer = null;
-            window.parent.postMessage({ type: 'desktop-refresh-tab-icons' }, '*');
-        }, 300);
+        const items = Array.from(pending.values());
+        pending.clear();
+
+        window.parent.postMessage({
+            type: 'desktop-refresh-tab-icons',
+            mailbox: rcmail.env?.mailbox || 'INBOX',
+            items,
+        }, '*');
+    };
+
+    const queue = (uid) => {
+        if (!uid) {
+            return;
+        }
+
+        pending.set(String(uid), {
+            uid: Number(uid),
+            mailbox: rcmail.env?.mailbox || 'INBOX',
+        });
+
+        if (!timer) {
+            timer = window.setTimeout(flush, 300);
+        }
+    };
+
+    const uidFor = (image) => {
+        const row = image.closest?.('[data-uid]');
+
+        if (row?.dataset?.uid) {
+            return row.dataset.uid;
+        }
+
+        if (rcmail.env?.uid) {
+            return rcmail.env.uid;
+        }
+
+        return rcmail.message_list?.get_single_selection?.() || '';
     };
 
     const watched = new WeakSet();
@@ -704,23 +741,39 @@
 
             watched.add(image);
 
-            if (image.complete) {
+            const whenLoaded = () => {
                 if (image.naturalWidth > 0) {
-                    notify();
+                    queue(uidFor(image));
                 }
+            };
+
+            if (image.complete) {
+                whenLoaded();
             } else {
-                image.addEventListener('load', notify, { once: true });
+                image.addEventListener('load', whenLoaded, { once: true });
             }
         });
     };
 
-    const list = document.getElementById('messagelist');
+    ['messagelist', 'messagecontframe'].forEach((id) => {
+        const node = document.getElementById(id);
 
-    if (list && window.MutationObserver) {
-        new MutationObserver(watch).observe(list, { childList: true, subtree: true });
+        if (node && window.MutationObserver) {
+            new MutationObserver(watch).observe(node, { childList: true, subtree: true });
+        }
+    });
+
+    if (window.MutationObserver && document.body) {
+        new MutationObserver(watch).observe(document.body, { childList: true, subtree: true });
     }
 
     watch();
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', watch);
+    }
+
+    setTimeout(watch, 500);
 
     if (typeof rcmail.addEventListener === 'function') {
         rcmail.addEventListener('init', watch);
@@ -1102,5 +1155,44 @@
             ensure();
         }, 50);
         window.setTimeout(ensure, 500);
+    });
+})();
+
+
+/* Confirm an action with Roundcube's own dialog when asked by the shell. */
+(function () {
+    'use strict';
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-confirm') {
+            return;
+        }
+
+        const data = event.data;
+        const rcmail = window.rcmail;
+        let answered = false;
+
+        const finish = (ok) => {
+            if (answered) {
+                return;
+            }
+
+            answered = true;
+            window.parent.postMessage({ type: 'desktop-confirm-result', id: data.id, ok }, '*');
+        };
+
+        try {
+            if (rcmail && typeof rcmail.confirm_dialog === 'function') {
+                rcmail.confirm_dialog(data.message, 'delete', () => finish(true), {
+                    title: rcmail.get_label('confirmationtitle'),
+                    cancel_func: () => finish(false),
+                    close_func: () => finish(false),
+                });
+            } else {
+                finish(false);
+            }
+        } catch (e) {
+            finish(false);
+        }
     });
 })();

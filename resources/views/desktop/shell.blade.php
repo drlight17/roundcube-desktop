@@ -128,8 +128,11 @@
                 addAccount: @json(__('app.tabs.add_account')),
                 deleteTrash: @json(__('app.tabs.delete_trash')),
                 deletePermanent: @json(__('app.tabs.delete_permanent')),
+                deletePermanentConfirm: @json(__('app.tabs.delete_permanent_confirm')),
             };
             let closedTabs = @json($closedTabs ?? []);
+            const markedTabs = new Set();
+            let markAnchorKey = '';
 
             document.addEventListener('click', (event) => {
                 if (appMenu && !appMenu.contains(event.target)) {
@@ -228,7 +231,41 @@
                 }
 
                 if (data.type === 'desktop-refresh-tab-icons') {
-                    refreshTabIcons(tabbar?.dataset.active || null);
+                    // Refresh only the tab(s) of the messages whose avatar loaded.
+                    let accountId = String(currentAccountId);
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
+                    const items = Array.isArray(data.items)
+                        ? data.items
+                        : (data.uid ? [{ uid: data.uid, mailbox: data.mailbox }] : []);
+                    let refreshed = false;
+
+                    items.forEach((item) => {
+                        if (!item?.uid) {
+                            return;
+                        }
+
+                        const key = `message:${accountId}:${item.mailbox || 'INBOX'}:${item.uid}`;
+
+                        if (tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`)) {
+                            refreshTabIcons(key);
+                            refreshed = true;
+                        }
+                    });
+
+                    if (!refreshed) {
+                        refreshTabIcons(tabbar?.dataset.active || null);
+                    }
 
                     return;
                 }
@@ -360,6 +397,77 @@
                     item.classList.toggle('active', (item.dataset.tabKey || '') === (key || ''));
                 });
             };
+
+            // Multi-marked tabs: Ctrl/Cmd-click toggles, Shift-click selects a range.
+            const syncMarkedTabs = () => {
+                if (!tabbarTabs) {
+                    return;
+                }
+
+                const present = new Set();
+
+                tabbarTabs.querySelectorAll('[data-tab-key]').forEach((tab) => {
+                    const key = tab.dataset.tabKey;
+                    present.add(key);
+
+                    if (!markedTabs.has(key)) {
+                        markedTabs.delete(key);
+                    }
+
+                    tab.classList.toggle('marked', markedTabs.has(key));
+                });
+
+                markedTabs.forEach((key) => {
+                    if (!present.has(key)) {
+                        markedTabs.delete(key);
+                    }
+                });
+            };
+
+            const toggleMarkedTab = (key) => {
+                if (markedTabs.has(key)) {
+                    markedTabs.delete(key);
+                } else {
+                    markedTabs.add(key);
+                }
+
+                markAnchorKey = key;
+                syncMarkedTabs();
+            };
+
+            const markRangeTo = (key) => {
+                const keys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey);
+                const from = keys.indexOf(markAnchorKey || tabbar?.dataset.active || '');
+                const to = keys.indexOf(key);
+
+                if (from === -1 || to === -1) {
+                    markedTabs.add(key);
+                    markAnchorKey = key;
+                    syncMarkedTabs();
+
+                    return;
+                }
+
+                const [start, end] = from <= to ? [from, to] : [to, from];
+                markedTabs.clear();
+
+                for (let index = start; index <= end; index++) {
+                    markedTabs.add(keys[index]);
+                }
+
+                syncMarkedTabs();
+            };
+
+            const clearMarkedTabs = () => {
+                if (markedTabs.size === 0) {
+                    return;
+                }
+
+                markedTabs.clear();
+                syncMarkedTabs();
+            };
+
+            const targetsFor = (key) => (markedTabs.has(key) ? Array.from(markedTabs) : [key]);
 
             // Force tab sender icons to load again after the mailbox view fetched
             // a Gravatar (or prev/next switched the message), bypassing the cache.
@@ -991,6 +1099,7 @@
                 tabbarTabs.replaceChildren(fragment);
                 bindTabs();
                 setActiveTab(activeKey ?? tabbar?.dataset.active ?? '');
+                syncMarkedTabs();
                 syncTabbarOverflow();
             };
 
@@ -1034,6 +1143,7 @@
                     setActiveTab(activeKey);
                 }
 
+                syncMarkedTabs();
                 syncTabbarOverflow();
             };
 
@@ -1287,11 +1397,14 @@
                     menu.appendChild(item);
                 };
 
-                addAction(tabLabels.close, () => closeTab(key));
-                addAction(tabLabels.openWindow, () => openTabWindow(key));
-                addAction(tabLabels.closeOthers, () => closeOtherTabs(key));
-                addAction(tabLabels.deleteTrash, () => deleteTabMessage(key, false));
-                addAction(tabLabels.deletePermanent, () => deleteTabMessage(key, true));
+                const targets = targetsFor(key);
+                const multiple = targets.length > 1;
+
+                addAction(tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
+                addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
+                addAction(tabLabels.closeOthers, () => (multiple ? closeUnmarkedTabs(targets) : closeOtherTabs(key)));
+                addAction(tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
+                addAction(tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
 
                 if (closedTabs.length > 0) {
                     const heading = document.createElement('div');
@@ -1324,7 +1437,54 @@
                 menu.style.top = `${Math.min(event.clientY, window.innerHeight - rect.height - 8)}px`;
             };
 
+            // Ask inside the active Roundcube frame so the confirmation uses
+            // Roundcube's own dialog styling.
+            const confirmPermanentDeletion = () => new Promise((resolve) => {
+                const frame = activeFrame() || Array.from(panels.values())[0];
+
+                if (!frame?.contentWindow) {
+                    resolve(window.confirm(tabLabels.deletePermanentConfirm));
+
+                    return;
+                }
+
+                const id = 'confirm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+
+                const onResult = (event) => {
+                    if (event.data?.type !== 'desktop-confirm-result' || event.data.id !== id) {
+                        return;
+                    }
+
+                    window.removeEventListener('message', onResult);
+                    clearTimeout(timer);
+                    resolve(Boolean(event.data.ok));
+                };
+
+                const timer = setTimeout(() => {
+                    window.removeEventListener('message', onResult);
+                    resolve(false);
+                }, 60000);
+
+                window.addEventListener('message', onResult);
+
+                try {
+                    frame.contentWindow.postMessage({
+                        type: 'desktop-confirm',
+                        id,
+                        message: tabLabels.deletePermanentConfirm,
+                    }, '*');
+                } catch (error) {
+                    window.removeEventListener('message', onResult);
+                    clearTimeout(timer);
+                    resolve(false);
+                }
+            });
+
             const deleteTabMessage = async (key, permanent) => {
+                if (permanent && !(await confirmPermanentDeletion())) {
+                    return;
+                }
+
                 try {
                     const response = await fetch('/tabs/' + encodeURIComponent(key) + '/delete', {
                         method: 'POST',
@@ -1337,6 +1497,122 @@
                     }
                 } catch (error) {
                     // The tab stays open on failure.
+                }
+            };
+
+            // Close several tabs one by one, applying the final server tab list.
+            const closeTabs = async (keys) => {
+                const activeBefore = tabbar?.dataset.active || '';
+                let lastTabs = null;
+                let lastAccount = String(currentAccountId);
+                let activeClosed = false;
+
+                for (const key of keys) {
+                    try {
+                        const response = await fetch('/tabs/' + encodeURIComponent(key), {
+                            method: 'DELETE',
+                            headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: '{}',
+                        });
+
+                        if (!response.ok) {
+                            continue;
+                        }
+
+                        const data = await response.json();
+                        closedTabs = data.closed || closedTabs;
+                        removePanel(key);
+                        markedTabs.delete(key);
+
+                        if (data.tabs) {
+                            lastTabs = data.tabs;
+                        }
+
+                        if (data.account_id) {
+                            lastAccount = String(data.account_id);
+                        }
+
+                        if (key === activeBefore) {
+                            activeClosed = true;
+                        }
+                    } catch (error) {
+                        // Skip a failed tab.
+                    }
+                }
+
+                if (lastTabs) {
+                    replaceTabs(lastTabs, activeClosed ? '' : (tabbar?.dataset.active || ''));
+                }
+
+                syncMarkedTabs();
+
+                if (activeClosed) {
+                    await showMailbox(lastAccount);
+                }
+            };
+
+            // Delete the messages of several tabs (Trash or permanently).
+            const deleteTabs = async (keys, permanent) => {
+                if (permanent && !(await confirmPermanentDeletion())) {
+                    return;
+                }
+
+                const activeBefore = tabbar?.dataset.active || '';
+                let lastTabs = null;
+                let lastAccount = String(currentAccountId);
+                let activeClosed = false;
+
+                for (const key of keys) {
+                    try {
+                        const response = await fetch('/tabs/' + encodeURIComponent(key) + '/delete', {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify({ permanent: Boolean(permanent) }),
+                        });
+
+                        if (!response.ok) {
+                            continue;
+                        }
+
+                        const data = await response.json();
+                        removePanel(key);
+                        markedTabs.delete(key);
+
+                        if (data.tabs) {
+                            lastTabs = data.tabs;
+                        }
+
+                        if (data.account_id) {
+                            lastAccount = String(data.account_id);
+                        }
+
+                        if (key === activeBefore) {
+                            activeClosed = true;
+                        }
+                    } catch (error) {
+                        // Skip a failed tab.
+                    }
+                }
+
+                if (lastTabs) {
+                    replaceTabs(lastTabs, activeClosed ? '' : (tabbar?.dataset.active || ''));
+                }
+
+                syncMarkedTabs();
+
+                if (activeClosed) {
+                    await showMailbox(lastAccount);
+                }
+            };
+
+            const closeUnmarkedTabs = async (keepKeys) => {
+                const keep = new Set(keepKeys);
+                const keys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || [])
+                    .map((tab) => tab.dataset.tabKey)
+                    .filter((key) => !keep.has(key));
+
+                if (keys.length) {
+                    await closeTabs(keys);
                 }
             };
 
@@ -1452,16 +1728,39 @@
                     tab.dataset.bound = '1';
 
                     tab.addEventListener('click', (event) => {
-                        if (event.target.closest('.tab-close') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                        if (event.target.closest('.tab-close')) {
+                            return;
+                        }
+
+                        // Modifier clicks mark tabs instead of opening a new window.
+                        if (event.metaKey || event.ctrlKey) {
+                            event.preventDefault();
+                            toggleMarkedTab(tab.dataset.tabKey);
+
+                            return;
+                        }
+
+                        if (event.shiftKey) {
+                            event.preventDefault();
+                            markRangeTo(tab.dataset.tabKey);
+
+                            return;
+                        }
+
+                        if (event.altKey) {
+                            event.preventDefault();
+
                             return;
                         }
 
                         event.preventDefault();
 
-                        // The tab is still loading; ignore activation for now.
                         if (tab.classList.contains('tab-pending')) {
                             return;
                         }
+
+                        clearMarkedTabs();
+                        markAnchorKey = tab.dataset.tabKey;
 
                         // A mouse-activated tab should not keep focus: pressing a
                         // modifier key afterwards would draw a focus ring on it.
@@ -1481,7 +1780,9 @@
                         }
 
                         event.preventDefault();
-                        openTabWindow(tab.dataset.tabKey);
+
+                        const keys = targetsFor(tab.dataset.tabKey);
+                        keys.forEach((target) => openTabWindow(target));
                     });
 
                     tab.addEventListener('auxclick', (event) => {
@@ -1815,6 +2116,22 @@
             document.addEventListener('keydown', (event) => {
                 if (event.key === 'Escape') {
                     closeTabMenu();
+                    clearMarkedTabs();
+                }
+
+                // Del/Shift+Del on marked tabs deletes those messages.
+                if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    const busy = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+                    const menuOpen = Boolean(tabMenu)
+                        || Boolean(appMenu?.open)
+                        || Boolean(accountsSlot?.querySelector('.desktop-accounts-menu:not([hidden])'));
+
+                    if (markedTabs.size > 0 && !busy && !menuOpen) {
+                        event.preventDefault();
+                        deleteTabs(Array.from(markedTabs), event.shiftKey);
+
+                        return;
+                    }
                 }
 
                 // Del/Shift+Del in a message tab also works while the shell's own
