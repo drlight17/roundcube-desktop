@@ -126,6 +126,8 @@
                 noSubject: @json(__('app.tabs.no_subject')),
                 tooMany: @json(__('app.tabs.too_many')),
                 addAccount: @json(__('app.tabs.add_account')),
+                deleteTrash: @json(__('app.tabs.delete_trash')),
+                deletePermanent: @json(__('app.tabs.delete_permanent')),
             };
             let closedTabs = @json($closedTabs ?? []);
 
@@ -1153,6 +1155,8 @@
                 addAction(tabLabels.close, () => closeTab(key));
                 addAction(tabLabels.openWindow, () => openTabWindow(key));
                 addAction(tabLabels.closeOthers, () => closeOtherTabs(key));
+                addAction(tabLabels.deleteTrash, () => deleteTabMessage(key, false));
+                addAction(tabLabels.deletePermanent, () => deleteTabMessage(key, true));
 
                 if (closedTabs.length > 0) {
                     const heading = document.createElement('div');
@@ -1183,6 +1187,22 @@
                 const rect = menu.getBoundingClientRect();
                 menu.style.left = `${Math.min(event.clientX, window.innerWidth - rect.width - 8)}px`;
                 menu.style.top = `${Math.min(event.clientY, window.innerHeight - rect.height - 8)}px`;
+            };
+
+            const deleteTabMessage = async (key, permanent) => {
+                try {
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + '/delete', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ permanent: Boolean(permanent) }),
+                    });
+
+                    if (response.ok) {
+                        closeTab(key);
+                    }
+                } catch (error) {
+                    // The tab stays open on failure.
+                }
             };
 
             const persistOrder = async () => {

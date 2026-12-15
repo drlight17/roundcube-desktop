@@ -32,6 +32,7 @@ Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->n
 Route::post('/accounts/{account}/tabs/batch', [ShellController::class, 'storeTabs'])->name('desktop.tabs.store-batch');
 Route::post('/tabs/reorder', [ShellController::class, 'reorderTabs'])->name('desktop.tabs.reorder');
 Route::post('/tabs/{key}/update', [ShellController::class, 'updateTab'])->where('key', '[^/]+')->name('desktop.tabs.update');
+Route::post('/tabs/{key}/delete', [ShellController::class, 'deleteTabMessage'])->where('key', '[^/]+')->name('desktop.tabs.delete');
 Route::post('/tabs/restore/{key}', [ShellController::class, 'restoreTab'])->where('key', '[^/]+')->name('desktop.tabs.restore');
 Route::get('/tabs/{key}', [ShellController::class, 'tab'])->where('key', '[^/]+')->name('desktop.tab');
 Route::get('/tabs/{key}/sender-icon', [ShellController::class, 'senderIcon'])->where('key', '[^/]+')->name('desktop.tab.sender_icon');

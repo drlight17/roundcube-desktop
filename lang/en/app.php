@@ -169,6 +169,8 @@ return [
         'too_many' => 'The maximum number of tabs is open. Close a tab first.',
         'mail' => 'Message tabs',
         'add_account' => 'Add account',
+        'delete_trash' => 'Move email to recycle bin',
+        'delete_permanent' => 'Delete email permanently',
     ],
 
     'menu' => [

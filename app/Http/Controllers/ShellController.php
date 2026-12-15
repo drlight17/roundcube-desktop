@@ -277,6 +277,50 @@ class ShellController extends Controller
         ], 201);
     }
 
+    /**
+     * Delete the message of a tab: move it to Trash or remove permanently, then
+     * close the tab.
+     */
+    public function deleteTabMessage(Request $request, string $key, ImapAccountClient $imap)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if (!$tab || !$tab->account) {
+            return response()->json(['ok' => false], 404);
+        }
+
+        $permanent = $request->boolean('permanent');
+        $uid = (int) ($tab->params['uid'] ?? 0);
+        $folder = (string) ($tab->params['mailbox'] ?? 'INBOX');
+
+        try {
+            $ok = $permanent
+                ? $imap->deletePermanently($tab->account, $folder, $uid)
+                : $imap->delete($tab->account, $folder, $uid);
+        } catch (Throwable $e) {
+            report($e);
+            $ok = false;
+        }
+
+        if (!$ok) {
+            return response()->json(['ok' => false], 422);
+        }
+
+        $this->tabs->close($tab);
+
+        if ((string) Setting::get('last_tab_key', '') === $key) {
+            Setting::set('last_tab_key', '');
+        }
+
+        try {
+            app(\App\Services\Desktop\DesktopActions::class)->pollNow();
+        } catch (Throwable) {
+            // Counts update on the next poll anyway.
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     public function closeTab(string $key)
     {
         $tab = WindowTab::query()->where('key', $key)->first();

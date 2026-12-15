@@ -131,7 +131,7 @@ class ImapAccountClient
             $messages = [];
 
             foreach ($refs as [$path, $uid]) {
-                $folder = $client->getFolderByPath($path);
+                $folder = $this->resolveFolder($client, $path);
 
                 if (!$folder) {
                     continue;
@@ -167,16 +167,22 @@ class ImapAccountClient
     }
 
     /**
-     * Move one INBOX message to the Trash folder, so it stays recoverable.
+     * Move one message to the Trash folder, so it stays recoverable.
      */
     public function delete(Account $account, string $folder, int $uid): bool
     {
-        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message) use ($account) {
-            $client = $this->client($account);
+        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message, $client, $source) {
             $trash = $this->trashFolder($client);
 
             if ($trash === null) {
                 return false;
+            }
+
+            // Already in Trash: remove it permanently.
+            if ($trash->path === $source->path) {
+                $message->delete(true);
+
+                return true;
             }
 
             $message->move($trash->path);
@@ -186,7 +192,87 @@ class ImapAccountClient
     }
 
     /**
-     * @param  callable(\Webklex\PHPIMAP\Message): bool  $action
+     * Delete one message permanently (mark deleted and expunge its folder).
+     */
+    public function deletePermanently(Account $account, string $folder, int $uid): bool
+    {
+        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message) {
+            $message->delete(true);
+
+            return true;
+        });
+    }
+
+    /**
+     * Find a folder by its path or name, matching both the raw and the decoded
+     * (modified UTF-7) mailbox name.
+     */
+    protected function resolveFolder(Client $client, string $path): ?\Webklex\PHPIMAP\Folder
+    {
+        $folder = $client->getFolderByPath($path);
+
+        if ($folder) {
+            return $folder;
+        }
+
+        $decoded = self::decodeMailboxName($path);
+
+        foreach ($client->getFolders(false) as $candidate) {
+            $candidatePath = (string) $candidate->path;
+            $candidateName = (string) $candidate->name;
+
+            $decodedPath = self::decodeMailboxName($candidatePath);
+            $decodedName = self::decodeMailboxName($candidateName);
+
+            if ($candidatePath === $path || $candidateName === $path
+                || $candidatePath === $decoded || $candidateName === $decoded
+                || $decodedPath === $decoded || $decodedName === $decoded
+                || str_ends_with($decodedPath, '/' . $decoded)
+                || str_ends_with($decodedPath, '.' . $decoded)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Decode an IMAP modified UTF-7 mailbox name (RFC 3501) to UTF-8.
+     */
+    public static function decodeMailboxName(string $name): string
+    {
+        if (!str_contains($name, '&')) {
+            return $name;
+        }
+
+        $result = '';
+        $parts = preg_split('/(&[A-Za-z0-9+,]*-)/', $name, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$name];
+
+        foreach ($parts as $part) {
+            if ($part === '&-') {
+                $result .= '&';
+                continue;
+            }
+
+            if (preg_match('/^&([A-Za-z0-9+,]*)-$/', $part, $match)) {
+                $base64 = str_replace(',', '/', $match[1]);
+                $raw = base64_decode($base64, true);
+
+                if ($raw !== false) {
+                    $utf8 = @iconv('UTF-16BE', 'UTF-8//IGNORE', $raw);
+                    $result .= $utf8 !== false ? $utf8 : $part;
+                    continue;
+                }
+            }
+
+            $result .= $part;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  callable(\Webklex\PHPIMAP\Message, \Webklex\PHPIMAP\Client, \Webklex\PHPIMAP\Folder): bool  $action
      */
     protected function withMessage(Account $account, string $path, int $uid, callable $action): bool
     {
@@ -194,7 +280,7 @@ class ImapAccountClient
 
         try {
             $client->connect();
-            $folder = $client->getFolderByPath($path);
+            $folder = $this->resolveFolder($client, $path);
 
             if (!$folder) {
                 return false;
@@ -202,7 +288,7 @@ class ImapAccountClient
 
             $message = $folder->query()->getMessageByUid($uid);
 
-            return $message ? (bool) $action($message) : false;
+            return $message ? (bool) $action($message, $client, $folder) : false;
         } finally {
             try {
                 $client->disconnect();
