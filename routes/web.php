@@ -61,6 +61,7 @@ Route::post('/settings', [SettingsController::class, 'update'])->name('desktop.s
 Route::get('/settings/plugins', [SettingsController::class, 'plugins'])->name('desktop.settings.plugins');
 Route::post('/settings/plugins', [SettingsController::class, 'updatePlugins'])->name('desktop.settings.plugins.update');
 Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
+Route::post('/settings/accounts/reorder', [SettingsController::class, 'reorderAccounts'])->name('desktop.settings.accounts.reorder');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
 
 Route::get('/settings/ldap', [\App\Http\Controllers\LdapController::class, 'index'])->name('desktop.ldap.index');

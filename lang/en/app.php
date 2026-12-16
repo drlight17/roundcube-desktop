@@ -300,6 +300,7 @@ return [
     'settings_page' => [
         'exclude_unread' => 'Exclude from summary',
         'accounts_intro' => 'Each account runs its own isolated official Roundcube instance on localhost.',
+        'accounts_drag_hint' => 'Drag to change the account order',
         'last_check' => 'Last check:',
         'preferences' => 'Preferences',
         'notifications' => 'Show operating system notifications for new mail',

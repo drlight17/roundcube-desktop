@@ -262,6 +262,35 @@ class SettingsController extends Controller
         return back()->with('status', __('app.flash.settings_saved'));
     }
 
+    /**
+     * Persist the account order shown in the desktop account toolbar.
+     */
+    public function reorderAccounts(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $position = 0;
+
+        foreach ($data['ids'] as $id) {
+            $account = Account::query()->find((int) $id);
+
+            if ($account) {
+                $account->forceFill(['sort_order' => $position++])->save();
+            }
+        }
+
+        try {
+            app(TrayManager::class)->refreshFromAccounts();
+        } catch (\Throwable) {
+            // Tray refresh is best effort.
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     public function poll()
     {
         PollAccountsJob::dispatch();

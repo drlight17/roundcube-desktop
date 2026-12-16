@@ -37,7 +37,8 @@
 
             <div class="list">
                 @forelse ($accounts as $account)
-                    <div class="list-item"@if ($account->account_color) style="--account-color: {{ $account->account_color }}"@endif>
+                    <div class="list-item account-sortable" draggable="true" data-account-row="{{ $account->getKey() }}"@if ($account->account_color) style="--account-color: {{ $account->account_color }}"@endif>
+                        <span class="account-drag" title="{{ __('app.settings_page.accounts_drag_hint') }}">☰</span>
                         <a
                             class="account-icon-link"
                             href="{{ route('desktop.accounts.logo', ['account' => $account]) }}"
@@ -331,6 +332,63 @@
 
             refreshUnread();
             setInterval(refreshUnread, 3000);
+        </script>
+    @endpush
+    @push('styles')
+        <style>
+            .account-drag { color: var(--muted); font-size: 16px; cursor: grab; user-select: none; }
+            .account-sortable.dragging { opacity: .5; }
+        </style>
+    @endpush
+
+    @push('scripts')
+        <script>
+            (() => {
+                const list = document.querySelector('.list');
+                const rows = Array.from(document.querySelectorAll('[data-account-row]'));
+                const csrf = @json(csrf_token());
+                const url = @json(route('desktop.settings.accounts.reorder'));
+                let dragged = null;
+
+                if (rows.length === 0) {
+                    return;
+                }
+
+                const saveOrder = () => {
+                    const ids = Array.from(document.querySelectorAll('[data-account-row]')).map((row) => Number(row.dataset.accountRow));
+
+                    fetch(url, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ ids }),
+                    }).catch(() => {});
+                };
+
+                rows.forEach((row) => {
+                    row.addEventListener('dragstart', () => {
+                        dragged = row;
+                        row.classList.add('dragging');
+                    });
+
+                    row.addEventListener('dragover', (event) => {
+                        event.preventDefault();
+
+                        if (!dragged || dragged === row) {
+                            return;
+                        }
+
+                        const rect = row.getBoundingClientRect();
+                        const after = event.clientY > rect.top + rect.height / 2;
+                        row.parentElement.insertBefore(dragged, after ? row.nextSibling : row);
+                    });
+
+                    row.addEventListener('dragend', () => {
+                        row.classList.remove('dragging');
+                        dragged = null;
+                        saveOrder();
+                    });
+                });
+            })();
         </script>
     @endpush
 @endsection
