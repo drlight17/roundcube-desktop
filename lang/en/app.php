@@ -164,6 +164,7 @@ return [
         'no_subject' => '(no subject)',
         'close' => 'Close tab',
         'close_others' => 'Close other tabs',
+        'close_all' => 'Close all tabs',
         'open_window' => 'Open in new window',
         'recent' => 'Recently closed',
         'no_recent' => 'No recently closed tabs',

@@ -121,6 +121,7 @@
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
                 closeOthers: @json(__('app.tabs.close_others')),
+                closeAll: @json(__('app.tabs.close_all')),
                 openWindow: @json(__('app.tabs.open_window')),
                 recent: @json(__('app.tabs.recent')),
                 noRecent: @json(__('app.tabs.no_recent')),
@@ -1605,8 +1606,14 @@
                     addAction(tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
                     addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
                     addAction(tabLabels.closeOthers, () => (multiple ? closeUnmarkedTabs(targets) : closeOtherTabs(key)));
+                    addAction(tabLabels.closeAll, () => closeAllTabs());
                     addAction(tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
                     addAction(tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
+                }
+
+                // The tab strip's own context menu can close every open tab.
+                if (!key && (tabbarTabs?.querySelectorAll('[data-tab-key]').length || 0) > 0) {
+                    addAction(tabLabels.closeAll, () => closeAllTabs());
                 }
 
                 // Recently closed tabs are available from the tab menu and from
@@ -1819,6 +1826,15 @@
 
                 if (activeClosed) {
                     await showMailbox(lastAccount);
+                }
+            };
+
+            const closeAllTabs = async () => {
+                const keys = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || [])
+                    .map((tab) => tab.dataset.tabKey);
+
+                if (keys.length) {
+                    await closeTabs(keys);
                 }
             };
 
