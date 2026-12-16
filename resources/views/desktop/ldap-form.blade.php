@@ -1,0 +1,90 @@
+@extends('layouts.app')
+
+@section('title', __('app.ldap.title') . ' — Roundcube Desktop')
+
+@section('content')
+    <div class="page">
+        <div class="topbar">
+            <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>{{ $book['id'] ? __('app.edit') : __('app.ldap.add') }}</span></div>
+            <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.back') }}</a>
+        </div>
+
+        @if ($errors->any())
+            <div class="alert error"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+        @endif
+
+        @if (empty($available))
+            <div class="alert warning">{{ __('app.settings_page.ldap_no_ext') }}</div>
+        @endif
+
+        <div class="panel">
+            <form method="POST" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}">
+                @csrf
+                <label class="check">
+                    <input type="hidden" name="enabled" value="0">
+                    <input type="checkbox" name="enabled" value="1" @checked(old('enabled', $book['enabled'] ?? true))>
+                    {{ __('app.settings_page.ldap_enabled') }}
+                </label>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_name') }}</span>
+                    <input type="text" name="name" value="{{ old('name', $book['name'] ?? 'LDAP') }}">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_host') }}</span>
+                    <input type="text" name="host" value="{{ old('host', $book['host'] ?? '') }}" placeholder="ldap.example.com">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_port') }}</span>
+                    <input type="number" name="port" min="1" max="65535" value="{{ old('port', $book['port'] ?? 389) }}">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_encryption') }}</span>
+                    <select name="encryption">
+                        <option value="none" @selected(old('encryption', $book['encryption'] ?? 'none') === 'none')>{{ __('app.settings_page.ldap_enc_none') }}</option>
+                        <option value="tls" @selected(old('encryption', $book['encryption'] ?? '') === 'tls')>TLS (STARTTLS)</option>
+                        <option value="ssl" @selected(old('encryption', $book['encryption'] ?? '') === 'ssl')>SSL / LDAPS</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_base_dn') }}</span>
+                    <input type="text" name="base_dn" value="{{ old('base_dn', $book['base_dn'] ?? '') }}" placeholder="ou=people,dc=example,dc=com">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_bind_dn') }}</span>
+                    <input type="text" name="bind_dn" value="{{ old('bind_dn', $book['bind_dn'] ?? '') }}" placeholder="cn=readonly,dc=example,dc=com">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_bind_pass') }}</span>
+                    <input type="password" name="bind_pass" value="" autocomplete="new-password" placeholder="{{ ($book['bind_pass'] ?? '') !== '' ? __('app.settings_page.ldap_bind_pass_saved') : '' }}">
+                </div>
+                <label class="check">
+                    <input type="hidden" name="clear_pass" value="0">
+                    <input type="checkbox" name="clear_pass" value="1">
+                    {{ __('app.settings_page.ldap_clear_pass') }}
+                </label>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_filter') }}</span>
+                    <input type="text" name="filter" value="{{ old('filter', $book['filter'] ?? '(objectClass=*)') }}" placeholder="(objectClass=*)">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_email_attr') }}</span>
+                    <input type="text" name="email_attr" value="{{ old('email_attr', $book['email_attr'] ?? 'mail') }}">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_name_attr') }}</span>
+                    <input type="text" name="name_attr" value="{{ old('name_attr', $book['name_attr'] ?? 'cn') }}">
+                </div>
+                <div class="field">
+                    <span>{{ __('app.settings_page.ldap_photo_attr') }}</span>
+                    <input type="text" name="photo_attr" value="{{ old('photo_attr', $book['photo_attr'] ?? 'jpegPhoto') }}">
+                </div>
+                <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
+                <div class="actions">
+                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                    <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.cancel') }}</a>
+                </div>
+            </form>
+        </div>
+    </div>
+@endsection

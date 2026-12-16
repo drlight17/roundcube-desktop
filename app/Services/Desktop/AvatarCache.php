@@ -23,7 +23,22 @@ class AvatarCache
     {
         $email = strtolower(trim($email));
 
-        if ($email === '' || !$this->preferences->get('avatars.enabled', true)) {
+        if ($email === '') {
+            return null;
+        }
+
+        // LDAP address book photos have priority over every other source.
+        try {
+            $ldap = app(LdapDirectory::class)->avatarForEmail($email);
+
+            if ($ldap !== null) {
+                return $ldap;
+            }
+        } catch (\Throwable) {
+            // Fall through to the other avatar sources.
+        }
+
+        if (!$this->preferences->get('avatars.enabled', true)) {
             return null;
         }
 

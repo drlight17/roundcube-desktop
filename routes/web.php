@@ -63,4 +63,12 @@ Route::post('/settings/plugins', [SettingsController::class, 'updatePlugins'])->
 Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
 
+Route::get('/settings/ldap', [\App\Http\Controllers\LdapController::class, 'index'])->name('desktop.ldap.index');
+Route::get('/settings/ldap/new', [\App\Http\Controllers\LdapController::class, 'create'])->name('desktop.ldap.create');
+Route::post('/settings/ldap/new', [\App\Http\Controllers\LdapController::class, 'store'])->name('desktop.ldap.store');
+Route::post('/settings/ldap/reorder', [\App\Http\Controllers\LdapController::class, 'reorder'])->name('desktop.ldap.reorder');
+Route::get('/settings/ldap/{id}/edit', [\App\Http\Controllers\LdapController::class, 'edit'])->name('desktop.ldap.edit');
+Route::post('/settings/ldap/{id}', [\App\Http\Controllers\LdapController::class, 'update'])->name('desktop.ldap.update');
+Route::post('/settings/ldap/{id}/delete', [\App\Http\Controllers\LdapController::class, 'destroy'])->name('desktop.ldap.destroy');
+
 Route::view('/about', 'desktop.about')->name('desktop.about');

@@ -1,0 +1,125 @@
+@extends('layouts.app')
+
+@section('title', __('app.ldap.title') . ' — Roundcube Desktop')
+
+@section('content')
+    <div class="page">
+        <div class="topbar">
+            <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>{{ __('app.ldap.title') }}</span></div>
+            <span class="spacer"></span>
+            <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.ldap.back') }}</a>
+        </div>
+
+        @if (session('status'))
+            <div class="alert success">{{ session('status') }}</div>
+        @endif
+
+        @if (empty($available))
+            <div class="alert warning">{{ __('app.settings_page.ldap_no_ext') }}</div>
+        @endif
+
+        <div class="panel">
+            <div class="row" style="margin-bottom:14px">
+                <div class="grow">
+                    <h1>{{ __('app.ldap.title') }}</h1>
+                    <p>{{ __('app.ldap.priority_hint') }}</p>
+                </div>
+                <a class="btn primary" href="{{ route('desktop.ldap.create') }}">{{ __('app.ldap.add') }}</a>
+            </div>
+
+            @if (empty($books))
+                <p class="small muted">{{ __('app.ldap.no_books') }}</p>
+            @else
+                <p class="small muted">{{ __('app.ldap.drag_hint') }}</p>
+                <div class="ldap-books" id="ldap-books">
+                    @foreach ($books as $book)
+                        <div class="ldap-book" draggable="true" data-book-id="{{ $book['id'] }}">
+                            <span class="ldap-drag" title="{{ __('app.ldap.drag_hint') }}">☰</span>
+                            <div class="ldap-book-info">
+                                <strong>{{ $book['name'] }}</strong>
+                                <span class="small muted">{{ $book['host'] }}:{{ $book['port'] }} · {{ $book['base_dn'] }}</span>
+                            </div>
+                            <span class="ldap-book-state {{ $book['enabled'] ? 'on' : 'off' }}">{{ $book['enabled'] ? __('app.ldap.enabled_badge') : __('app.ldap.disabled_badge') }}</span>
+                            <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
+                            <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(@json(__('app.ldap.confirm_delete')))">
+                                @csrf
+                                <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+
+    @push('styles')
+        <style>
+            .ldap-books { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+            .ldap-book { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(10, 17, 32, .25); cursor: grab; }
+            .ldap-book.dragging { opacity: .5; }
+            .ldap-book.drag-over { border-color: var(--accent); }
+            .ldap-settings .field, .ldap-form .field { margin-top: 10px; }
+            .ldap-drag { color: var(--muted); font-size: 16px; user-select: none; }
+            .ldap-book-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+            .ldap-book-info strong, .ldap-book-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .ldap-book-state { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); }
+            .ldap-book-state.on { color: #86efac; border-color: rgba(134, 239, 172, .4); }
+            .ldap-book-state.off { color: var(--muted); }
+        </style>
+    @endpush
+
+    @push('scripts')
+        <script>
+            (() => {
+                const list = document.getElementById('ldap-books');
+                const csrf = @json(csrf_token());
+                const reorderUrl = @json(route('desktop.ldap.reorder'));
+                let dragged = null;
+
+                const saveOrder = () => {
+                    if (!list) {
+                        return;
+                    }
+
+                    const ids = Array.from(list.querySelectorAll('[data-book-id]')).map((row) => row.dataset.bookId);
+
+                    fetch(reorderUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ ids }),
+                    }).catch(() => {});
+                };
+
+                if (!list) {
+                    return;
+                }
+
+                list.querySelectorAll('.ldap-book').forEach((row) => {
+                    row.addEventListener('dragstart', () => {
+                        dragged = row;
+                        row.classList.add('dragging');
+                    });
+
+                    row.addEventListener('dragover', (event) => {
+                        event.preventDefault();
+
+                        if (!dragged || dragged === row) {
+                            return;
+                        }
+
+                        const rect = row.getBoundingClientRect();
+                        const after = event.clientY > rect.top + rect.height / 2;
+                        row.parentElement.insertBefore(dragged, after ? row.nextSibling : row);
+                    });
+
+                    row.addEventListener('dragend', () => {
+                        row.classList.remove('dragging');
+                        list.querySelectorAll('.ldap-book').forEach((item) => item.classList.remove('drag-over'));
+                        dragged = null;
+                        saveOrder();
+                    });
+                });
+            })();
+        </script>
+    @endpush
+@endsection

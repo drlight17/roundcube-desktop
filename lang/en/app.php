@@ -221,6 +221,23 @@ return [
         'accounts' => 'Accounts (in brackets)',
     ],
 
+    'ldap' => [
+        'title' => 'LDAP address books',
+        'manage' => 'Manage LDAP address books',
+        'add' => 'Add LDAP address book',
+        'edit' => 'Edit LDAP address book',
+        'back' => 'Back to settings',
+        'added' => 'LDAP address book added.',
+        'saved' => 'LDAP address book saved.',
+        'deleted' => 'LDAP address book deleted.',
+        'priority_hint' => 'Books are checked in order from top to bottom: a sender found in a higher book uses its photo and contact data.',
+        'drag_hint' => 'Drag rows to change their priority.',
+        'no_books' => 'No LDAP address books configured yet.',
+        'enabled_badge' => 'Enabled',
+        'disabled_badge' => 'Disabled',
+        'confirm_delete' => 'Delete this LDAP address book?',
+    ],
+
     'setup' => [
         'exclude_from_unread' => 'Exclude from the summary unread count',
         'exclude_from_unread_help' => 'Messages still count for this account in its own menu, but not in the tray or toolbar total.',

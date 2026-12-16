@@ -8,6 +8,7 @@
             <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
             <a class="btn small" href="{{ route('desktop.settings.plugins') }}">{{ __('app.plugins.title') }}</a>
+            <a class="btn small" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.title') }}</a>
             <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
 
@@ -224,73 +225,6 @@
                     <p class="small muted">{{ __('app.settings_page.display_help') }}</p>
                 </div>
 
-                <div class="ldap-settings" style="margin-top:18px; padding-top:16px; border-top:1px solid var(--border)">
-                    <h3 style="margin:0 0 8px">{{ __('app.settings_page.ldap_title') }}</h3>
-                    <label class="check">
-                        <input type="hidden" name="ldap_enabled" value="0">
-                        <input type="checkbox" name="ldap_enabled" value="1" @checked(!empty($ldap['enabled']))>
-                        {{ __('app.settings_page.ldap_enabled') }}
-                    </label>
-
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_name') }}</span>
-                        <input type="text" name="ldap_name" value="{{ $ldap['name'] ?? 'LDAP' }}">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_host') }}</span>
-                        <input type="text" name="ldap_host" value="{{ $ldap['host'] ?? '' }}" placeholder="ldap.example.com">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_port') }}</span>
-                        <input type="number" name="ldap_port" min="1" max="65535" value="{{ $ldap['port'] ?? 389 }}">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_encryption') }}</span>
-                        <select name="ldap_encryption">
-                            <option value="none" @selected(($ldap['encryption'] ?? 'none') === 'none')>{{ __('app.settings_page.ldap_enc_none') }}</option>
-                            <option value="tls" @selected(($ldap['encryption'] ?? '') === 'tls')>TLS (STARTTLS)</option>
-                            <option value="ssl" @selected(($ldap['encryption'] ?? '') === 'ssl')>SSL / LDAPS</option>
-                        </select>
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_base_dn') }}</span>
-                        <input type="text" name="ldap_base_dn" value="{{ $ldap['base_dn'] ?? '' }}" placeholder="ou=people,dc=example,dc=com">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_bind_dn') }}</span>
-                        <input type="text" name="ldap_bind_dn" value="{{ $ldap['bind_dn'] ?? '' }}" placeholder="cn=readonly,dc=example,dc=com">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_bind_pass') }}</span>
-                        <input type="password" name="ldap_bind_pass" value="" autocomplete="new-password" placeholder="{{ ($ldap['bind_pass'] ?? '') !== '' ? __('app.settings_page.ldap_bind_pass_saved') : '' }}">
-                    </div>
-                    <label class="check">
-                        <input type="hidden" name="ldap_clear_pass" value="0">
-                        <input type="checkbox" name="ldap_clear_pass" value="1">
-                        {{ __('app.settings_page.ldap_clear_pass') }}
-                    </label>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_filter') }}</span>
-                        <input type="text" name="ldap_filter" value="{{ $ldap['filter'] ?? '(objectClass=*)' }}" placeholder="(objectClass=*)">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_email_attr') }}</span>
-                        <input type="text" name="ldap_email_attr" value="{{ $ldap['email_attr'] ?? 'mail' }}">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_name_attr') }}</span>
-                        <input type="text" name="ldap_name_attr" value="{{ $ldap['name_attr'] ?? 'cn' }}">
-                    </div>
-                    <div class="field">
-                        <span>{{ __('app.settings_page.ldap_photo_attr') }}</span>
-                        <input type="text" name="ldap_photo_attr" value="{{ $ldap['photo_attr'] ?? 'jpegPhoto' }}">
-                    </div>
-                    @if (empty($ldapAvailable))
-                        <div class="alert warning">{{ __('app.settings_page.ldap_no_ext') }}</div>
-                    @endif
-                    <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
-                </div>
-
                 <div class="actions">
                     <button type="submit" class="btn primary">{{ __('app.save_preferences') }}</button>
                 </div>
@@ -300,6 +234,12 @@
                 @csrf
                 <button type="submit" class="btn">{{ __('app.check_all_now') }}</button>
             </form>
+        </div>
+
+        <div class="panel">
+            <h2>{{ __('app.ldap.title') }}</h2>
+            <p>{{ __('app.ldap.priority_hint') }}</p>
+            <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.manage') }}</a>
         </div>
 
         <div class="panel">
