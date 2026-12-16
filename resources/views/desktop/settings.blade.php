@@ -237,12 +237,6 @@
         </div>
 
         <div class="panel">
-            <h2>{{ __('app.ldap.title') }}</h2>
-            <p>{{ __('app.ldap.priority_hint') }}</p>
-            <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.manage') }}</a>
-        </div>
-
-        <div class="panel">
             <h2>{{ __('app.settings_page.about_build') }}</h2>
             <dl class="kv">
                 <dt>{{ __('app.settings_page.app_version') }}</dt>
