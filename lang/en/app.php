@@ -206,6 +206,8 @@ return [
     'notification' => [
         'no_subject' => '(no subject)',
         'mark_read' => 'Mark as read',
+        'missing_title' => 'Email not found',
+        'missing_body' => 'This email has been deleted or is no longer available.',
         'example_title' => 'Roundcube Desktop',
         'example_body' => 'This is an example notification. Mark it read or delete it to try the buttons.',
         'delete' => 'Delete',

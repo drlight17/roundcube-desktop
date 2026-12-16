@@ -167,6 +167,36 @@ class ImapAccountClient
     }
 
     /**
+     * Whether a message still exists in a folder. Throws when the server cannot
+     * be reached, so callers can distinguish "missing" from "unknown".
+     */
+    public function messageExists(Account $account, string $folder, int $uid): bool
+    {
+        $client = $this->client($account);
+
+        try {
+            $client->connect();
+            $resolved = $this->resolveFolder($client, $folder);
+
+            if (!$resolved) {
+                return false;
+            }
+
+            $resolved->select();
+            $result = $client->getConnection()->search(['UID ' . $uid], \Webklex\PHPIMAP\IMAP::ST_UID);
+            $found = $result->validatedData();
+
+            return is_array($found) && in_array((string) $uid, array_map('strval', $found), true);
+        } finally {
+            try {
+                $client->disconnect();
+            } catch (\Throwable) {
+                // Connection may already be closed.
+            }
+        }
+    }
+
+    /**
      * Move one message to the Trash folder, so it stays recoverable.
      */
     public function delete(Account $account, string $folder, int $uid): bool

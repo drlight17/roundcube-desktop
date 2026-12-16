@@ -151,12 +151,40 @@ class DesktopActions
             return;
         }
 
+        $uid = (int) $payload['uid'];
+        $mailbox = (string) ($payload['mailbox'] ?? 'INBOX');
+
+        // Do not open a tab for a message that has been deleted meanwhile.
+        $exists = true;
+
+        try {
+            $exists = app(\App\Services\Imap\ImapAccountClient::class)->messageExists($account, $mailbox, $uid);
+        } catch (\Throwable) {
+            // Server unreachable: cannot prove deletion, open the tab as usual.
+            $exists = true;
+        }
+
+        if (!$exists) {
+            $this->forgetLatestNotification($account, $reference, $uid);
+
+            try {
+                \Native\Desktop\Facades\Alert::new()
+                    ->type('warning')
+                    ->title(__('app.notification.missing_title'))
+                    ->show(__('app.notification.missing_body'));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            return;
+        }
+
         // Notifications open the message as a shell tab, labelled from the
         // stored reference so it is not briefly "(no subject)".
         $tab = app(\App\Services\Desktop\TabManager::class)->openMessage(
             $account,
-            (int) $payload['uid'],
-            (string) ($payload['mailbox'] ?? 'INBOX'),
+            $uid,
+            $mailbox,
             isset($payload['subject']) ? (string) $payload['subject'] : null,
             isset($payload['sender']) ? (string) $payload['sender'] : null,
             isset($payload['sender_email']) ? (string) $payload['sender_email'] : null,
@@ -164,6 +192,31 @@ class DesktopActions
 
         // Mark the tab as freshly created so the shell plays its enter animation.
         $this->openMainWindow(route('desktop.tab', ['key' => $tab->key, 'new' => 1]));
+    }
+
+    /**
+     * Drop the stored latest notification for this account when it refers to
+     * the deleted message, then rebuild the tray menu.
+     */
+    protected function forgetLatestNotification(Account $account, string $reference, int $uid): void
+    {
+        try {
+            $key = 'notification.latest.' . $account->getKey();
+            $raw = \App\Models\Setting::get($key);
+            $data = is_string($raw) ? json_decode($raw, true) : null;
+            $ref = is_array($data) && !empty($data['reference']) ? json_decode((string) $data['reference'], true) : null;
+
+            $matches = is_array($ref)
+                && (int) ($ref['uid'] ?? 0) === $uid
+                && (int) ($ref['account_id'] ?? 0) === (int) $account->getKey();
+
+            if ($matches || $data === null) {
+                \App\Models\Setting::query()->where('key', $key)->delete();
+                app(TrayManager::class)->refreshFromAccounts();
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /**

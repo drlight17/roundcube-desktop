@@ -723,6 +723,15 @@
             to { opacity: 1; transform: none; }
         }
 
+        .tab.tab-settle {
+            animation: tab-settle 220ms ease-out;
+        }
+
+        @keyframes tab-settle {
+            0% { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+            100% { transform: none; box-shadow: none; }
+        }
+
         .tab.tab-closing {
             pointer-events: none;
             overflow: hidden;

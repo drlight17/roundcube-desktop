@@ -301,8 +301,34 @@
                         }),
                     }).then((response) => (response.ok ? response.json() : null))
                         .then((result) => {
-                            if (result?.closed) {
+                            if (!result) {
+                                return;
+                            }
+
+                            if (result.closed) {
                                 closedTabs = result.closed;
+                            }
+
+                            const removed = Array.isArray(result.removed) ? result.removed : [];
+
+                            if (removed.length && Array.isArray(result.tabs)) {
+                                const activeBefore = tabbar?.dataset.active || '';
+                                let activeRemoved = false;
+
+                                removed.forEach((key) => {
+                                    removePanel(key);
+                                    markedTabs.delete(key);
+
+                                    if (key === activeBefore) {
+                                        activeRemoved = true;
+                                    }
+                                });
+
+                                replaceTabs(result.tabs, activeRemoved ? '' : activeBefore);
+
+                                if (activeRemoved) {
+                                    showMailbox(String(result.account_id || accountId));
+                                }
                             }
                         })
                         .catch(() => {});
@@ -2007,6 +2033,12 @@
                         const rect = tab.getBoundingClientRect();
                         tab.insertAdjacentElement(event.clientX > rect.left + rect.width / 2 ? 'afterend' : 'beforebegin', source);
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+
+                        // Ease the tab into its new position.
+                        source.classList.remove('tab-settle');
+                        void source.offsetWidth;
+                        source.classList.add('tab-settle');
+                        source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
 
                         await persistOrder();
                     });

@@ -443,12 +443,36 @@ class ShellController extends Controller
         ]);
 
         $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $accountId = (int) $data['account_id'];
+        $uids = array_map('intval', $data['uids']);
+        $removed = [];
 
-        foreach ($data['uids'] as $uid) {
-            $this->tabs->forgetClosedMessage((int) $data['account_id'], $mailbox, (int) $uid);
+        foreach ($uids as $uid) {
+            $this->tabs->forgetClosedMessage($accountId, $mailbox, $uid);
         }
 
-        return response()->json(['closed' => $this->closedPayload()]);
+        // A deleted message must not stay open as a tab either.
+        WindowTab::query()->where('account_id', $accountId)->get()
+            ->each(function ($tab) use ($mailbox, $uids, &$removed) {
+                $params = (array) $tab->params;
+
+                if ((string) ($params['mailbox'] ?? 'INBOX') === $mailbox
+                    && in_array((int) ($params['uid'] ?? 0), $uids, true)) {
+                    $removed[] = $tab->key;
+                    $this->tabs->close($tab, false);
+
+                    if ((string) Setting::get('last_tab_key', '') === $tab->key) {
+                        Setting::set('last_tab_key', '');
+                    }
+                }
+            });
+
+        return response()->json([
+            'closed' => $this->closedPayload(),
+            'removed' => $removed,
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'account_id' => $accountId,
+        ]);
     }
 
     public function restoreTab(string $key)
