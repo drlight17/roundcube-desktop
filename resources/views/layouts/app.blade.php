@@ -1360,6 +1360,12 @@
             });
 
             document.addEventListener('submit', (event) => {
+                // A cancelled confirmation (onsubmit returning false) prevents the
+                // submit; do not show the loader when the submission is cancelled.
+                if (event.defaultPrevented) {
+                    return;
+                }
+
                 if (event.target instanceof HTMLFormElement && !event.target.hasAttribute('data-no-loader')) {
                     showLoader();
                 }

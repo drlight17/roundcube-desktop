@@ -41,7 +41,7 @@
                             </div>
                             <span class="ldap-book-state {{ $book['enabled'] ? 'on' : 'off' }}">{{ $book['enabled'] ? __('app.ldap.enabled_badge') : __('app.ldap.disabled_badge') }}</span>
                             <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
-                            <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(@json(__('app.ldap.confirm_delete')))">
+                            <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.ldap.confirm_delete') }}">
                                 @csrf
                                 <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
                             </form>

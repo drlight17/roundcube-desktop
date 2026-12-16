@@ -79,7 +79,7 @@
 
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
-                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(@json(__('app.confirm_remove_account')));">
+                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.confirm_remove_account') }}">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="return" value="settings">
@@ -237,17 +237,6 @@
             </form>
         </div>
 
-        <div class="panel">
-            <h2>{{ __('app.settings_page.about_build') }}</h2>
-            <dl class="kv">
-                <dt>{{ __('app.settings_page.app_version') }}</dt>
-                <dd>{{ $version }}</dd>
-                <dt>{{ __('app.settings_page.roundcube_core') }}</dt>
-                <dd>{{ __('app.settings_page.core_release') }}</dd>
-                <dt>{{ __('app.settings_page.local_data') }}</dt>
-                <dd class="mono small">{{ storage_path('roundcube-desktop') }}</dd>
-            </dl>
-        </div>
 
         <div class="panel">
             <h2>{{ __('app.transfer.title') }}</h2>
@@ -267,10 +256,22 @@
         <div class="panel danger-zone" style="border-color:rgba(239,68,68,.5)">
             <h2 style="color:#fca5a5">{{ __('app.settings_page.danger_title') }}</h2>
             <p>{{ __('app.settings_page.danger_help') }}</p>
-            <form method="POST" action="{{ route('desktop.settings.reset') }}" onsubmit="return confirm(@json(__('app.settings_page.danger_confirm')))">
+            <form method="POST" action="{{ route('desktop.settings.reset') }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.settings_page.danger_confirm') }}">
                 @csrf
                 <button type="submit" class="btn danger">{{ __('app.settings_page.danger_reset') }}</button>
             </form>
+        </div>
+
+        <div class="panel">
+            <h2>{{ __('app.settings_page.about_build') }}</h2>
+            <dl class="kv">
+                <dt>{{ __('app.settings_page.app_version') }}</dt>
+                <dd>{{ $version }}</dd>
+                <dt>{{ __('app.settings_page.roundcube_core') }}</dt>
+                <dd>{{ __('app.settings_page.core_release') }}</dd>
+                <dt>{{ __('app.settings_page.local_data') }}</dt>
+                <dd class="mono small">{{ storage_path('roundcube-desktop') }}</dd>
+            </dl>
         </div>
     </div>
 
