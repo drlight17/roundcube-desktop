@@ -1391,3 +1391,444 @@
     wrap('delete_messages');
     wrap('permanently_remove_messages');
 })();
+
+
+/* Right-click context menu inside message content (mailbox preview and message
+   tabs/windows): copy/cut/paste, select all, links and images. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail') {
+        return;
+    }
+
+    const isMessageView = Boolean(rcmail.env?.extwin || rcmail.env?.action === 'preview' || rcmail.env?.action === 'show');
+
+    if (!isMessageView) {
+        return;
+    }
+
+    const L = (key, fallback) => (rcmail.get_label('desktop_auth.' + key) || fallback);
+
+    let menu = null;
+
+    const DARK = () => document.documentElement.classList.contains('dark-mode');
+
+    const closeMenu = () => {
+        menu?.remove();
+        menu = null;
+    };
+
+    const writeClipboard = async (text) => {
+        // Prefer the shell bridge: the native clipboard is not restricted by the
+        // iframe's browser permissions.
+        if (window.top !== window) {
+            window.top.postMessage({ type: 'desktop-clipboard-write', text: String(text) }, '*');
+        }
+
+        try {
+            await navigator.clipboard.writeText(text);
+
+            return true;
+        } catch (e) {
+            try {
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.focus();
+                area.select();
+                const ok = document.execCommand('copy');
+                area.remove();
+
+                return ok;
+            } catch (err) {
+                return window.top !== window;
+            }
+        }
+    };
+
+    const readClipboard = () => new Promise((resolve) => {
+        const viaApi = async () => {
+            try {
+                return await navigator.clipboard.readText();
+            } catch (e) {
+                return '';
+            }
+        };
+
+        if (window.top === window) {
+            viaApi().then(resolve);
+
+            return;
+        }
+
+        const id = 'clip-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+        let done = false;
+
+        const finish = (text) => {
+            if (done) {
+                return;
+            }
+
+            done = true;
+            window.removeEventListener('message', onResult);
+            clearTimeout(timer);
+            resolve(text);
+        };
+
+        const onResult = (event) => {
+            if (event.data?.type === 'desktop-clipboard-result' && event.data.id === id) {
+                finish(String(event.data.text || ''));
+            }
+        };
+
+        const timer = setTimeout(() => {
+            viaApi().then(finish);
+        }, 1200);
+
+        window.addEventListener('message', onResult);
+        window.top.postMessage({ type: 'desktop-clipboard-read', id }, '*');
+    });
+
+    const selectedText = () => {
+        const sel = window.getSelection();
+
+        return sel ? sel.toString() : '';
+    };
+
+    const absoluteUrl = (href) => {
+        try {
+            return new URL(href, document.baseURI).href;
+        } catch (e) {
+            return href || '';
+        }
+    };
+
+    const selectWordAt = (x, y) => {
+        const sel = window.getSelection();
+
+        if (sel && !sel.isCollapsed) {
+            return;
+        }
+
+        let node = null;
+        let offset = 0;
+
+        if (document.caretRangeFromPoint) {
+            const range = document.caretRangeFromPoint(x, y);
+
+            if (range) {
+                node = range.startContainer;
+                offset = range.startOffset;
+            }
+        }
+
+        if (!node || node.nodeType !== 3) {
+            return;
+        }
+
+        const text = node.textContent;
+        let start = offset;
+        let end = offset;
+
+        while (start > 0 && /[^\s.,;:!?()\[\]{}"']/.test(text[start - 1])) {
+            start--;
+        }
+
+        while (end < text.length && /[^\s.,;:!?()\[\]{}"']/.test(text[end])) {
+            end++;
+        }
+
+        if (start === end) {
+            return;
+        }
+
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    };
+
+    const imageToDataUrl = async (url, element) => {
+        try {
+            if (element && element.naturalWidth) {
+                const canvas = document.createElement('canvas');
+                canvas.width = element.naturalWidth;
+                canvas.height = element.naturalHeight;
+                canvas.getContext('2d').drawImage(element, 0, 0);
+
+                return canvas.toDataURL('image/png');
+            }
+        } catch (e) {
+            // Cross-origin image; try fetch below.
+        }
+
+        try {
+            const response = await fetch(url);
+
+            if (!response.ok) {
+                return null;
+            }
+
+            const blob = await response.blob();
+
+            return await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(blob);
+            });
+        } catch (e) {
+            return null;
+        }
+    };
+
+    const copyImage = async (url, element) => {
+        const dataUrl = await imageToDataUrl(url, element);
+
+        if (dataUrl && window.top !== window) {
+            window.top.postMessage({ type: 'desktop-clipboard-image', image: dataUrl }, '*');
+
+            return true;
+        }
+
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+
+            if (blob.type && blob.type !== 'image/png') {
+                const bitmap = await createImageBitmap(blob);
+                const canvas = document.createElement('canvas');
+                canvas.width = bitmap.width;
+                canvas.height = bitmap.height;
+                canvas.getContext('2d').drawImage(bitmap, 0, 0);
+                const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+
+                if (png) {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+
+                    return true;
+                }
+            }
+
+            await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+
+            return true;
+        } catch (e) {
+            return false;
+        }
+    };
+
+    const selectAllContent = (target) => {
+        const container = target.closest('.message-part, #message-content, #messagebody') || document.body;
+        const range = document.createRange();
+        range.selectNodeContents(container);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    };
+
+    const showMenu = (event, items) => {
+        closeMenu();
+
+        const dark = DARK();
+        menu = document.createElement('div');
+        menu.className = 'desktop-context-menu';
+        menu.setAttribute('role', 'menu');
+        Object.assign(menu.style, {
+            position: 'fixed',
+            left: Math.min(event.clientX, window.innerWidth - 200) + 'px',
+            top: event.clientY + 'px',
+            zIndex: '99999',
+            minWidth: '160px',
+            maxWidth: '260px',
+            padding: '4px',
+            borderRadius: '8px',
+            background: dark ? '#2a2a2a' : '#ffffff',
+            color: dark ? '#f0f0f0' : '#1f2937',
+            border: '1px solid ' + (dark ? '#444' : '#d7dce5'),
+            boxShadow: '0 8px 22px rgba(0,0,0,.28)',
+            font: '13px system-ui, -apple-system, "Segoe UI", sans-serif',
+        });
+
+        items.forEach((item) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = item.label;
+            button.setAttribute('role', 'menuitem');
+            Object.assign(button.style, {
+                display: 'block',
+                width: '100%',
+                textAlign: 'left',
+                padding: '6px 10px',
+                background: 'transparent',
+                color: 'inherit',
+                border: 'none',
+                borderRadius: '5px',
+                cursor: 'pointer',
+                font: 'inherit',
+                whiteSpace: 'nowrap',
+            });
+            button.addEventListener('mouseenter', () => { button.style.background = 'rgba(59,130,246,.18)'; });
+            button.addEventListener('mouseleave', () => { button.style.background = 'transparent'; });
+
+            let activated = false;
+
+            // Run on pointerdown: the focus change on a plain click can blur the
+            // window and remove the menu before its click event fires. Preventing
+            // the default also keeps the current text selection for copy/select.
+            const activate = (tap) => {
+                if (activated) {
+                    return;
+                }
+
+                activated = true;
+                tap.preventDefault();
+                tap.stopPropagation();
+                closeMenu();
+                item.action();
+            };
+
+            button.addEventListener('pointerdown', activate);
+            button.addEventListener('mousedown', (tap) => tap.preventDefault());
+            button.addEventListener('click', activate);
+            menu.appendChild(button);
+        });
+
+        document.body.appendChild(menu);
+
+        const rect = menu.getBoundingClientRect();
+
+        if (rect.bottom > window.innerHeight) {
+            menu.style.top = Math.max(4, event.clientY - rect.height) + 'px';
+        }
+    };
+
+    document.addEventListener('contextmenu', (event) => {
+        const target = event.target;
+
+        if (!(target instanceof Element)) {
+            return;
+        }
+
+        if (target.closest('#messagelist, #mailboxlist, .rcm-mainmenu, .desktop-context-menu, .ui-dialog, header.toolbar, #layout-menu')) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (!target.closest('a[href], img, input, textarea, [contenteditable="true"]')) {
+            selectWordAt(event.clientX, event.clientY);
+        }
+
+        const items = [];
+        const editable = target.closest('input, textarea, [contenteditable="true"]');
+        const selection = selectedText();
+        const link = target.closest('a[href]');
+        const image = target.closest('img');
+        const linkHref = link ? absoluteUrl(link.getAttribute('href')) : '';
+        const imageSrc = image ? absoluteUrl(image.currentSrc || image.src || '') : '';
+
+        if (editable) {
+            items.push({
+                label: L('desktop_ctx_cut', 'Cut'),
+                action: () => { document.execCommand('cut'); },
+            });
+        }
+
+        if (selection !== '' || editable) {
+            items.push({
+                label: L('desktop_ctx_copy', 'Copy'),
+                action: () => {
+                    if (editable) {
+                        document.execCommand('copy');
+                    } else {
+                        writeClipboard(selection);
+                    }
+                },
+            });
+        }
+
+        if (editable) {
+            items.push({
+                label: L('desktop_ctx_paste', 'Paste'),
+                action: async () => {
+                    const text = await readClipboard();
+
+                    if (text) {
+                        target.focus?.();
+
+                        if (!document.execCommand('insertText', false, text)) {
+                            if ('value' in target) {
+                                target.setRangeText(text, target.selectionStart ?? target.value.length, target.selectionEnd ?? target.value.length, 'end');
+                                target.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                        }
+                    }
+                },
+            });
+        }
+
+        items.push({
+            label: L('desktop_ctx_select_all', 'Select all'),
+            action: () => selectAllContent(target),
+        });
+
+        if (link && linkHref) {
+            items.push({
+                label: L('desktop_ctx_open_link', 'Open link'),
+                action: () => window.open(linkHref, '_blank', 'noopener'),
+            });
+            items.push({
+                label: L('desktop_ctx_copy_link', 'Copy link address'),
+                action: () => writeClipboard(linkHref),
+            });
+        }
+
+        if (image && imageSrc) {
+            items.push({
+                label: L('desktop_ctx_open_image', 'Open image'),
+                action: () => window.open(imageSrc, '_blank', 'noopener'),
+            });
+            items.push({
+                label: L('desktop_ctx_copy_image', 'Copy image'),
+                action: async () => {
+                    if (!(await copyImage(imageSrc, image))) {
+                        writeClipboard(imageSrc);
+                    }
+                },
+            });
+            items.push({
+                label: L('desktop_ctx_copy_image_url', 'Copy image address'),
+                action: () => writeClipboard(imageSrc),
+            });
+        }
+
+        if (items.length === 0) {
+            return;
+        }
+
+        showMenu(event, items);
+    }, true);
+
+    document.addEventListener('click', (event) => {
+        if (menu && !menu.contains(event.target)) {
+            closeMenu();
+        }
+    }, true);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeMenu();
+        }
+    }, true);
+
+    window.addEventListener('blur', closeMenu, true);
+    document.addEventListener('scroll', closeMenu, true);
+})();

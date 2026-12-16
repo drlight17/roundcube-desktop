@@ -277,6 +277,44 @@
                     return;
                 }
 
+                if (data.type === 'desktop-clipboard-write' && typeof data.text === 'string') {
+                    fetch('{{ route('desktop.clipboard.write') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ text: data.text }),
+                    }).catch(() => {});
+
+                    return;
+                }
+
+                if (data.type === 'desktop-clipboard-image' && typeof data.image === 'string') {
+                    fetch('{{ route('desktop.clipboard.image') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ image: data.image }),
+                    }).catch(() => {});
+
+                    return;
+                }
+
+                if (data.type === 'desktop-clipboard-read' && data.id) {
+                    fetch('{{ route('desktop.clipboard.read') }}', {
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    }).then((response) => (response.ok ? response.json() : null))
+                        .then((result) => {
+                            event.source?.postMessage({
+                                type: 'desktop-clipboard-result',
+                                id: data.id,
+                                text: result?.text || '',
+                            }, '*');
+                        })
+                        .catch(() => {
+                            event.source?.postMessage({ type: 'desktop-clipboard-result', id: data.id, text: '' }, '*');
+                        });
+
+                    return;
+                }
+
                 if (data.type === 'desktop-messages-deleted' && Array.isArray(data.uids) && data.uids.length) {
                     let accountId = String(currentAccountId);
                     const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);

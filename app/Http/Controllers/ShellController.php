@@ -475,6 +475,47 @@ class ShellController extends Controller
         ]);
     }
 
+    /**
+     * Clipboard bridge for the webmail iframes (their browser clipboard access
+     * is restricted): read and write the system clipboard through Electron.
+     */
+    public function clipboardRead()
+    {
+        try {
+            return response()->json(['text' => (string) \Native\Desktop\Facades\Clipboard::text()]);
+        } catch (Throwable) {
+            return response()->json(['text' => '']);
+        }
+    }
+
+    public function clipboardWrite(Request $request)
+    {
+        $data = $request->validate(['text' => ['nullable', 'string']]);
+
+        try {
+            \Native\Desktop\Facades\Clipboard::text((string) ($data['text'] ?? ''));
+        } catch (Throwable) {
+            // Clipboard is best effort.
+        }
+
+        return response()->noContent();
+    }
+
+    public function clipboardImage(Request $request)
+    {
+        $data = $request->validate(['image' => ['required', 'string']]);
+
+        try {
+            if (str_starts_with($data['image'], 'data:image/')) {
+                \Native\Desktop\Facades\Clipboard::image($data['image']);
+            }
+        } catch (Throwable) {
+            // Clipboard is best effort.
+        }
+
+        return response()->noContent();
+    }
+
     public function restoreTab(string $key)
     {
         $tab = $this->tabs->restore($key);
