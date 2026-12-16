@@ -291,6 +291,89 @@ class SettingsController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * Scan the OS keychain for credentials not bound to a configured account
+     * and remove them.
+     */
+    public function cleanupKeychain()
+    {
+        $removed = app(\App\Services\Desktop\CredentialStore::class)->cleanupOrphans();
+
+        return back()->with('status', __('app.flash.keychain_cleaned', ['count' => count($removed)]));
+    }
+
+    /**
+     * Danger zone: clear all accounts, settings, caches and stored data, then
+     * restart the application so it starts from the initial configuration.
+     */
+    public function resetApplication()
+    {
+        try {
+            $server = app(\App\Services\Roundcube\RoundcubeServer::class);
+
+            foreach (Account::query()->get() as $account) {
+                try {
+                    $server->stop($account);
+                } catch (\Throwable) {
+                    // Best effort.
+                }
+            }
+        } catch (\Throwable) {
+            // Best effort.
+        }
+
+        try {
+            app(\App\Services\Desktop\CredentialStore::class)->purgeAll();
+        } catch (\Throwable) {
+            // Keychain may not be available.
+        }
+
+        try {
+            \App\Models\WindowTab::query()->delete();
+            \App\Models\SeenMessage::query()->delete();
+            Setting::query()->delete();
+            Account::query()->delete();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        try {
+            foreach (['jobs', 'failed_jobs', 'cache', 'cache_locks'] as $table) {
+                \Illuminate\Support\Facades\DB::table($table)->delete();
+            }
+        } catch (\Throwable) {
+            // Optional tables.
+        }
+
+        try {
+            \Illuminate\Support\Facades\File::deleteDirectory(app(\App\Services\Roundcube\AppPaths::class)->root() . DIRECTORY_SEPARATOR . 'accounts');
+        } catch (\Throwable) {
+            // Best effort.
+        }
+
+        foreach ([
+            'account-icons', 'notification-icons', 'sender-icons',
+            'ldap-avatars', 'letter-avatars', 'provider-icons',
+        ] as $dir) {
+            try {
+                \Illuminate\Support\Facades\File::deleteDirectory(storage_path('app/' . $dir));
+            } catch (\Throwable) {
+                // Best effort.
+            }
+        }
+
+        session()->forget('current_account_id');
+
+        // Restart the desktop app so it opens in the initial setup state.
+        try {
+            \Native\Desktop\Facades\App::relaunch();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return redirect()->route('desktop.setup')->with('status', __('app.flash.app_reset'));
+    }
+
     public function poll()
     {
         PollAccountsJob::dispatch();

@@ -74,18 +74,136 @@ class CredentialStore
 
     public function forget(Account $account, string $type): void
     {
-        if ($this->isNative()) {
-            try {
-                app(Client::class)->delete('app/keytar/delete', [
-                    'service' => self::SERVICE,
-                    'account' => $this->accountKey($account, $type),
-                ]);
-            } catch (Throwable) {
-                // Ignore missing keychain entries.
+        $this->deleteKey($this->accountKey($account, $type));
+        $account->forceFill([$this->column($type) => null])->save();
+    }
+
+    /**
+     * Remove every stored credential for an account (both services and any
+     * entries bound to its id in the keychain).
+     */
+    public function forgetAccount(Account $account): void
+    {
+        $prefix = 'account:' . $account->getKey() . ':';
+
+        foreach (['imap', 'smtp'] as $type) {
+            $this->deleteKey($prefix . $type);
+        }
+
+        foreach ($this->listKeys() as $key) {
+            if (str_starts_with($key, $prefix)) {
+                $this->deleteKey($key);
             }
         }
 
-        $account->forceFill([$this->column($type) => null])->save();
+        $account->forceFill(['imap_password' => null, 'smtp_password' => null])->save();
+    }
+
+    /**
+     * Keychain entry keys stored for this application.
+     *
+     * @return array<int, string>
+     */
+    public function listKeys(): array
+    {
+        if (!$this->isNative()) {
+            return [];
+        }
+
+        try {
+            $response = app(Client::class)->get('app/keytar/find', ['service' => self::SERVICE]);
+
+            if (!$response->successful()) {
+                return [];
+            }
+
+            $credentials = $response->json('credentials');
+            $keys = [];
+
+            if (is_array($credentials)) {
+                foreach ($credentials as $credential) {
+                    if (is_array($credential) && isset($credential['account']) && is_string($credential['account'])) {
+                        $keys[] = $credential['account'];
+                    }
+                }
+            }
+
+            return $keys;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    public function deleteKey(string $key): void
+    {
+        if (!$this->isNative()) {
+            return;
+        }
+
+        try {
+            app(Client::class)->delete('app/keytar/delete', [
+                'service' => self::SERVICE,
+                'account' => $key,
+            ]);
+        } catch (Throwable) {
+            // Ignore missing keychain entries.
+        }
+    }
+
+    /**
+     * Keys in the keychain that do not belong to any configured account.
+     *
+     * @return array<int, string>
+     */
+    public function orphanKeys(): array
+    {
+        $validIds = Account::query()->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $orphans = [];
+
+        foreach ($this->listKeys() as $key) {
+            if (!preg_match('/^account:(\d+):(imap|smtp)$/', $key, $match)) {
+                // Unknown entry for our service; leave it alone unless it is
+                // clearly one of ours with an unexpected shape.
+                if (str_starts_with($key, 'account:')) {
+                    $orphans[] = $key;
+                }
+
+                continue;
+            }
+
+            if (!in_array($match[1], $validIds, true)) {
+                $orphans[] = $key;
+            }
+        }
+
+        return array_values(array_unique($orphans));
+    }
+
+    /**
+     * Remove every keychain entry stored for the application (used by reset).
+     */
+    public function purgeAll(): void
+    {
+        foreach ($this->listKeys() as $key) {
+            $this->deleteKey($key);
+        }
+    }
+
+    /**
+     * Remove orphaned keychain entries.
+     *
+     * @return array<int, string>  The removed keys.
+     */
+    public function cleanupOrphans(): array
+    {
+        $removed = [];
+
+        foreach ($this->orphanKeys() as $key) {
+            $this->deleteKey($key);
+            $removed[] = $key;
+        }
+
+        return $removed;
     }
 
     protected function column(string $type): string

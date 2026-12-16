@@ -254,6 +254,24 @@
             <p>{{ __('app.transfer.panel_help') }}</p>
             <a class="btn" href="{{ route('desktop.transfer.index') }}">{{ __('app.transfer.open_button') }}</a>
         </div>
+
+        <div class="panel">
+            <h2>{{ __('app.settings_page.keychain_title') }}</h2>
+            <p>{{ __('app.settings_page.keychain_help') }}</p>
+            <form method="POST" action="{{ route('desktop.settings.keychain_cleanup') }}">
+                @csrf
+                <button type="submit" class="btn">{{ __('app.settings_page.keychain_cleanup') }}</button>
+            </form>
+        </div>
+
+        <div class="panel danger-zone" style="border-color:rgba(239,68,68,.5)">
+            <h2 style="color:#fca5a5">{{ __('app.settings_page.danger_title') }}</h2>
+            <p>{{ __('app.settings_page.danger_help') }}</p>
+            <form method="POST" action="{{ route('desktop.settings.reset') }}" onsubmit="return confirm(@json(__('app.settings_page.danger_confirm')))">
+                @csrf
+                <button type="submit" class="btn danger">{{ __('app.settings_page.danger_reset') }}</button>
+            </form>
+        </div>
     </div>
 
     @push('scripts')

@@ -184,6 +184,8 @@ return [
     ],
 
     'flash' => [
+        'app_reset' => 'Application reset. Restarting…',
+        'keychain_cleaned' => 'Keychain checked: :count orphaned entries removed.',
         'account_added' => 'Account added.',
         'account_updated' => 'Account updated.',
         'account_removed' => 'Account removed.',
@@ -333,6 +335,13 @@ return [
         'last_check' => 'Last check:',
         'preferences' => 'Preferences',
         'notifications' => 'Show operating system notifications for new mail',
+        'danger_title' => 'Danger zone',
+        'danger_help' => 'Reset the application: all accounts, settings, address books, caches and stored passwords will be removed.',
+        'danger_reset' => 'Reset application',
+        'danger_confirm' => 'Reset the application completely? All accounts and settings will be deleted.',
+        'keychain_title' => 'System keychain',
+        'keychain_help' => 'Remove saved account passwords that do not belong to any configured account.',
+        'keychain_cleanup' => 'Check and clean up keychain',
         'ldap_title' => 'LDAP address book',
         'ldap_enabled' => 'Enable LDAP address book',
         'ldap_name' => 'Display name',

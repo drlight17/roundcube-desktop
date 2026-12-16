@@ -113,9 +113,7 @@ class AccountController extends Controller
     {
         $server->stop($account);
 
-        $credentials = app(CredentialStore::class);
-        $credentials->forget($account, 'imap');
-        $credentials->forget($account, 'smtp');
+        app(CredentialStore::class)->forgetAccount($account);
 
         $account->delete();
 

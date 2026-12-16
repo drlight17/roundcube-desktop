@@ -188,6 +188,15 @@ router.get('/keytar/get', async (req, res) => {
     }
 });
 
+router.get('/keytar/find', async (req, res) => {
+    try {
+        const credentials = await (await keytar()).findCredentials(String(req.query.service));
+        res.json({ credentials });
+    } catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+});
+
 router.delete('/keytar/delete', async (req, res) => {
     try {
         await (await keytar()).deletePassword(String(req.body.service), String(req.body.account));

@@ -166,6 +166,15 @@ router.get('/keytar/get', (req, res) => __awaiter(void 0, void 0, void 0, functi
         res.status(500).json({ error: String(error) });
     }
 }));
+router.get('/keytar/find', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const credentials = yield (yield keytar()).findCredentials(String(req.query.service));
+        res.json({ credentials });
+    }
+    catch (error) {
+        res.status(500).json({ error: String(error) });
+    }
+}));
 router.delete('/keytar/delete', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         yield (yield keytar()).deletePassword(String(req.body.service), String(req.body.account));
