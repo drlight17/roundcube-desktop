@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Account;
+use App\Services\Desktop\LdapSettings;
+use App\Services\Desktop\SettingsTransfer;
+use Illuminate\Http\Request;
+
+class SettingsTransferController extends Controller
+{
+    public function __construct(
+        protected SettingsTransfer $transfer,
+        protected LdapSettings $ldap,
+    ) {}
+
+    public function index(Request $request)
+    {
+        $stored = session('transfer_import_payload');
+        $summary = is_array($stored) ? $this->transfer->summarize($stored) : null;
+
+        $accounts = Account::query()->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn ($account) => [
+                'key' => \App\Services\Desktop\SettingsTransfer::accountKey([
+                    'email' => $account->email,
+                    'imap_username' => $account->imap_username,
+                    'imap_host' => $account->imap_host,
+                ]),
+                'name' => $account->name,
+                'email' => $account->email,
+            ])->all();
+
+        return view('desktop.transfer', [
+            'books' => $this->ldap->all(),
+            'accounts' => $accounts,
+            'summary' => $summary,
+            'returnTo' => (string) $request->query('return', 'settings'),
+        ]);
+    }
+
+    public function export(Request $request)
+    {
+        $categories = array_values(array_intersect(
+            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts'],
+            (array) $request->input('categories', []),
+        ));
+        $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
+        $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
+
+        $payload = $this->transfer->export($categories, $ldapIds, $accountKeys);
+        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $filename = 'roundcube-desktop-settings-' . date('Ymd-His') . '.json';
+
+        return response()->streamDownload(function () use ($json) {
+            echo $json;
+        }, $filename, ['Content-Type' => 'application/json']);
+    }
+
+    public function preview(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:4096'],
+        ]);
+
+        $contents = (string) $request->file('file')->get();
+        $payload = json_decode($contents, true);
+
+        if (!is_array($payload) || (($payload['app'] ?? null) !== 'roundcube-desktop')) {
+            return back()->withErrors(['file' => __('app.transfer.invalid_file')]);
+        }
+
+        session(['transfer_import_payload' => $payload]);
+
+        return redirect()->route('desktop.transfer.index', $request->filled('return') ? ['return' => $request->input('return')] : []);
+    }
+
+    public function apply(Request $request)
+    {
+        $payload = session('transfer_import_payload');
+
+        if (!is_array($payload)) {
+            return redirect()->route('desktop.transfer.index')->withErrors(['file' => __('app.transfer.no_file')]);
+        }
+
+        $categories = array_values(array_intersect(
+            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts'],
+            (array) $request->input('categories', []),
+        ));
+        $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
+        $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
+
+        $this->transfer->import($payload, $categories, $ldapIds, $accountKeys);
+        session()->forget('transfer_import_payload');
+
+        // Restart the desktop app so the imported settings apply everywhere.
+        try {
+            \Native\Desktop\Facades\App::relaunch();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        $target = $request->input('return') === 'setup'
+            ? route('desktop.setup')
+            : route('desktop.settings');
+
+        return redirect($target)->with('status', __('app.transfer.imported'));
+    }
+}

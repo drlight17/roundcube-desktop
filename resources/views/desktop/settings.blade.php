@@ -248,6 +248,12 @@
                 <dd class="mono small">{{ storage_path('roundcube-desktop') }}</dd>
             </dl>
         </div>
+
+        <div class="panel">
+            <h2>{{ __('app.transfer.title') }}</h2>
+            <p>{{ __('app.transfer.panel_help') }}</p>
+            <a class="btn" href="{{ route('desktop.transfer.index') }}">{{ __('app.transfer.open_button') }}</a>
+        </div>
     </div>
 
     @push('scripts')

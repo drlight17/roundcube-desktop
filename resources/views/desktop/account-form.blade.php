@@ -11,6 +11,7 @@
             @if ($isEdit)
                 <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
             @else
+                <a class="btn small" href="{{ route('desktop.transfer.index', ['return' => 'setup']) }}">{{ __('app.transfer.import_button') }}</a>
                 <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.cancel') }}</a>
             @endif
         </div>

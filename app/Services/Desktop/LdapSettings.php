@@ -237,6 +237,57 @@ class LdapSettings
         return $newId;
     }
 
+    /**
+     * Merge imported books (plain bind passwords encrypted here). Matching ids
+     * replace existing books in place; new books are appended.
+     *
+     * @param  array<int, array<string, mixed>>  $books
+     */
+    public function importBooks(array $books): void
+    {
+        $raw = $this->rawBooks();
+        $positions = [];
+
+        foreach ($raw as $index => $book) {
+            $positions[$book['id'] ?? ''] = $index;
+        }
+
+        foreach ($books as $incoming) {
+            if (!is_array($incoming)) {
+                continue;
+            }
+
+            $id = (string) ($incoming['id'] ?? '');
+            $password = (string) ($incoming['bind_pass'] ?? '');
+            $existingEncrypted = isset($positions[$id]) ? (string) ($raw[$positions[$id]]['bind_pass'] ?? '') : '';
+            $encrypted = $password !== '' ? Crypt::encryptString($password) : $existingEncrypted;
+
+            $book = $this->normalize([
+                'id' => $id,
+                'enabled' => !empty($incoming['enabled']),
+                'name' => $incoming['name'] ?? 'LDAP',
+                'host' => $incoming['host'] ?? '',
+                'port' => $incoming['port'] ?? 389,
+                'encryption' => $incoming['encryption'] ?? 'none',
+                'base_dn' => $incoming['base_dn'] ?? '',
+                'bind_dn' => $incoming['bind_dn'] ?? '',
+                'bind_pass' => $encrypted,
+                'filter' => $incoming['filter'] ?? '(objectClass=*)',
+                'email_attr' => $incoming['email_attr'] ?? 'mail',
+                'name_attr' => $incoming['name_attr'] ?? 'cn',
+                'photo_attr' => $incoming['photo_attr'] ?? 'jpegPhoto',
+            ]);
+
+            if (isset($positions[$book['id']])) {
+                $raw[$positions[$book['id']]] = $book;
+            } else {
+                $raw[] = $book;
+            }
+        }
+
+        $this->storeRaw($raw);
+    }
+
     public function delete(string $id): void
     {
         $raw = array_values(array_filter($this->rawBooks(), fn ($book) => ($book['id'] ?? '') !== $id));
