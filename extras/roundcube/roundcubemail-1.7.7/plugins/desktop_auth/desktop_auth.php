@@ -79,7 +79,38 @@ class desktop_auth extends rcube_plugin
 
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('render_page', [$this, 'on_render_page']);
+        $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
 
+    }
+
+    /**
+     * Put the LDAP address book first so its contact photos win over the SQL
+     * address book, Gravatar and generated avatars.
+     */
+    public function on_addressbooks_list(array $args): array
+    {
+        $sources = $args['sources'] ?? [];
+
+        if (!is_array($sources) || $sources === []) {
+            return $args;
+        }
+
+        $ldap = [];
+        $rest = [];
+
+        foreach ($sources as $id => $source) {
+            if (str_starts_with((string) $id, 'desktop_ldap')) {
+                $ldap[$id] = $source;
+            } else {
+                $rest[$id] = $source;
+            }
+        }
+
+        if ($ldap !== []) {
+            $args['sources'] = $ldap + $rest;
+        }
+
+        return $args;
     }
 
     /**

@@ -5,7 +5,7 @@
  * commented out). Exits non-zero when the ini cannot be updated or read.
  */
 
-$required = ['fileinfo', 'zip', 'mbstring', 'openssl', 'pdo_sqlite', 'sqlite3', 'xml', 'tokenizer', 'ctype'];
+$required = ['fileinfo', 'zip', 'mbstring', 'openssl', 'pdo_sqlite', 'sqlite3', 'xml', 'tokenizer', 'ctype', 'ldap', 'gd'];
 $loaded = array_map('strtolower', get_loaded_extensions());
 $missing = array_values(array_filter($required, fn ($ext) => !in_array(strtolower($ext), $loaded, true)));
 

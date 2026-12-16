@@ -46,6 +46,8 @@ class SettingsController extends Controller
             'accountColorsMailbox' => app(\App\Services\Desktop\AccountColor::class)->enabled('mailbox'),
             'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
+            'ldap' => app(\App\Services\Desktop\LdapSettings::class)->all(),
+            'ldapAvailable' => app(\App\Services\Desktop\LdapSettings::class)->available(),
         ]);
     }
 
@@ -207,6 +209,22 @@ class SettingsController extends Controller
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
+
+        app(\App\Services\Desktop\LdapSettings::class)->save([
+            'enabled' => $request->boolean('ldap_enabled'),
+            'name' => $request->input('ldap_name', 'LDAP'),
+            'host' => $request->input('ldap_host', ''),
+            'port' => $request->input('ldap_port', 389),
+            'encryption' => $request->input('ldap_encryption', 'none'),
+            'base_dn' => $request->input('ldap_base_dn', ''),
+            'bind_dn' => $request->input('ldap_bind_dn', ''),
+            'bind_pass' => $request->input('ldap_bind_pass', ''),
+            'clear_pass' => $request->boolean('ldap_clear_pass'),
+            'filter' => $request->input('ldap_filter', '(objectClass=*)'),
+            'email_attr' => $request->input('ldap_email_attr', 'mail'),
+            'name_attr' => $request->input('ldap_name_attr', 'cn'),
+            'photo_attr' => $request->input('ldap_photo_attr', 'jpegPhoto'),
+        ]);
 
         if ($request->filled('app_locale')) {
             Setting::set('app_locale', (string) $request->input('app_locale'));

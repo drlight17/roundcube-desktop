@@ -87,6 +87,11 @@ required_exts_ok() {
     php -r 'exit(count(array_diff(["fileinfo","zip","mbstring","openssl","pdo_sqlite","sqlite3","xml","tokenizer","ctype"], array_map("strtolower", get_loaded_extensions()))) === 0 ? 0 : 1);' >/dev/null 2>&1
 }
 
+if [ "$OS" = "windows" ]; then
+    # Also enables php_ldap for the LDAP address book on Windows.
+    php scripts/enable-php-extensions.php || true
+fi
+
 if ! required_exts_ok; then
     warn "Some required PHP extensions are disabled; trying to enable them."
     php scripts/enable-php-extensions.php || true
@@ -99,6 +104,76 @@ if ! required_exts_ok; then
             fwrite(STDERR, "ini: " . (php_ini_loaded_file() ?: "none") . PHP_EOL);
         '
         fail "Enable the PHP extensions above (php.ini) and rerun this script."
+    fi
+fi
+
+# --- LDAP + GD extensions (Roundcube runs on a system PHP when available) ----
+ldap_ext_ok() {
+    php -r 'exit(extension_loaded("ldap") ? 0 : 1);' >/dev/null 2>&1
+}
+
+gd_ext_ok() {
+    php -r 'exit(extension_loaded("gd") ? 0 : 1);' >/dev/null 2>&1
+}
+
+if ! ldap_ext_ok || ! gd_ext_ok; then
+    info "Enabling PHP LDAP/GD extensions (LDAP address book, avatars)"
+
+    if [ "$OS" = "windows" ]; then
+        php scripts/enable-php-extensions.php || true
+    elif [ "$OS" = "linux" ]; then
+        PHP_VER="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
+        SUDO=""
+
+        if [ "$(id -u)" != "0" ]; then
+            if have sudo && sudo -n true >/dev/null 2>&1; then
+                SUDO="sudo -n"
+            fi
+        fi
+
+        if [ -n "$SUDO" ] || [ "$(id -u)" = "0" ]; then
+            if have apt-get; then
+                $SUDO apt-get install -y "php${PHP_VER}-ldap" || $SUDO apt-get install -y php-ldap || true
+                $SUDO apt-get install -y "php${PHP_VER}-gd" || $SUDO apt-get install -y php-gd || true
+            elif have dnf; then
+                $SUDO dnf install -y "php-ldap" || true
+            elif have yum; then
+                $SUDO yum install -y "php-ldap" || true
+            elif have apk; then
+                $SUDO apk add --no-cache "php${PHP_VER//./}-ldap" || $SUDO apk add --no-cache php-ldap || true
+            elif have pacman; then
+                $SUDO pacman -S --noconfirm php-ldap || true
+            fi
+        else
+            warn "Run one of these as root to install the LDAP/GD extensions, then rerun this script:"
+            warn "  Debian/Ubuntu: apt-get install -y php${PHP_VER}-ldap php${PHP_VER}-gd (or php-ldap php-gd)"
+            warn "  Fedora/RHEL:   dnf install -y php-ldap"
+            warn "  Alpine:        apk add php${PHP_VER//./}-ldap"
+            warn "  Arch:          pacman -S php-ldap"
+        fi
+
+        # Some installs ship ldap.so but leave the ini line commented out.
+        if { ! ldap_ext_ok || ! gd_ext_ok; } && ls /usr/lib/php/*/ldap.so /usr/lib64/php*/ldap.so >/dev/null 2>&1; then
+            php scripts/enable-php-extensions.php || true
+        fi
+    elif [ "$OS" = "mac" ]; then
+        if have brew; then
+            # Homebrew's PHP usually bundles ldap; if not, enable it when the
+            # shared module is provided.
+            php scripts/enable-php-extensions.php || true
+        fi
+    fi
+
+    if ldap_ext_ok && gd_ext_ok; then
+        info "PHP LDAP and GD extensions are enabled"
+    elif ldap_ext_ok; then
+        warn "PHP LDAP is enabled, but GD is missing (generated avatars need it)."
+    else
+        warn "PHP LDAP extension is still not loaded; the LDAP address book will stay disabled."
+        case "$OS" in
+            linux) warn "Install the ldap and gd extensions for PHP $(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;') and rerun this script." ;;
+            mac) warn "Use a PHP build with the ldap and gd extensions (e.g. Homebrew PHP) and rerun this script." ;;
+        esac
     fi
 fi
 

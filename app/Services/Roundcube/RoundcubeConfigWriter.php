@@ -27,6 +27,8 @@ class RoundcubeConfigWriter
 
         $preferences = app(\App\Services\Desktop\PluginSettings::class);
 
+        $ldapConfig = $this->ldapConfig();
+
         $config = [
             'db_dsnw' => $this->sqliteDsn($database),
             'db_persistent' => false,
@@ -83,6 +85,8 @@ class RoundcubeConfigWriter
             ],
             // Account color tint for the Roundcube page; null when turned off.
             'desktop_account_color' => $this->accountColor($account),
+            'ldap_public' => $ldapConfig,
+            'autocomplete_addressbooks' => array_merge(['sql'], array_keys($ldapConfig)),
         ];
 
         $config = array_merge($config, $this->pluginOptions($account, $preferences));
@@ -250,6 +254,15 @@ class RoundcubeConfigWriter
             return \App\Models\Setting::bool('test_notification_button', false);
         } catch (\Throwable) {
             return false;
+        }
+    }
+
+    protected function ldapConfig(): array
+    {
+        try {
+            return app(\App\Services\Desktop\LdapSettings::class)->roundcubeConfig();
+        } catch (\Throwable) {
+            return [];
         }
     }
 

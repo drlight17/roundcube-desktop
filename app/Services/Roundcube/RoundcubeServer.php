@@ -93,7 +93,7 @@ class RoundcubeServer
         $uploadLimit = min($uploadLimit, 1024 * 1024 * 1024);
 
         $command = [
-            PHP_BINARY,
+            \App\Services\Desktop\PhpRuntime::forRoundcube(),
             '-d', 'variables_order=EGPCS',
             '-d', 'upload_max_filesize=' . $uploadLimit,
             '-d', 'post_max_size=' . $uploadLimit,
