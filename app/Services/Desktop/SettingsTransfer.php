@@ -132,6 +132,8 @@ class SettingsTransfer
                 'email_attr' => $book['email_attr'],
                 'name_attr' => $book['name_attr'],
                 'photo_attr' => $book['photo_attr'],
+                'ignore_ssl' => (bool) ($book['ignore_ssl'] ?? false),
+                'ca_cert_data' => ($cert = $this->ldap->certPath($book)) ? base64_encode((string) @file_get_contents($cert)) : '',
             ], $books);
         }
 

@@ -44,6 +44,8 @@ class LdapDirectory
             'email_attr' => $book['email_attr'] ?? 'mail',
             'name_attr' => $book['name_attr'] ?? 'cn',
             'photo_attr' => $book['photo_attr'] ?? 'jpegPhoto',
+            'ignore_ssl' => !empty($book['ignore_ssl']),
+            'ca_cert' => $this->ldap->certPath($book) ?? '',
         ], $books);
 
         $signature = sha1(json_encode($payloadBooks));
@@ -70,6 +72,70 @@ class LdapDirectory
         }
 
         return ['data' => base64_decode($result['photo']), 'mime' => $result['mime']];
+    }
+
+    /**
+     * Test one book's connectivity and count matching contacts.
+     *
+     * @param  array<string, mixed>  $book
+     * @return array{ok: bool, count: int, message: string}
+     */
+    public function testBook(array $book): array
+    {
+        if (!$this->ldap->available()) {
+            return ['ok' => false, 'count' => 0, 'message' => __('app.ldap.test_no_ext')];
+        }
+
+        $payload = [
+            'host' => $book['host'] ?? '',
+            'port' => $book['port'] ?? 389,
+            'encryption' => $book['encryption'] ?? 'none',
+            'base_dn' => $book['base_dn'] ?? '',
+            'bind_dn' => $book['bind_dn'] ?? '',
+            'bind_pass' => $book['bind_pass'] ?? '',
+            'filter' => $book['filter'] ?? '(objectClass=*)',
+            'email_attr' => $book['email_attr'] ?? 'mail',
+            'name_attr' => $book['name_attr'] ?? 'cn',
+            'ignore_ssl' => !empty($book['ignore_ssl']),
+            'ca_cert' => $this->ldap->certPath($book) ?? '',
+        ];
+
+        $binary = PhpRuntime::forRoundcube();
+        $script = resource_path('ldap/test.php');
+
+        try {
+            $process = @proc_open([$binary, '-d', 'display_errors=0', $script], [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ], $pipes);
+
+            if (!is_resource($process)) {
+                return ['ok' => false, 'count' => 0, 'message' => __('app.ldap.test_failed')];
+            }
+
+            fwrite($pipes[0], json_encode($payload));
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($process);
+
+            $decoded = json_decode((string) $output, true);
+
+            if (is_array($decoded)) {
+                return [
+                    'ok' => !empty($decoded['ok']),
+                    'count' => (int) ($decoded['count'] ?? 0),
+                    'message' => (string) ($decoded['message'] ?? ''),
+                ];
+            }
+        } catch (Throwable) {
+            // Fall through.
+        }
+
+        return ['ok' => false, 'count' => 0, 'message' => __('app.ldap.test_failed')];
     }
 
     /**

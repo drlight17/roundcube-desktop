@@ -41,6 +41,22 @@ if ($email !== '' && $books !== []) {
             continue;
         }
 
+        if (!empty($book['ca_cert']) && is_file($book['ca_cert'])) {
+            $caFile = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6008;
+            $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
+            @ldap_set_option(null, $caFile, $book['ca_cert']);
+            @ldap_set_option(null, $newCtx, 0);
+        }
+
+        if (!empty($book['ignore_ssl'])) {
+            $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6007;
+            $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
+            $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
+            @ldap_set_option(null, $requireCert, $never);
+            @ldap_set_option(null, $newCtx, 0);
+            @ldap_set_option($conn, $requireCert, $never);
+        }
+
         @ldap_set_option($conn, LDAP_OPT_PROTOCOL_VERSION, 3);
         @ldap_set_option($conn, LDAP_OPT_NETWORK_TIMEOUT, 5);
         @ldap_set_option($conn, LDAP_OPT_TIMELIMIT, 5);

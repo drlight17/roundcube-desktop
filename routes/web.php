@@ -70,6 +70,7 @@ Route::get('/settings/ldap', [\App\Http\Controllers\LdapController::class, 'inde
 Route::get('/settings/ldap/new', [\App\Http\Controllers\LdapController::class, 'create'])->name('desktop.ldap.create');
 Route::post('/settings/ldap/new', [\App\Http\Controllers\LdapController::class, 'store'])->name('desktop.ldap.store');
 Route::post('/settings/ldap/reorder', [\App\Http\Controllers\LdapController::class, 'reorder'])->name('desktop.ldap.reorder');
+Route::post('/settings/ldap/test', [\App\Http\Controllers\LdapController::class, 'test'])->name('desktop.ldap.test');
 Route::get('/settings/ldap/{id}/edit', [\App\Http\Controllers\LdapController::class, 'edit'])->name('desktop.ldap.edit');
 Route::post('/settings/ldap/{id}', [\App\Http\Controllers\LdapController::class, 'update'])->name('desktop.ldap.update');
 Route::post('/settings/ldap/{id}/delete', [\App\Http\Controllers\LdapController::class, 'destroy'])->name('desktop.ldap.destroy');

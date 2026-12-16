@@ -29,6 +29,8 @@ class LdapSettings
         'email_attr' => 'mail',
         'name_attr' => 'cn',
         'photo_attr' => 'jpegPhoto',
+        'ignore_ssl' => false,
+        'ca_cert' => '',
     ];
 
     public function available(): bool
@@ -161,6 +163,8 @@ class LdapSettings
             'email_attr' => trim((string) ($book['email_attr'] ?? 'mail')) ?: 'mail',
             'name_attr' => trim((string) ($book['name_attr'] ?? 'cn')) ?: 'cn',
             'photo_attr' => trim((string) ($book['photo_attr'] ?? 'jpegPhoto')) ?: 'jpegPhoto',
+            'ignore_ssl' => (bool) ($book['ignore_ssl'] ?? false),
+            'ca_cert' => preg_replace('/[^a-zA-Z0-9._-]/', '', (string) ($book['ca_cert'] ?? '')),
         ];
     }
 
@@ -224,6 +228,8 @@ class LdapSettings
             'email_attr' => $input['email_attr'] ?? 'mail',
             'name_attr' => $input['name_attr'] ?? 'cn',
             'photo_attr' => $input['photo_attr'] ?? 'jpegPhoto',
+            'ignore_ssl' => !empty($input['ignore_ssl']),
+            'ca_cert' => (string) ($input['ca_cert'] ?? ($existing['ca_cert'] ?? '')),
         ]);
 
         if ($index === null) {
@@ -258,9 +264,23 @@ class LdapSettings
             }
 
             $id = (string) ($incoming['id'] ?? '');
+            if ($id === '') {
+                $id = self::SOURCE_PREFIX . strtolower(Str::random(8));
+            }
             $password = (string) ($incoming['bind_pass'] ?? '');
             $existingEncrypted = isset($positions[$id]) ? (string) ($raw[$positions[$id]]['bind_pass'] ?? '') : '';
             $encrypted = $password !== '' ? Crypt::encryptString($password) : $existingEncrypted;
+            $existingCert = isset($positions[$id]) ? (string) ($raw[$positions[$id]]['ca_cert'] ?? '') : '';
+            $caCert = $existingCert;
+
+            if (!empty($incoming['ca_cert_data']) && is_string($incoming['ca_cert_data'])) {
+                $bytes = base64_decode($incoming['ca_cert_data'], true);
+
+                if ($bytes !== false && $bytes !== '') {
+                    $stored = $this->storeCaCert($id, $bytes);
+                    $caCert = $stored ?? $existingCert;
+                }
+            }
 
             $book = $this->normalize([
                 'id' => $id,
@@ -276,6 +296,8 @@ class LdapSettings
                 'email_attr' => $incoming['email_attr'] ?? 'mail',
                 'name_attr' => $incoming['name_attr'] ?? 'cn',
                 'photo_attr' => $incoming['photo_attr'] ?? 'jpegPhoto',
+                'ignore_ssl' => !empty($incoming['ignore_ssl']),
+                'ca_cert' => $caCert,
             ]);
 
             if (isset($positions[$book['id']])) {
@@ -288,8 +310,78 @@ class LdapSettings
         $this->storeRaw($raw);
     }
 
+    public function certDir(): string
+    {
+        return storage_path('app/ldap-certs');
+    }
+
+    public function certPath(array $book): ?string
+    {
+        $name = (string) ($book['ca_cert'] ?? '');
+
+        if ($name === '') {
+            return null;
+        }
+
+        $path = $this->certDir() . DIRECTORY_SEPARATOR . $name;
+
+        return is_file($path) ? $path : null;
+    }
+
+    /**
+     * Store uploaded CA certificate bytes for a book.
+     */
+    public function storeCaCert(string $id, string $bytes): ?string
+    {
+        try {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($this->certDir(), 0700, true);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $name = preg_replace('/[^a-zA-Z0-9._-]/', '', $id) . '.pem';
+        $path = $this->certDir() . DIRECTORY_SEPARATOR . $name;
+
+        if (@file_put_contents($path, $bytes) === false) {
+            return null;
+        }
+
+        return $name;
+    }
+
+    /**
+     * Set or clear the CA certificate for a book.
+     */
+    public function setCaCert(string $id, ?string $filename): void
+    {
+        $raw = $this->rawBooks();
+
+        foreach ($raw as $index => $book) {
+            if (($book['id'] ?? '') === $id) {
+                if (!empty($book['ca_cert']) && $book['ca_cert'] !== $filename) {
+                    @unlink($this->certDir() . DIRECTORY_SEPARATOR . $book['ca_cert']);
+                }
+
+                $raw[$index]['ca_cert'] = (string) ($filename ?? '');
+                break;
+            }
+        }
+
+        $this->storeRaw($raw);
+    }
+
+    public function removeCaCertFile(string $id): void
+    {
+        $book = $this->find($id);
+
+        if ($book && !empty($book['ca_cert'])) {
+            @unlink($this->certDir() . DIRECTORY_SEPARATOR . $book['ca_cert']);
+        }
+    }
+
     public function delete(string $id): void
     {
+        $this->removeCaCertFile($id);
         $raw = array_values(array_filter($this->rawBooks(), fn ($book) => ($book['id'] ?? '') !== $id));
         $this->storeRaw($raw);
     }
@@ -357,6 +449,8 @@ class LdapSettings
             $nameAttr = $book['name_attr'] ?: 'cn';
             $photoAttr = $book['photo_attr'] ?: 'jpegPhoto';
 
+            $caCertPath = $this->certPath($book);
+
             $config[$book['id']] = [
                 'name' => $book['name'] ?: 'LDAP',
                 'hosts' => [$hostEntry],
@@ -380,6 +474,9 @@ class LdapSettings
                 'searchonly' => false,
                 'writable' => false,
                 'groups' => false,
+                // Our plugin uses this to disable LDAP TLS certificate checks.
+                'desktop_ignore_ssl' => !empty($book['ignore_ssl']),
+                'desktop_ca_cert' => $caCertPath,
             ];
         }
 

@@ -253,6 +253,15 @@ return [
     ],
 
     'ldap' => [
+        'test_button' => 'Test connection',
+        'ca_cert_title' => 'CA certificate (for LDAPS / STARTTLS)',
+        'ca_cert_help' => 'Upload a PEM/CRT CA certificate to trust a self-signed or private LDAP server certificate.',
+        'ca_cert_current' => 'Current certificate',
+        'ca_cert_remove' => 'Remove CA certificate',
+        'testing' => 'Testing connection…',
+        'test_count' => 'Contacts',
+        'test_failed' => 'Connection test failed.',
+        'test_no_ext' => 'LDAP extension is not available.',
         'title' => 'LDAP address books',
         'manage' => 'Manage LDAP address books',
         'add' => 'Add LDAP address book',
@@ -358,6 +367,7 @@ return [
         'ldap_email_attr' => 'Email attribute',
         'ldap_name_attr' => 'Name attribute',
         'ldap_photo_attr' => 'Photo attribute',
+        'ldap_ignore_ssl' => 'Ignore SSL/TLS certificate errors',
         'ldap_help' => 'LDAP contacts and their photos are used in the address book and for sender avatars; LDAP photos take priority over all other avatar sources.',
         'ldap_no_ext' => 'PHP LDAP extension is not loaded; enable php_ldap/ldap for the LDAP address book to work.',
         'notification_account_label' => 'Show in notifications',

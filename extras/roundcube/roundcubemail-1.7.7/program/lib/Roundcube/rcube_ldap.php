@@ -309,6 +309,31 @@ class rcube_ldap extends rcube_addressbook
                 $host = sprintf('%s://%s:%d', $scheme === 'ldaps' ? 'ldaps' : 'ldap', $host, $port);
             }
 
+            // Desktop: per-addressbook TLS options (custom CA or ignore checks).
+            if (function_exists('ldap_set_option')) {
+                $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6007;
+                $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
+                $caFileOpt = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6008;
+
+                if (!empty($this->prop['desktop_ignore_ssl'])) {
+                    $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
+                    @ldap_set_option(null, $requireCert, $never);
+                    @ldap_set_option(null, $newCtx, 0);
+                } else {
+                    $caCert = (string) ($this->prop['desktop_ca_cert'] ?? '');
+
+                    if ($caCert !== '' && is_file($caCert)) {
+                        @ldap_set_option(null, $caFileOpt, $caCert);
+                    } else {
+                        @ldap_set_option(null, $caFileOpt, '');
+                    }
+
+                    $demand = defined('LDAP_OPT_X_TLS_DEMAND') ? constant('LDAP_OPT_X_TLS_DEMAND') : 2;
+                    @ldap_set_option(null, $requireCert, $demand);
+                    @ldap_set_option(null, $newCtx, 0);
+                }
+            }
+
             $this->ldap->config_set('use_tls', $scheme === 'tls');
 
             // skip host if connection failed

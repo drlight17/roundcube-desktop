@@ -19,7 +19,7 @@
         @endif
 
         <div class="panel">
-            <form method="POST" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}">
+            <form method="POST" enctype="multipart/form-data" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}">
                 @csrf
                 <label class="check">
                     <input type="hidden" name="enabled" value="0">
@@ -63,6 +63,12 @@
                     <input type="checkbox" name="clear_pass" value="1">
                     {{ __('app.settings_page.ldap_clear_pass') }}
                 </label>
+                <br>
+                <label class="check">
+                    <input type="hidden" name="ignore_ssl" value="0">
+                    <input type="checkbox" name="ignore_ssl" value="1" @checked(old('ignore_ssl', $book['ignore_ssl'] ?? false))>
+                    {{ __('app.settings_page.ldap_ignore_ssl') }}
+                </label>
                 <div class="field">
                     <span>{{ __('app.settings_page.ldap_filter') }}</span>
                     <input type="text" name="filter" value="{{ old('filter', $book['filter'] ?? '(objectClass=*)') }}" placeholder="(objectClass=*)">
@@ -79,12 +85,81 @@
                     <span>{{ __('app.settings_page.ldap_photo_attr') }}</span>
                     <input type="text" name="photo_attr" value="{{ old('photo_attr', $book['photo_attr'] ?? 'jpegPhoto') }}">
                 </div>
+                <div class="field">
+                    <span>{{ __('app.ldap.ca_cert_title') }}</span>
+                    <p class="small muted">{{ __('app.ldap.ca_cert_help') }}</p>
+                    @if (!empty($book['ca_cert']))
+                        <div class="small muted">{{ __('app.ldap.ca_cert_current') }}: {{ $book['ca_cert'] }}</div>
+                    @endif
+                    <input type="file" name="ca_cert_file" accept=".pem,.crt,.cer,application/x-pem-file,application/x-x509-ca-cert">
+                    <label class="check" style="margin-top:6px">
+                        <input type="hidden" name="remove_ca" value="0">
+                        <input type="checkbox" name="remove_ca" value="1">
+                        {{ __('app.ldap.ca_cert_remove') }}
+                    </label>
+                </div>
                 <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
+                <div id="ldap-test-result" class="small" style="margin-top:10px"></div>
                 <div class="actions">
                     <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                    <button type="button" class="btn" id="ldap-test-button">{{ __('app.ldap.test_button') }}</button>
                     <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.cancel') }}</a>
                 </div>
             </form>
         </div>
     </div>
+
+    @push('scripts')
+        <script>
+            (() => {
+                const form = document.querySelector('.ldap-form');
+                const button = document.getElementById('ldap-test-button');
+                const result = document.getElementById('ldap-test-result');
+                const csrf = @json(csrf_token());
+                const url = @json(route('desktop.ldap.test'));
+                const bookId = @json($book['id'] ?? '');
+
+                if (!button || !form) {
+                    return;
+                }
+
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+                    result.style.color = '';
+                    result.textContent = @json(__('app.ldap.testing'));
+
+                    const payload = Object.fromEntries(new FormData(form).entries());
+
+                    if (bookId) {
+                        payload.id = bookId;
+                    }
+
+                    delete payload.ca_cert_file;
+
+                    try {
+                        const response = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify(payload),
+                        });
+                        const data = await response.json();
+
+                        result.style.color = data.ok ? '#86efac' : '#fca5a5';
+                        result.textContent = data.ok
+                            ? `${data.message || ''} — ${@json(__('app.ldap.test_count'))}: ${data.count}`
+                            : (data.message || @json(__('app.ldap.test_failed')));
+                    } catch (error) {
+                        result.style.color = '#fca5a5';
+                        result.textContent = @json(__('app.ldap.test_failed'));
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+            })();
+        </script>
+    @endpush
 @endsection

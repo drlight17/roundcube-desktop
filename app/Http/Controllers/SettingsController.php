@@ -353,7 +353,7 @@ class SettingsController extends Controller
 
         foreach ([
             'account-icons', 'notification-icons', 'sender-icons',
-            'ldap-avatars', 'letter-avatars', 'provider-icons',
+            'ldap-avatars', 'letter-avatars', 'provider-icons', 'ldap-certs',
         ] as $dir) {
             try {
                 \Illuminate\Support\Facades\File::deleteDirectory(storage_path('app/' . $dir));
