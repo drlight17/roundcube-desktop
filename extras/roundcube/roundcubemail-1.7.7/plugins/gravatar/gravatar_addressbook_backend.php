@@ -89,25 +89,27 @@ class gravatar_addressbook_backend extends rcube_addressbook
                 continue;
             }
 
-            $str = @file_get_contents($url);
-
-            if ($str !== false && @getimagesizefromstring($str) !== false) {
-                if (is_dir($cacheDir)) {
-                    $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                    @file_put_contents($tmp, $str, LOCK_EX);
-                    @rename($tmp, $cache);
-                    @unlink($miss);
-                }
-
-                return $str;
-            }
-
-            if (is_dir($cacheDir)) {
-                @touch($miss);
-            }
+            // Never fetch remotely during a request: the desktop app fetches the
+            // photo in the background (WarmAvatarCacheJob) and the next render
+            // reads it from this cache.
+            self::request_photo($cacheDir, $url);
         }
 
         return false;
+    }
+
+    /**
+     * Record that a photo URL is wanted; the desktop app's background worker
+     * drains these markers and fills the shared cache.
+     */
+    private static function request_photo($cacheDir, $url){
+        $wanted = $cacheDir . '/wanted';
+
+        if (!is_dir($wanted) && !@mkdir($wanted, 0700, true) && !is_dir($wanted)) {
+            return;
+        }
+
+        @file_put_contents($wanted . '/' . sha1($url), $url . "\n", LOCK_EX);
     }
 
     /**

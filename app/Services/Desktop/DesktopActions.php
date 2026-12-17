@@ -241,14 +241,15 @@ class DesktopActions
     /**
      * Check all accounts right now: poll IMAP, update unread counters, refresh
      * the tray and notify about new unread mail. Used by the tray and settings
-     * "check now" actions, which must not wait for the queue or watcher cycle.
+     * "check now" actions. The poll is queued so IMAP round-trips never run on
+     * the tray/menu event path, which must stay responsive.
      */
     public function checkMailNow(): void
     {
         app(\App\Services\Mail\MailActivityLog::class)->log('check.now', ['source' => 'tray']);
 
         try {
-            PollAccountsJob::dispatchSync();
+            PollAccountsJob::dispatch();
         } catch (Throwable $e) {
             app(\App\Services\Mail\MailActivityLog::class)->log('check.failed', ['error' => $e->getMessage()]);
             report($e);

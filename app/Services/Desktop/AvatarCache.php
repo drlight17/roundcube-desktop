@@ -17,9 +17,55 @@ class AvatarCache
     ) {}
 
     /**
+     * Photo version for an email: the newest mtime among the caches that can hold
+     * its photo (LDAP, Gravatar/custom, domain icon). 0 while none is cached. Must
+     * match desktop_avatars::photoVersion(), so a URL token from either side
+     * changes at the same time.
+     */
+    public function version(Account $account, string $email): int
+    {
+        $email = strtolower(trim($email));
+
+        if ($email === '') {
+            return 0;
+        }
+
+        $temp = $this->paths->accountTempDir($account);
+        $domain = strtolower((string) (explode('@', $email, 2)[1] ?? ''));
+
+        $candidates = [
+            $temp . '/ldap-photos/' . sha1($email),
+            $temp . '/desktop-avatars/' . sha1($email),
+            $temp . '/desktop-avatar-domains/' . sha1('domain-v2|' . $domain),
+        ];
+
+        $version = 0;
+
+        foreach ($candidates as $file) {
+            if (is_file($file)) {
+                $version = max($version, (int) @filemtime($file));
+            }
+        }
+
+        return $version;
+    }
+
+    /**
+     * Avatar for an email from the caches only. Never touches the network, so it
+     * is safe on a request path: a miss returns null (the caller shows the letter
+     * avatar) and the remote photo is queued for the background worker.
+     *
      * @return array{data: string, mime: string}|null
      */
-    public function forEmail(Account $account, string $email): ?array
+    public function cachedForEmail(Account $account, string $email): ?array
+    {
+        return $this->forEmail($account, $email, false);
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    public function forEmail(Account $account, string $email, bool $fetch = true): ?array
     {
         $email = strtolower(trim($email));
 
@@ -27,15 +73,35 @@ class AvatarCache
             return null;
         }
 
-        // LDAP address book photos have priority over every other source.
-        try {
-            $ldap = app(LdapDirectory::class)->avatarForEmail($email);
+        // LDAP address book photos have priority over every other source. A live
+        // LDAP lookup spawns a process and waits on the directory server, so a
+        // request only reads the result the background worker stored.
+        if ($fetch) {
+            try {
+                $ldap = app(LdapDirectory::class)->avatarForEmail($email);
 
-            if ($ldap !== null) {
-                return $ldap;
+                if ($ldap !== null) {
+                    return $ldap;
+                }
+            } catch (\Throwable) {
+                // Fall through to the other avatar sources.
             }
-        } catch (\Throwable) {
-            // Fall through to the other avatar sources.
+        } else {
+            $ldapDir = $this->paths->accountTempDir($account) . '/ldap-photos';
+            $ldapCached = $this->readImage($ldapDir . '/' . sha1($email));
+
+            if ($ldapCached !== null) {
+                return $ldapCached;
+            }
+
+            // Ask the background worker to look this address up in LDAP, unless a
+            // recent lookup already found nothing (a miss is kept for an hour).
+            $ldapMiss = $ldapDir . '/' . sha1($email) . '.miss';
+
+            if (!(is_file($ldapMiss) && filemtime($ldapMiss) > time() - 3600)) {
+                @mkdir($ldapDir . '/wanted', 0700, true);
+                @file_put_contents($ldapDir . '/wanted/' . sha1($email), $email . "\n", LOCK_EX);
+            }
         }
 
         if (!$this->preferences->get('avatars.enabled', true)) {
@@ -43,16 +109,16 @@ class AvatarCache
         }
 
         $tempDir = $this->paths->accountTempDir($account);
-        $photo = $this->gravatarPhoto($tempDir, $email);
+        $photo = $this->gravatarPhoto($tempDir, $email, $fetch);
 
         if ($photo !== null) {
             return $photo;
         }
 
-        return $this->domainIcon($tempDir, $email);
+        return $this->domainIcon($tempDir, $email, $fetch);
     }
 
-    protected function gravatarPhoto(string $tempDir, string $email): ?array
+    protected function gravatarPhoto(string $tempDir, string $email, bool $fetch = true): ?array
     {
         $size = max(32, min(512, (int) $this->preferences->get('avatars.size', 128)));
         $vars = [
@@ -85,8 +151,13 @@ class AvatarCache
                 return $icon;
             }
 
-            // Not viewed yet: fetch it now and cache it where the plugins look,
-            // so a notification can show the avatar without a prior message view.
+            if (!$fetch) {
+                $this->queueFetch($url, $tempDir . '/desktop-avatars');
+
+                continue;
+            }
+
+            // Background caller: fetch now and cache it where the plugins look.
             $fetched = $this->fetchImage($url);
 
             if ($fetched !== null) {
@@ -98,6 +169,21 @@ class AvatarCache
         }
 
         return null;
+    }
+
+    /**
+     * Record a photo URL for the background worker (WarmAvatarCacheJob), the
+     * same marker the Roundcube plugins write.
+     */
+    protected function queueFetch(string $url, string $cacheDir): void
+    {
+        $wanted = $cacheDir . '/wanted';
+
+        if (!is_dir($wanted) && !@mkdir($wanted, 0700, true) && !is_dir($wanted)) {
+            return;
+        }
+
+        @file_put_contents($wanted . '/' . sha1($url), $url . "\n", LOCK_EX);
     }
 
     /**
@@ -131,7 +217,7 @@ class AvatarCache
      * A missing icon is fetched here, so a notification does not need a prior
      * message view to show the sender's icon.
      */
-    protected function domainIcon(string $tempDir, string $email): ?array
+    protected function domainIcon(string $tempDir, string $email, bool $fetch = true): ?array
     {
         $domain = strtolower((string) (explode('@', $email, 2)[1] ?? ''));
 
@@ -154,6 +240,14 @@ class AvatarCache
         }
 
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
+            return null;
+        }
+
+        if (!$fetch) {
+            // Domain icons are wanted by domain; the worker tries the same URLs.
+            @mkdir($dir . '/wanted', 0700, true);
+            @file_put_contents($dir . '/wanted/' . sha1('domain|' . $domain), $domain . "\n", LOCK_EX);
+
             return null;
         }
 

@@ -31,6 +31,8 @@ class WatchMail extends Command
                     $accounts = Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
                     $activity->log('watcher.cycle', ['account_ids' => $accounts->pluck('id')->all()]);
                     $accounts->each(fn (Account $account) => $poller->poll($account));
+                    // Fetch the avatars the mailbox views asked for, off the request path.
+                    \App\Jobs\WarmAvatarCacheJob::dispatch();
                 } catch (Throwable $e) {
                     $activity->log('watcher.error', ['error' => $e->getMessage()]);
                     report($e);

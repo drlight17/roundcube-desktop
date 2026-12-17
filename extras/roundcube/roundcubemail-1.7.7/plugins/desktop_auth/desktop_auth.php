@@ -95,6 +95,22 @@ class desktop_auth extends rcube_plugin
             return $args;
         }
 
+        // A contact photo request walks every address book, and each LDAP book
+        // connects and binds to its server on every call (per request, since PHP
+        // does not keep connections). That makes each avatar take seconds and
+        // blocks the mailbox. Photos for LDAP contacts come from the desktop
+        // app's background cache instead, so drop LDAP books from this request
+        // only; the address book UI still lists them.
+        if (($_GET['_action'] ?? '') === 'photo' || ($_POST['_action'] ?? '') === 'photo') {
+            $args['sources'] = array_filter(
+                $sources,
+                fn ($id) => !str_starts_with((string) $id, 'desktop_ldap_'),
+                ARRAY_FILTER_USE_KEY,
+            );
+
+            return $args;
+        }
+
         $ldap = [];
         $rest = [];
 

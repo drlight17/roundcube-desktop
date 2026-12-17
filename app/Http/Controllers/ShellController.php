@@ -574,10 +574,17 @@ class ShellController extends Controller
 
         // Version marker refetches icons cached by an older build; the email hash
         // makes the URL change when prev/next switches the tab's message.
+        // The photo version changes when a cached photo arrives, so the tab
+        // refetches its icon instead of keeping the letter avatar it cached.
+        $version = $tab->account && $email !== ''
+            ? app(\App\Services\Desktop\AvatarCache::class)->version($tab->account, $email)
+            : 0;
+
         return route('desktop.tab.sender_icon', array_filter([
             'key' => $tab->key,
             'v' => 2,
             'e' => $email !== '' ? substr(md5($email), 0, 8) : null,
+            'pv' => $version,
         ]));
     }
 
@@ -595,12 +602,11 @@ class ShellController extends Controller
 
         $email = strtolower(trim((string) ($tab->params['sender_email'] ?? '')));
 
+        // A missing sender email is resolved over IMAP. Never block the icon
+        // request on that lookup: answer at once with the letter avatar and let
+        // the next tab refresh (which reads the stored email) pick up the photo.
         if ($email === '' && !$this->senderLookupTooRecent($tab)) {
-            $email = $this->resolveSenderEmail($tab);
-
-            if ($email === '') {
-                $this->markSenderLookup($tab);
-            }
+            $this->resolveSenderEmailLater($tab);
         }
 
         // The email view shows the avatar the Gravatar plugin fetched. Read the
@@ -625,42 +631,23 @@ class ShellController extends Controller
 
     protected function cachedSenderPhoto(WindowTab $tab, string $email): ?array
     {
-        return $tab->account ? app(\App\Services\Desktop\AvatarCache::class)->forEmail($tab->account, $email) : null;
+        // Cache only: a missing remote photo is fetched in the background, never here.
+        return $tab->account ? app(\App\Services\Desktop\AvatarCache::class)->cachedForEmail($tab->account, $email) : null;
     }
 
     /**
-     * Read the sender email from the message once, then store it on the tab so
-     * later icon requests skip IMAP. Used for tabs created before the email was
-     * captured at open time.
+     * Queue the sender lookup for a tab and back off until it finishes (or
+     * fails): the marker doubles as the in-flight guard, so repeated icon
+     * requests do not enqueue duplicate IMAP jobs.
      */
-    protected function resolveSenderEmail(WindowTab $tab): string
+    protected function resolveSenderEmailLater(WindowTab $tab): void
     {
         if (!$tab->account) {
-            return '';
+            return;
         }
 
-        $mailbox = (string) ($tab->params['mailbox'] ?? 'INBOX');
-
-        try {
-            $message = app(ImapAccountClient::class)->fetchMessage($tab->account, (int) ($tab->params['uid'] ?? 0), $mailbox);
-            $froms = $message?->getFrom();
-            $from = $froms[0] ?? null;
-            $email = strtolower(trim((string) ($from?->mail ?? '')));
-            $name = trim((string) ($from?->personal ?? ''));
-
-            if ($email !== '') {
-                $params = (array) $tab->params;
-                $params['sender_email'] = $email;
-                $tab->forceFill([
-                    'params' => $params,
-                    'subtitle' => $tab->subtitle ?: $this->limitText($name),
-                ])->save();
-            }
-
-            return $email;
-        } catch (Throwable) {
-            return '';
-        }
+        $this->markSenderLookup($tab);
+        \App\Jobs\ResolveTabSenderJob::dispatch((int) $tab->getKey());
     }
 
     protected function limitText(?string $value): ?string
@@ -772,6 +759,9 @@ class ShellController extends Controller
                 UnreadPreferences::PLACE_SETTINGS => $preferences->shows(UnreadPreferences::PLACE_SETTINGS),
                 UnreadPreferences::PLACE_ACCOUNTS => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
             ],
+            // Photo version per open message tab: the shell reloads a tab icon only
+            // when its sender's photo arrived since the icon was loaded.
+            'tab_icons' => $this->tabIconVersions(),
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,
@@ -779,6 +769,28 @@ class ShellController extends Controller
                 'icon_ready' => $icons->hasRemoteIcon($account),
             ])->values(),
         ]);
+    }
+
+    /**
+     * Photo version of each open message tab's sender, keyed by tab key. Reads
+     * file stats only.
+     *
+     * @return array<string, int>
+     */
+    protected function tabIconVersions(): array
+    {
+        $avatars = app(\App\Services\Desktop\AvatarCache::class);
+        $versions = [];
+
+        WindowTab::query()->with('account')->limit(TabManager::MAX_TABS)->get()->each(function (WindowTab $tab) use ($avatars, &$versions) {
+            $email = strtolower(trim((string) ($tab->params['sender_email'] ?? '')));
+
+            if ($tab->account && $email !== '') {
+                $versions[$tab->key] = $avatars->version($tab->account, $email);
+            }
+        });
+
+        return $versions;
     }
 
     /**

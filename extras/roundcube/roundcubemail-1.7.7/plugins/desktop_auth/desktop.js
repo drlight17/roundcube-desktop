@@ -1159,6 +1159,140 @@
 })();
 
 
+/* Keep the webmail responsive while a server request is still pending (for
+   example an IMAP message load that has not returned). Roundcube blocks every
+   command while `busy` is held by such a request. This wraps the public
+   http_request() entry point to track in-flight requests, and when a user action
+   is blocked by one that has been waiting too long, aborts it through Roundcube's
+   own abort_request() so its lock is released and the action can run. Nothing in
+   Roundcube core is modified. */
+(function () {
+    'use strict';
+
+    const STALE_MS = 1500;
+    const WATCH_MS = 500;
+    const pending = new Map();
+    let seq = 0;
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || window.parent === window || typeof rcmail.http_request !== 'function') {
+        return;
+    }
+
+    // Wrap the request entry point; the original keeps its behaviour.
+    const originalRequest = rcmail.http_request;
+
+    rcmail.http_request = function (action, data, lock, type) {
+        const result = originalRequest.apply(this, arguments);
+
+        // Only real Roundcube requests carry a jqXHR we can track.
+        if (!result || typeof result.always !== 'function' || result.getResponseHeader === undefined) {
+            return result;
+        }
+
+        const id = ++seq;
+        const entry = { id, action, lock: lock || 0, startedAt: Date.now(), request: result };
+
+        pending.set(id, entry);
+        result.always(() => pending.delete(id));
+
+        return result;
+    };
+
+    // Release the oldest request that holds the busy flag and is overdue.
+    const releaseStale = () => {
+        const now = Date.now();
+        let oldest = null;
+
+        pending.forEach((entry) => {
+            if (now - entry.startedAt < STALE_MS) {
+                return;
+            }
+
+            if (!oldest || entry.startedAt < oldest.startedAt) {
+                oldest = entry;
+            }
+        });
+
+        if (!oldest) {
+            return false;
+        }
+
+        pending.delete(oldest.id);
+
+        try {
+            rcmail.abort_request({ request: oldest.request, lock: oldest.lock });
+        } catch (error) {
+            // Request already settled.
+        }
+
+        // The abort may have released the lock, but a lock set without a tracked
+        // request (rare) still needs the flag cleared so commands can run.
+        if (rcmail.busy && !Array.from(pending.values()).some((item) => item.lock)) {
+            rcmail.busy = false;
+        }
+
+        return true;
+    };
+
+    // While busy, a command is refused. Each refusal is a user asking for a
+    // response: release overdue work immediately, rather than waiting it out.
+    const originalCommand = rcmail.command;
+
+    rcmail.command = function (name) {
+        if (this.busy && pending.size && !String(name).match(/^menu-/)) {
+            releaseStale();
+        }
+
+        return originalCommand.apply(this, arguments);
+    };
+
+    // Watchdog: a busy UI with overdue work is released even when the user does
+    // not click again, so the view never stays frozen behind a dead request.
+    setInterval(() => {
+        if (rcmail.busy && pending.size) {
+            releaseStale();
+        }
+    }, WATCH_MS);
+
+})();
+
+/* Release a stuck Roundcube busy lock when the shell asks for it. While
+   rcmail.busy is set, rcmail.command() ignores every toolbar action, so a lock
+   whose request never returned freezes the webmail until reload. The shell sends
+   this on a click in its own chrome; only the loading indicators are cleared,
+   and a real in-flight request simply finishes into an idle view. */
+(function () {
+    'use strict';
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-force-idle') {
+            return;
+        }
+
+        const rcmail = window.rcmail;
+
+        if (!rcmail || typeof rcmail.set_busy !== 'function') {
+            return;
+        }
+
+        try {
+            // Release the frame-level lock (and its notice) when one is held.
+            if (rcmail.env && rcmail.env.frame_lock) {
+                rcmail.set_busy(false, null, rcmail.env.frame_lock);
+                rcmail.env.frame_lock = null;
+            }
+
+            // Clear the busy flag so commands run again. Lock notices are tracked
+            // by id, so any leftover one is removed through Roundcube's own helper.
+            rcmail.busy = false;
+        } catch (error) {
+            // The frame is not in a state to recover; leave it as it is.
+        }
+    });
+})();
+
 /* Confirm an action with Roundcube's own dialog when asked by the shell. */
 (function () {
     'use strict';
@@ -1328,6 +1462,118 @@
     }
 })();
 
+
+/* Swap a letter avatar in the mailbox list for the sender's photo once the
+   desktop app has fetched it, without reloading the list. The app caches each
+   sender's photo under a version; a row keeps the version it rendered with, and
+   this poll asks for the current versions and updates only the rows that
+   changed. It uses plain fetch(), not Roundcube's request layer, so it never sets
+   the busy lock and never delays a command. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    // Runs in the mailbox, the message preview and standalone message windows.
+    if (!rcmail || rcmail.env?.task !== 'mail') {
+        return;
+    }
+
+    const INTERVAL_MS = 4000;
+    const MAX_EMAILS = 100;
+    let timer = null;
+    let inFlight = false;
+
+    // Every sender photo on the page: list rows, the message preview and the
+    // message view. Matched by URL, so it works whichever class the skin gives.
+    const rowImages = () => Array.from(document.querySelectorAll('img[src*="_action=photo"][src*="_email="]'));
+
+    // Read the email and the version a row was rendered with from its src.
+    const parse = (image) => {
+        try {
+            const url = new URL(image.getAttribute('src'), window.location.href);
+            const email = (url.searchParams.get('_email') || '').toLowerCase();
+            const version = Number(url.searchParams.get('_v') || 0);
+
+            return email ? { image, url, email, version, src: image.getAttribute('src') } : null;
+        } catch (error) {
+            return null;
+        }
+    };
+
+    const poll = async () => {
+        if (inFlight || document.hidden) {
+            return;
+        }
+
+        const rows = rowImages().map(parse).filter(Boolean);
+
+        if (rows.length === 0) {
+            return;
+        }
+
+        const emails = Array.from(new Set(rows.map((row) => row.email))).slice(0, MAX_EMAILS);
+        const query = new URLSearchParams();
+        emails.forEach((email) => query.append('_emails[]', email));
+        query.set('_remote', '1');
+
+        inFlight = true;
+
+        try {
+            const response = await fetch(rcmail.url('plugin.desktop_avatar_state') + '&' + query.toString(), {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store',
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+            const versions = data.versions || {};
+
+            rows.forEach((row) => {
+                const current = Number(versions[row.email] || 0);
+
+                if (current <= row.version) {
+                    return;
+                }
+
+                // Skip rows that left the list or changed while this request ran.
+                if (!row.image.isConnected || row.image.getAttribute('src') !== row.src) {
+                    return;
+                }
+
+                row.url.searchParams.set('_v', String(current));
+                row.image.setAttribute('src', row.url.pathname + row.url.search);
+            });
+        } catch (error) {
+            // Transient failure: the next poll retries.
+        } finally {
+            inFlight = false;
+        }
+    };
+
+    const start = () => {
+        if (timer) {
+            return;
+        }
+
+        timer = setInterval(poll, INTERVAL_MS);
+        poll();
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+
+    // Refresh the first pass soon after the list renders, so a freshly opened
+    // folder picks up photos that arrived while it was closed.
+    rcmail.addEventListener?.('listupdate', poll);
+    rcmail.addEventListener?.('responseafter', () => window.setTimeout(poll, 200));
+})();
 
 /* Report messages deleted in the mailbox list so the shell removes them from
    the recently-closed tabs list. */

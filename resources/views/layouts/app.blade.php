@@ -879,6 +879,8 @@
         html[data-theme="light"] .tab-menu { background: #ffffff; box-shadow: 0 18px 40px rgba(30, 64, 175, .18); }
 
         .toolbar {
+            position: relative;
+            z-index: 10000;
             display: flex;
             align-items: center;
             gap: 10px;
@@ -1234,10 +1236,12 @@
             transition: opacity 300ms ease-in-out, visibility 300ms ease-in-out;
         }
 
+        /* Non-modal: the loader is a visual indicator only and never swallows
+           clicks, so the webmail area and every menu stay usable while loading. */
         .page-loader.is-visible {
             opacity: 1;
             visibility: visible;
-            pointer-events: auto;
+            pointer-events: none;
         }
 
         .page-loader-inner {

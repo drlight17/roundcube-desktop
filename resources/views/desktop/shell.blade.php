@@ -875,6 +875,20 @@
                 }
             });
 
+            // A click on the shell chrome (tabs, account switcher, toolbar) is the
+            // user asking for a response. If the webmail frame is stuck behind a
+            // stale busy lock, release it so its toolbar works again. Idempotent:
+            // an idle frame ignores the message.
+            document.querySelector('header.toolbar')?.addEventListener('pointerdown', () => {
+                const frame = activeFrame();
+
+                try {
+                    frame?.contentWindow?.postMessage({ type: 'desktop-force-idle' }, '*');
+                } catch (error) {
+                    // Cross-origin or detached frame.
+                }
+            }, { capture: true, passive: true });
+
             // Each toolbar/loading action takes a token. A newer action bumps the
             // token, so a pending one is superseded at once instead of later
             // overriding the action the user just asked for.
@@ -1149,6 +1163,14 @@
                     return;
                 }
 
+                // A newer action always wins: abandon any cold load still in
+                // flight (its frame keeps loading in the background) and clear
+                // the loader it left behind, so the UI is never held hostage.
+                if (pendingSwitch) {
+                    pendingSwitch.supersede();
+                    pendingSwitch = null;
+                }
+
                 const cached = panels.get(key);
 
                 if (cached) {
@@ -1161,11 +1183,6 @@
                 }
 
                 window.showPageLoader?.();
-
-                if (pendingSwitch) {
-                    pendingSwitch.supersede();
-                    pendingSwitch = null;
-                }
 
                 const frame = document.createElement('iframe');
                 frame.title = 'Roundcube Webmail';
@@ -1210,7 +1227,9 @@
                     settle(true);
                 };
 
-                pendingSwitch = { token, supersede: () => settle(false) };
+                // Superseded by a newer action: hide the loader now, since the
+                // newer action has taken over the view.
+                pendingSwitch = { token, supersede: () => settle(true) };
                 timer = setTimeout(() => {
                     showPanel(frame);
                     settle(true);
@@ -1770,7 +1789,8 @@
                     return;
                 }
 
-                await animateTabClose([key]);
+                const wasActive = tabbar?.dataset.active === key;
+                const closing = animateTabClose([key]);
 
                 try {
                     const response = await fetch('/tabs/' + encodeURIComponent(key) + '/delete', {
@@ -1779,11 +1799,29 @@
                         body: JSON.stringify({ permanent: Boolean(permanent) }),
                     });
 
-                    if (response.ok) {
-                        closeTab(key);
+                    await closing;
+
+                    if (!response.ok) {
+                        // Failed delete: the tab stays open.
+                        Array.from(tabbarTabs?.querySelectorAll('.tab-closing') || []).forEach((item) => item.classList.remove('tab-closing'));
+
+                        return;
+                    }
+
+                    // The delete response already carries the final tab list, so
+                    // reconcile from it directly instead of a second DELETE round-trip.
+                    const data = await response.json();
+                    removePanel(key);
+                    markedTabs.delete(key);
+                    closedTabs = data.closed || closedTabs;
+                    replaceTabs(data.tabs || [], wasActive ? '' : (tabbar?.dataset.active || ''));
+
+                    if (wasActive) {
+                        await showMailbox(String(data.account_id || currentAccountId));
                     }
                 } catch (error) {
                     // The tab stays open on failure.
+                    Array.from(tabbarTabs?.querySelectorAll('.tab-closing') || []).forEach((item) => item.classList.remove('tab-closing'));
                 }
             };
 
@@ -2509,6 +2547,25 @@
 
                         return;
                     }
+
+                    // Reload a tab's sender icon only when its photo version changed,
+                    // e.g. an LDAP or domain photo was fetched after the icon loaded.
+                    Object.entries(data.tab_icons || {}).forEach(([key, version]) => {
+                        const tab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]:not(.tab-pending)`);
+                        const icon = tab?.querySelector('.tab-sender-icon');
+
+                        if (!icon) {
+                            return;
+                        }
+
+                        const current = Number(new URL(icon.src, window.location.href).searchParams.get('pv') || 0);
+
+                        if (Number(version) > current) {
+                            const url = new URL(icon.src, window.location.href);
+                            url.searchParams.set('pv', String(version));
+                            icon.src = url.href;
+                        }
+                    });
 
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;

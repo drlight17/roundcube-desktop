@@ -18,6 +18,34 @@ class desktop_avatars extends rcube_plugin
         $this->domainIcons = (bool) rcmail::get_instance()->config->get('desktop_avatars_domain_icons', false);
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
+        $this->register_action('plugin.desktop_avatar_state', [$this, 'avatar_state']);
+    }
+
+    /**
+     * Current photo version for a list of senders. The mailbox polls this in the
+     * background to swap a letter avatar for a photo that arrived later, without
+     * reloading the list. Reads file stats only, never the network.
+     */
+    public function avatar_state()
+    {
+        $rcmail = rcmail::get_instance();
+        $emails = rcube_utils::get_input_value('_emails', rcube_utils::INPUT_GET);
+        $emails = is_array($emails) ? array_slice($emails, 0, 100) : [];
+
+        $versions = [];
+
+        foreach ($emails as $email) {
+            $email = strtolower(trim((string) $email));
+
+            if ($email !== '' && strlen($email) <= 320 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $versions[$email] = $this->photoVersion($email);
+            }
+        }
+
+        $rcmail->output->sendExit(json_encode(['versions' => (object) $versions]), [
+            'Content-Type: application/json; charset=UTF-8',
+            'Cache-Control: no-store',
+        ]);
     }
 
     public function on_messages_list(array $args): array
@@ -44,11 +72,15 @@ class desktop_avatars extends rcube_plugin
             $image = '';
 
             if ($email !== '') {
+                // The version changes when the sender's cached photo changes, so the
+                // browser refetches the row avatar instead of showing the letter
+                // avatar it cached before the photo was available.
                 $url = $rcmail->url([
                     '_task' => 'addressbook',
                     '_action' => 'photo',
                     '_email' => $email,
                     '_error' => 1,
+                    '_v' => $this->photoVersion($email),
                 ]);
 
                 $image = '<img class="sender-avatar" src="'
@@ -87,6 +119,22 @@ class desktop_avatars extends rcube_plugin
 
         if ($email === '') {
             $email = $this->firstValue($record['email'] ?? null);
+        }
+
+        // LDAP contact photos are fetched in the background by the desktop app
+        // (the photo request no longer queries LDAP, which blocks on the server).
+        if ($email !== '') {
+            $ldap = $this->cachedLdapPhoto($email);
+
+            if ($ldap !== null) {
+                if (!empty($args['attrib'])) {
+                    $args['url'] = 'data:' . $ldap['mime'] . ';base64,' . base64_encode($ldap['data']);
+                } else {
+                    $args['data'] = $ldap['data'];
+                }
+
+                return $args;
+            }
         }
 
         if ($this->domainIcons && $email !== '') {
@@ -166,83 +214,94 @@ class desktop_avatars extends rcube_plugin
             }
         }
 
+        // Never fetch remotely during a request: the iframe's PHP worker serves
+        // every other request too, so a slow host would freeze the mailbox.
+        // Ask the desktop app to fetch the icon in the background instead; the
+        // next render picks it up from the cache.
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
             return null;
         }
 
-        $context = stream_context_create([
-            'http' => [
-                'timeout' => 4,
-                'follow_location' => 1,
-                'max_redirects' => 3,
-                'user_agent' => 'Roundcube Desktop/0.1',
-            ],
-            'https' => [
-                'timeout' => 4,
-                'user_agent' => 'Roundcube Desktop/0.1',
-            ],
-        ]);
+        $this->requestDomainIcon($domain, $cacheDir);
 
-        foreach ([
-            'https://' . $domain . '/apple-touch-icon.png',
-            'https://' . $domain . '/apple-touch-icon-precomposed.png',
-            'https://' . $domain . '/favicon.ico',
-        ] as $url) {
-            $data = $this->download($url, $context);
+        return null;
+    }
 
-            if ($data === null || $data === '') {
-                continue;
+    /**
+     * Token that changes when any cached photo for this address changes (LDAP
+     * photo, or a Gravatar/domain icon the background worker stored). 0 when no
+     * photo is cached yet.
+     */
+    private function photoVersion(string $email): int
+    {
+        $email = strtolower(trim($email));
+        $temp = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\');
+        $domain = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
+
+        $candidates = [
+            $temp . '/ldap-photos/' . sha1($email),
+            $temp . '/desktop-avatars/' . sha1($email),
+            $temp . '/desktop-avatar-domains/' . sha1('domain-v2|' . $domain),
+        ];
+
+        $version = 0;
+
+        foreach ($candidates as $file) {
+            if (is_file($file)) {
+                $version = max($version, (int) @filemtime($file));
             }
-
-            $mime = $this->imageMime($data);
-
-            if ($mime === null) {
-                continue;
-            }
-
-            if (is_dir($cacheDir)) {
-                $tmp = $cache . '.' . bin2hex(random_bytes(4));
-                @file_put_contents($tmp, $data, LOCK_EX);
-                @rename($tmp, $cache);
-                @unlink($miss);
-            }
-
-            return ['data' => $data, 'mime' => $mime];
         }
 
-        if (is_dir($cacheDir)) {
-            @touch($miss);
+        return $version;
+    }
+
+    /**
+     * LDAP photo for an address from the desktop app's cache. A miss queues the
+     * address for the background LDAP lookup (unless it missed recently).
+     *
+     * @return array{data: string, mime: string}|null
+     */
+    private function cachedLdapPhoto(string $email): ?array
+    {
+        $email = strtolower(trim($email));
+        $dir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\') . '/ldap-photos';
+        $file = $dir . '/' . sha1($email);
+
+        if (is_file($file)) {
+            $data = @file_get_contents($file);
+            $mime = $data !== false ? $this->imageMime($data) : null;
+
+            if ($mime !== null) {
+                return ['data' => $data, 'mime' => $mime];
+            }
+        }
+
+        $miss = $file . '.miss';
+
+        if (!(is_file($miss) && filemtime($miss) > time() - 3600)) {
+            $wanted = $dir . '/wanted';
+
+            if (is_dir($wanted) || @mkdir($wanted, 0700, true) || is_dir($wanted)) {
+                @file_put_contents($wanted . '/' . sha1($email), $email . "\n", LOCK_EX);
+            }
         }
 
         return null;
     }
 
-    protected function download(string $url, mixed $context): ?string
+    /**
+     * Record that a domain icon is wanted. The desktop app's background worker
+     * (App\Jobs\WarmAvatarCacheJob) drains these markers and fills the cache.
+     */
+    private function requestDomainIcon(string $domain, string $cacheDir): void
     {
-        if (function_exists('curl_init')) {
-            $handle = curl_init($url);
+        $wanted = $cacheDir . '/wanted';
 
-            curl_setopt_array($handle, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 3,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 5,
-                CURLOPT_USERAGENT => 'Roundcube Desktop/0.1',
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-            ]);
-
-            $data = curl_exec($handle);
-            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-            curl_close($handle);
-
-            return is_string($data) && $status >= 200 && $status < 300 ? $data : null;
+        if (!is_dir($wanted) && !@mkdir($wanted, 0700, true) && !is_dir($wanted)) {
+            return;
         }
 
-        $data = @file_get_contents($url, false, $context);
-
-        return is_string($data) ? $data : null;
+        @file_put_contents($wanted . '/' . sha1($domain), $domain . "\n", LOCK_EX);
     }
 
     private function imageMime(string $data): ?string
