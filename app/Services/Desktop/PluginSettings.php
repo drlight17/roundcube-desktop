@@ -114,6 +114,7 @@ class PluginSettings
             'size' => 128,
             'letters' => true,
             'domain_icons' => false,
+            'sent_recipient' => false,
         ],
     ];
 

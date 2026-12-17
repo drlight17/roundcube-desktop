@@ -13,12 +13,75 @@ class desktop_avatars extends rcube_plugin
 
     private bool $domainIcons = false;
 
+    private bool $sentRecipient = false;
+
     public function init()
     {
-        $this->domainIcons = (bool) rcmail::get_instance()->config->get('desktop_avatars_domain_icons', false);
+        $config = rcmail::get_instance()->config;
+        $this->domainIcons = (bool) $config->get('desktop_avatars_domain_icons', false);
+        $this->sentRecipient = (bool) $config->get('desktop_avatars_sent_recipient', false);
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
+        $this->add_hook('startup', [$this, 'on_startup']);
+        $this->add_hook('template_object_contactphoto', [$this, 'on_template_object_contactphoto']);
         $this->register_action('plugin.desktop_avatar_state', [$this, 'avatar_state']);
+    }
+
+    /**
+     * When recipient avatars are enabled for Sent, expose the message recipient
+     * to the shell's message tab as it loads, so the tab keeps the recipient's
+     * name and avatar instead of switching back to the account sender.
+     */
+    public function on_startup(array $args): array
+    {
+        if (!$this->sentRecipient) {
+            return $args;
+        }
+
+        $rcmail = rcmail::get_instance();
+        $action = (string) ($args['action'] ?? ($_GET['_action'] ?? ''));
+
+        if (!in_array($action, ['show', 'preview', 'print'], true) || !$rcmail->output) {
+            return $args;
+        }
+
+        $uid = (string) ($_GET['_uid'] ?? '');
+        $mbox = (string) ($_GET['_mbox'] ?? '');
+        $recipient = $this->rememberedRecipient($mbox, $uid);
+
+        if ($recipient !== null) {
+            $rcmail->output->set_env('desktop_recipient_email', $recipient['email']);
+            $rcmail->output->set_env('desktop_recipient_name', $recipient['name']);
+        }
+
+        return $args;
+    }
+
+    /**
+     * In Sent (when enabled) the message header photo is the recipient's, not
+     * the account sender's. The core template builds the sender photo URL, so
+     * rewrite its email parameter and version here.
+     */
+    public function on_template_object_contactphoto(array $args): array
+    {
+        if (!$this->sentRecipient) {
+            return $args;
+        }
+
+        $rcmail = rcmail::get_instance();
+        $mbox = $rcmail->output->get_env('mailbox');
+        $mbox = is_string($mbox) && $mbox !== '' ? $mbox : (string) ($_GET['_mbox'] ?? '');
+        $uid = (string) ($rcmail->output->get_env('uid') ?? ($_GET['_uid'] ?? ''));
+        $recipient = $this->rememberedRecipient($mbox, $uid);
+
+        if ($recipient === null) {
+            return $args;
+        }
+
+        $content = (string) ($args['content'] ?? '');
+        $args['content'] = $this->replacePhotoEmail($content, $recipient['email']);
+
+        return $args;
     }
 
     /**
@@ -66,9 +129,25 @@ class desktop_avatars extends rcube_plugin
         }
 
         $rcmail = rcmail::get_instance();
+        $currentFolder = $this->currentMailbox();
 
         foreach ($messages as $header) {
-            $email = $this->senderEmail($header);
+            $folder = (string) ($header->folder ?? $currentFolder);
+            $email = '';
+
+            if ($this->sentRecipient && $this->isSentFolder($folder)) {
+                $recipient = $this->recipientDetails($header);
+
+                if ($recipient['email'] !== '') {
+                    $email = $recipient['email'];
+                    $this->rememberRecipient($folder, (string) ($header->uid ?? ''), $recipient);
+                }
+            }
+
+            if ($email === '') {
+                $email = $this->senderEmail($header);
+            }
+
             $image = '';
 
             if ($email !== '') {
@@ -369,6 +448,163 @@ class desktop_avatars extends rcube_plugin
         imagedestroy($image);
 
         return is_string($data) ? $data : null;
+    }
+
+    private function currentMailbox(): string
+    {
+        $rcmail = rcmail::get_instance();
+        $mbox = $rcmail->output ? $rcmail->output->get_env('mailbox') : '';
+
+        if (!is_string($mbox) || $mbox === '') {
+            $mbox = $rcmail->storage ? $rcmail->storage->get_folder() : '';
+        }
+
+        return (string) $mbox;
+    }
+
+    private function isSentFolder(string $mbox): bool
+    {
+        if ($mbox === '' || strtoupper($mbox) === 'INBOX') {
+            return false;
+        }
+
+        $rcmail = rcmail::get_instance();
+        $delim = $rcmail->storage ? $rcmail->storage->get_hierarchy_delimiter() : '.';
+        $sent = (string) $rcmail->config->get('sent_mbox', 'Sent');
+
+        if ($sent === '') {
+            return false;
+        }
+
+        return str_starts_with($mbox . $delim, $sent . $delim);
+    }
+
+    /**
+     * First recipient (To, then Cc, then Bcc) of a message list header.
+     *
+     * @return array{email: string, name: string}
+     */
+    private function recipientDetails(object $header): array
+    {
+        $regex = '/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i';
+
+        foreach (['to', 'cc', 'bcc'] as $field) {
+            $value = $header->{$field} ?? null;
+            $email = '';
+            $name = '';
+
+            if (is_array($value) && $value !== []) {
+                $first = reset($value);
+
+                if (is_array($first)) {
+                    $email = trim((string) ($first['mailto'] ?? $first['email'] ?? ''));
+                    $name = trim((string) ($first['name'] ?? ''));
+                } elseif (is_string($first)) {
+                    $name = trim($first);
+                }
+            } elseif (is_string($value)) {
+                $name = trim($value);
+            } else {
+                continue;
+            }
+
+            if ($email === '' && preg_match($regex, $name, $matches)) {
+                $email = $matches[0];
+            }
+
+            if ($email === '') {
+                continue;
+            }
+
+            if (preg_match('/^\s*"?([^"<]*)"?\s*<\s*' . preg_quote($email, '/') . '\s*>/i', $name, $matches)) {
+                $name = trim($matches[1], " \"\t\n\r\0\x0B");
+            } elseif (strcasecmp($name, $email) === 0) {
+                $name = '';
+            }
+
+            return ['email' => $email, 'name' => $name];
+        }
+
+        return ['email' => '', 'name' => ''];
+    }
+
+    private function rememberRecipient(string $folder, string $uid, array $recipient): void
+    {
+        if ($folder === '' || $uid === '' || empty($recipient['email'])) {
+            return;
+        }
+
+        $folder = (string) $folder;
+        $uid = (string) $uid;
+        $_SESSION['desktop_sent_recipients'][$folder][$uid] = [
+            'email' => (string) $recipient['email'],
+            'name' => (string) ($recipient['name'] ?? ''),
+        ];
+    }
+
+    /**
+     * @return array{email: string, name: string}|null
+     */
+    private function rememberedRecipient(string $folder, string $uid): ?array
+    {
+        if ($folder === '' || $uid === '' || !$this->isSentFolder($folder)) {
+            return null;
+        }
+
+        $entry = $_SESSION['desktop_sent_recipients'][$folder][$uid] ?? null;
+
+        // A combined uid-folder identifier carries the bare uid first.
+        if (!is_array($entry) && str_contains($uid, '-')) {
+            $entry = $_SESSION['desktop_sent_recipients'][$folder][explode('-', $uid, 2)[0]] ?? null;
+        }
+
+        if (!is_array($entry) || empty($entry['email'])) {
+            return null;
+        }
+
+        return [
+            'email' => (string) $entry['email'],
+            'name' => (string) ($entry['name'] ?? ''),
+        ];
+    }
+
+    /**
+     * Point an avatar <img> URL at another email, keeping its other parameters.
+     */
+    private function replacePhotoEmail(string $content, string $email): string
+    {
+        if (!preg_match('/\bsrc="([^"]*)"/i', $content, $matches)) {
+            return $content;
+        }
+
+        $src = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $parts = parse_url($src);
+
+        if (!is_array($parts)) {
+            return $content;
+        }
+
+        parse_str((string) ($parts['query'] ?? ''), $query);
+
+        if (($query['_action'] ?? '') !== 'photo') {
+            return $content;
+        }
+
+        $query['_email'] = $email;
+        $query['_v'] = $this->photoVersion($email);
+
+        $new = (isset($parts['scheme']) ? $parts['scheme'] . '://' : '')
+            . ($parts['host'] ?? '')
+            . (isset($parts['port']) ? ':' . $parts['port'] : '')
+            . ($parts['path'] ?? '')
+            . '?' . http_build_query($query)
+            . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
+
+        $escaped = htmlspecialchars($new, ENT_QUOTES, 'UTF-8');
+
+        return preg_replace_callback('/\bsrc="[^"]*"/i', function () use ($escaped) {
+            return 'src="' . $escaped . '"';
+        }, $content, 1);
     }
 
     private function senderEmail(object $header): string

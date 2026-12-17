@@ -164,6 +164,7 @@ class SettingsController extends Controller
                 'size' => (int) $request->input('avatars_size', 128),
                 'letters' => $request->boolean('avatars_letters'),
                 'domain_icons' => $request->boolean('avatars_domain_icons'),
+                'sent_recipient' => $request->boolean('avatars_sent_recipient'),
             ],
         ];
 

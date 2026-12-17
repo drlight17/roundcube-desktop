@@ -595,9 +595,15 @@ function desktopMessageDeleted(uid) {
             return;
         }
 
+        // In Sent with recipient avatars on, the plugin exposes the recipient so
+        // the shell tab keeps the recipient's name and avatar.
+        const recipientEmail = String(env.desktop_recipient_email || '').trim();
+        const recipientName = String(env.desktop_recipient_name || '').trim();
         const sender = String(env.sender || '');
-        const match = sender.match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i);
-        const name = sender.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+        const match = (recipientEmail || sender).match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i);
+        const name = recipientEmail
+            ? (recipientName || recipientEmail)
+            : sender.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
         // Roundcube prefixes the page title as "Product :: Subject".
         let subject = (document.title || '').trim();
         const product = String(env.product_name || '');
@@ -608,7 +614,7 @@ function desktopMessageDeleted(uid) {
 
         subject = subject.replace(/\s+[-–—|]\s+.*$/, '').trim();
 
-        const key = [env.uid, env.mailbox, sender, subject].join('\n');
+        const key = [env.uid, env.mailbox, recipientEmail || sender, subject].join('\n');
 
         if (key === last) {
             return;

@@ -65,6 +65,13 @@
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.plugins.avatars.domain_icons_help') }}</p>
 
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="avatars_sent_recipient" value="0">
+                    <input type="checkbox" name="avatars_sent_recipient" value="1" @checked((bool) old('avatars_sent_recipient', $settings['avatars']['sent_recipient']))>
+                    {{ __('app.plugins.avatars.sent_recipient') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.plugins.avatars.sent_recipient_help') }}</p>
+
                 <div class="grid two" style="margin-top:14px">
                     <label class="field">
                         <span>{{ __('app.plugins.avatars.custom_source') }}</span>

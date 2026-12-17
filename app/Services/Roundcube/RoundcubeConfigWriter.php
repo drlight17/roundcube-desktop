@@ -239,6 +239,8 @@ class RoundcubeConfigWriter
                 $config['desktop_avatar_size'] = $size;
                 $config['desktop_avatars_domain_icons'] = (bool) $preferences->get('avatars.domain_icons', false);
             }
+
+            $config['desktop_avatars_sent_recipient'] = (bool) $preferences->get('avatars.sent_recipient', false);
         }
 
         return $config;

@@ -22,6 +22,8 @@ class desktop_auth extends rcube_plugin
 
     private bool $providerIcon = false;
 
+    private bool $sentRecipient = false;
+
     private string $providerDomain = '';
 
     private string $providerLabel = '';
@@ -37,6 +39,7 @@ class desktop_auth extends rcube_plugin
         $this->auth = (array) $config->get('desktop_auth', []);
         $this->theme = (string) $config->get('desktop_theme', 'system');
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
+        $this->sentRecipient = (bool) $config->get('desktop_avatars_sent_recipient', false);
 
         $smtpPassword = getenv('DESKTOP_SMTP_PASSWORD');
 
@@ -169,6 +172,7 @@ class desktop_auth extends rcube_plugin
         }
 
         $meta = [];
+        $currentFolder = $this->currentMailbox();
 
         foreach (($args['messages'] ?? []) as $header) {
             $uid = (string) ($header->uid ?? '');
@@ -177,23 +181,32 @@ class desktop_auth extends rcube_plugin
                 continue;
             }
 
-            $from = $header->from ?? null;
             $sender = '';
             $email = '';
+            $folder = (string) ($header->folder ?? $currentFolder);
 
-            if (is_array($from) && $from !== []) {
-                $first = reset($from);
-
-                if (is_array($first)) {
-                    $sender = (string) ($first['name'] ?? '');
-                    $email = (string) ($first['mailto'] ?? $first['email'] ?? '');
-                } else {
-                    $sender = (string) $first;
-                }
+            // In Sent, label tabs with the recipient when that avatar option is on.
+            if ($this->sentRecipient && $this->isSentFolder($folder)) {
+                [$sender, $email] = $this->recipientMeta($header);
             }
 
-            if ($email === '' && preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $sender, $match)) {
-                $email = $match[0];
+            if ($sender === '' && $email === '') {
+                $from = $header->from ?? null;
+
+                if (is_array($from) && $from !== []) {
+                    $first = reset($from);
+
+                    if (is_array($first)) {
+                        $sender = (string) ($first['name'] ?? '');
+                        $email = (string) ($first['mailto'] ?? $first['email'] ?? '');
+                    } else {
+                        $sender = (string) $first;
+                    }
+                }
+
+                if ($email === '' && preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $sender, $match)) {
+                    $email = $match[0];
+                }
             }
 
             $meta[$uid] = [
@@ -208,6 +221,80 @@ class desktop_auth extends rcube_plugin
         }
 
         return $args;
+    }
+
+    private function currentMailbox(): string
+    {
+        $mbox = $this->rc->output ? $this->rc->output->get_env('mailbox') : '';
+
+        if (!is_string($mbox) || $mbox === '') {
+            $mbox = $this->rc->storage ? $this->rc->storage->get_folder() : '';
+        }
+
+        return (string) $mbox;
+    }
+
+    private function isSentFolder(string $mbox): bool
+    {
+        if ($mbox === '' || strtoupper($mbox) === 'INBOX') {
+            return false;
+        }
+
+        $delim = $this->rc->storage ? $this->rc->storage->get_hierarchy_delimiter() : '.';
+        $sent = (string) $this->rc->config->get('sent_mbox', 'Sent');
+
+        if ($sent === '') {
+            return false;
+        }
+
+        return str_starts_with($mbox . $delim, $sent . $delim);
+    }
+
+    /**
+     * @return array{0: string, 1: string} Recipient display name and email.
+     */
+    private function recipientMeta(object $header): array
+    {
+        $regex = '/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i';
+
+        foreach (['to', 'cc', 'bcc'] as $field) {
+            $value = $header->{$field} ?? null;
+            $email = '';
+            $name = '';
+
+            if (is_array($value) && $value !== []) {
+                $first = reset($value);
+
+                if (is_array($first)) {
+                    $email = trim((string) ($first['mailto'] ?? $first['email'] ?? ''));
+                    $name = trim((string) ($first['name'] ?? ''));
+                } elseif (is_string($first)) {
+                    $name = trim($first);
+                }
+            } elseif (is_string($value)) {
+                $name = trim($value);
+            } else {
+                continue;
+            }
+
+            if ($email === '' && preg_match($regex, $name, $matches)) {
+                $email = $matches[0];
+            }
+
+            if ($email === '') {
+                continue;
+            }
+
+            if (preg_match('/^\s*"?([^"<]*)"?\s*<\s*' . preg_quote($email, '/') . '\s*>/i', $name, $matches)) {
+                $name = trim($matches[1], " \"\t\n\r\0\x0B");
+            } elseif (strcasecmp($name, $email) === 0) {
+                $name = '';
+            }
+
+            return [$name, $email];
+        }
+
+        return ['', ''];
     }
 
     /**

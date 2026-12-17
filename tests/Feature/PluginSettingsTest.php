@@ -87,6 +87,7 @@ class PluginSettingsTest extends TestCase
             'avatars_gravatar' => '1',
             'avatars_letters' => '1',
             'avatars_domain_icons' => '1',
+            'avatars_sent_recipient' => '1',
             'avatars_custom_source' => 'https://avatars.example.com/%m?s=%z',
             'avatars_size' => 160,
             'banner_external' => '1',
@@ -105,6 +106,7 @@ class PluginSettingsTest extends TestCase
         $this->assertSame('https://avatars.example.com/%m?s=%z', $settings->get('avatars.custom_source'));
         $this->assertSame(160, $settings->get('avatars.size'));
         $this->assertTrue($settings->get('avatars.domain_icons'));
+        $this->assertTrue($settings->get('avatars.sent_recipient'));
         $this->assertTrue($settings->get('banner.external'));
         $this->assertFalse($settings->get('banner.spam'));
         $this->assertTrue($settings->get('banner.spf'));

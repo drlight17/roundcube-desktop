@@ -139,6 +139,8 @@ return [
             'domain_icons' => "Use the sender's domain icon (favicon) when no other avatar is found",
             'domain_icons_help' => 'Tries the domain’s apple-touch-icon and favicon after Gravatar, before the initials fallback.',
             'letters' => 'Use a coloured initial when no avatar is found',
+            'sent_recipient' => 'In the Sent folder, show the recipient’s avatar instead of the sender’s',
+            'sent_recipient_help' => 'Applies to the message list, preview and tabs opened from Sent.',
         ],
         'desktop_banner' => [
             'name' => 'Message warnings',
