@@ -5,7 +5,8 @@ namespace App\Console\Commands;
 use App\Models\Account;
 use App\Services\Mail\MailboxPoller;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Mail\MailActivityLog;
+use App\Services\Mail\MailPollLock;
 
 class PollAccounts extends Command
 {
@@ -15,9 +16,16 @@ class PollAccounts extends Command
 
     public function handle(MailboxPoller $poller): int
     {
-        $lock = Cache::lock('mail-poll', 120);
+        $activity = app(MailActivityLog::class);
+        $activity->log('command.poll.start', [
+            'account_id' => $this->option('account'),
+            'silent' => (bool) $this->option('silent'),
+        ]);
 
-        if (!$lock->get()) {
+        $lock = new MailPollLock();
+
+        if (!$lock->acquire(10)) {
+            $activity->log('command.poll.lock_busy');
             $this->components->warn('Another mail poll is already running.');
 
             return self::SUCCESS;

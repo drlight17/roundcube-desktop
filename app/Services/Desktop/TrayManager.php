@@ -100,7 +100,9 @@ class TrayManager
     public function refreshFromAccounts(): void
     {
         try {
-            $this->refresh((int) Account::query()->active()->countedUnread()->sum('unread_count'));
+            $unread = (int) Account::query()->active()->countedUnread()->sum('unread_count');
+            app(\App\Services\Mail\MailActivityLog::class)->log('tray.refresh', ['unread_total' => $unread]);
+            $this->refresh($unread);
         } catch (Throwable $e) {
             report($e);
         }

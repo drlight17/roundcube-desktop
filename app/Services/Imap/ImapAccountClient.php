@@ -11,9 +11,15 @@ use Webklex\PHPIMAP\Support\MessageCollection;
 class ImapAccountClient
 {
     /**
+     * Scan folders for unseen mail. When $onFolder is given it is called after
+     * each folder is scanned, so new mail can be notified immediately instead of
+     * waiting for the remaining folders. The connection stays open for that
+     * callback so message bodies can be fetched without reconnecting.
+     *
+     * @param  callable(string, MessageCollection, Client): void|null  $onFolder
      * @return array{unread: int, messages: MessageCollection}
      */
-    public function fetch(Account $account, int $limit = 50, bool $allFolders = true): array
+    public function fetch(Account $account, int $limit = 50, bool $allFolders = true, ?callable $onFolder = null): array
     {
         $client = $this->client($account);
 
@@ -25,10 +31,12 @@ class ImapAccountClient
                 throw new \RuntimeException('The INBOX folder could not be opened.');
             }
 
-            // New-mail detection covers the same folders as the unread counter,
-            // so mail filed into a custom folder still notifies.
             $messages = [];
+            $unread = 0;
 
+            // New-mail detection and the unread counter share one folder pass:
+            // each folder is searched once (INBOX first) and its unseen count
+            // comes from that search, falling back to STATUS only when capped.
             foreach ($this->unseenFolders($client, $allFolders) as $folder) {
                 try {
                     $found = $folder->search()
@@ -39,16 +47,41 @@ class ImapAccountClient
                         ->get();
                 } catch (\Throwable) {
                     // A folder that cannot be searched must not hide the others.
+                    try {
+                        $unread += (int) ($folder->getStatus()['unseen'] ?? 0);
+                    } catch (\Throwable) {
+                        // Skip folders whose status is unavailable too.
+                    }
+
                     continue;
+                }
+
+                $count = $found->count();
+                $unread += $count;
+
+                if ($count >= $limit) {
+                    try {
+                        $unread += max(0, (int) ($folder->getStatus()['unseen'] ?? $count) - $count);
+                    } catch (\Throwable) {
+                        // Keep the capped search count.
+                    }
                 }
 
                 foreach ($found as $message) {
                     $messages[] = ['folder' => $folder->path, 'message' => $message];
                 }
+
+                if ($onFolder !== null) {
+                    try {
+                        $onFolder($folder->path, $found, $client);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
             }
 
             return [
-                'unread' => $allFolders ? $this->countUnread($client) : $this->inboxUnread($inbox),
+                'unread' => $unread,
                 'messages' => $messages,
             ];
         } finally {
@@ -128,23 +161,7 @@ class ImapAccountClient
         try {
             $client->connect();
 
-            $messages = [];
-
-            foreach ($refs as [$path, $uid]) {
-                $folder = $this->resolveFolder($client, $path);
-
-                if (!$folder) {
-                    continue;
-                }
-
-                $message = $folder->query()->getMessageByUid((int) $uid);
-
-                if ($message) {
-                    $messages[] = ['folder' => $path, 'message' => $message];
-                }
-            }
-
-            return $messages;
+            return $this->fetchMessagesOn($client, $refs);
         } finally {
             try {
                 $client->disconnect();
@@ -152,6 +169,33 @@ class ImapAccountClient
                 // Connection may already be closed.
             }
         }
+    }
+
+    /**
+     * Load messages by folder and UID on an already connected client.
+     *
+     * @param  array<int, array{0: string, 1: int}>  $refs
+     * @return array<int, array{folder: string, message: \Webklex\PHPIMAP\Message}>
+     */
+    public function fetchMessagesOn(Client $client, array $refs): array
+    {
+        $messages = [];
+
+        foreach ($refs as [$path, $uid]) {
+            $folder = $this->resolveFolder($client, $path);
+
+            if (!$folder) {
+                continue;
+            }
+
+            $message = $folder->query()->getMessageByUid((int) $uid);
+
+            if ($message) {
+                $messages[] = ['folder' => $path, 'message' => $message];
+            }
+        }
+
+        return $messages;
     }
 
     /**

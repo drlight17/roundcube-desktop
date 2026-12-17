@@ -18,21 +18,176 @@ class MailboxPoller
         protected MailNotifier $notifier,
         protected TrayManager $tray,
         protected ?UnreadPreferences $preferences = null,
+        protected ?MailActivityLog $activity = null,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    protected function log(string $event, array $context = []): void
+    {
+        ($this->activity ??= app(MailActivityLog::class))->log($event, $context);
+    }
 
     /**
      * @return array{account: int, unread: int, new: int, notified: int, error: ?string}
      */
     public function poll(Account $account, bool $notify = true, int $notifyLimit = 5): array
     {
+        $previousUnread = (int) $account->unread_count;
+
+        $notified = 0;
+        $notifySlots = $notify ? max(0, $notifyLimit) : 0;
+
+        // Each entry is [folder, uid]. A message is new when this folder/uid
+        // pair has no seen record yet, whichever folder it was filed into.
+        $new = [];
+        $streamedFolders = [];
+
+        $processFolder = function (string $folderPath, iterable $messages, ?\Webklex\PHPIMAP\Client $client = null) use (&$new, &$notified, &$notifySlots, $account, $notify, $notifyLimit): void {
+            $folderNew = [];
+
+            foreach ($messages as $message) {
+                $uid = (int) $message->getUid();
+
+                $exists = SeenMessage::query()
+                    ->where('account_id', $account->getKey())
+                    ->where('mailbox', $folderPath)
+                    ->where('uid', $uid)
+                    ->exists();
+
+                if (!$exists) {
+                    $folderNew[] = [$folderPath, $uid];
+                }
+            }
+
+            if ($folderNew === []) {
+                return;
+            }
+
+            $new = array_merge($new, $folderNew);
+
+            $this->log('poll.folder_new', [
+                'account_id' => (int) $account->getKey(),
+                'folder' => $folderPath,
+                'new' => count($folderNew),
+                'messages' => array_map(fn ($item) => ['folder' => $item[0], 'uid' => $item[1]], $folderNew),
+            ]);
+
+            $retry = [];
+
+            if ($notify) {
+                $toNotify = $notifySlots > 0 ? array_slice($folderNew, 0, $notifySlots) : [];
+                $fetchedMessages = [];
+
+                if ($toNotify !== []) {
+                    $notifySlots -= count($toNotify);
+
+                    $this->log('notification.batch', [
+                        'account_id' => (int) $account->getKey(),
+                        'count' => count($toNotify),
+                        'limit' => $notifyLimit,
+                        'messages' => array_map(fn ($item) => ['folder' => $item[0], 'uid' => $item[1]], $toNotify),
+                    ]);
+
+                    try {
+                        $fetchedMessages = $client !== null
+                            ? $this->imap->fetchMessagesOn($client, $toNotify)
+                            : $this->imap->fetchMessages($account, $toNotify);
+                    } catch (Throwable $e) {
+                        $this->log('notification.batch_fetch_failed', [
+                            'account_id' => (int) $account->getKey(),
+                            'error' => $e->getMessage(),
+                        ]);
+
+                        Log::warning('Fetching new messages for notification failed', [
+                            'account' => $account->getKey(),
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+
+                    foreach ($fetchedMessages as $entry) {
+                        try {
+                            $this->notifier->notify($account, $entry['message'], $entry['folder']);
+                            $notified++;
+                            $this->log('notification.delivered', [
+                                'account_id' => (int) $account->getKey(),
+                                'folder' => $entry['folder'],
+                                'uid' => (int) $entry['message']->getUid(),
+                            ]);
+                        } catch (Throwable $e) {
+                            $this->log('notification.failed', [
+                                'account_id' => (int) $account->getKey(),
+                                'folder' => $entry['folder'] ?? null,
+                                'error' => $e->getMessage(),
+                            ]);
+
+                            Log::warning('Notification failed', [
+                                'account' => $account->getKey(),
+                                'error' => $e->getMessage(),
+                            ]);
+                        }
+                    }
+
+                    $retry = $fetchedMessages === [] ? $toNotify : [];
+                }
+            } else {
+                $this->log('notification.skipped_silent', [
+                    'account_id' => (int) $account->getKey(),
+                    'folder' => $folderPath,
+                    'new' => count($folderNew),
+                ]);
+            }
+
+            // Record a message as seen only after its notification was delivered.
+            // Recording first lost the notification for good when the IMAP fetch
+            // failed: the UID was marked seen and never retried.
+            $marked = array_udiff($folderNew, $retry, fn ($a, $b) => strcmp(json_encode($a), json_encode($b)));
+
+            foreach ($marked as [$folder, $uid]) {
+                SeenMessage::query()->firstOrCreate(
+                    [
+                        'account_id' => $account->getKey(),
+                        'mailbox' => $folder,
+                        'uid' => $uid,
+                    ],
+                    ['notified_at' => now()],
+                );
+            }
+
+            $this->log('poll.seen_marked', [
+                'account_id' => (int) $account->getKey(),
+                'folder' => $folderPath,
+                'marked' => count($marked),
+                'retry' => count($retry),
+            ]);
+        };
+
+        $onFolder = function (string $folderPath, $found, $client) use (&$streamedFolders, $processFolder): void {
+            $streamedFolders[$folderPath] = true;
+            $processFolder($folderPath, $found, $client);
+        };
+
         try {
             $allFolders = ($this->preferences ?? app(UnreadPreferences::class))->countsAllFolders();
-            $data = $this->imap->fetch($account, 100, $allFolders);
+            $this->log('poll.start', [
+                'account_id' => (int) $account->getKey(),
+                'account' => $account->name,
+                'notify' => $notify,
+                'all_folders' => $allFolders,
+                'previous_unread' => $previousUnread,
+            ]);
+            $data = $this->imap->fetch($account, 100, $allFolders, $onFolder);
         } catch (Throwable $e) {
             $account->forceFill([
                 'last_polled_at' => now(),
                 'last_poll_error' => Str::limit($e->getMessage(), 500),
             ])->save();
+
+            $this->log('poll.imap_failed', [
+                'account_id' => (int) $account->getKey(),
+                'error' => $e->getMessage(),
+            ]);
 
             Log::warning('IMAP poll failed', [
                 'account' => $account->getKey(),
@@ -50,87 +205,59 @@ class MailboxPoller
             ];
         }
 
-        $notified = 0;
-
-        // Each entry is [folder, uid]. A message is new when this folder/uid
-        // pair has no seen record yet, whichever folder it was filed into.
-        $new = [];
+        // Clients that do not stream folders (or a mocked fetch) return all
+        // messages here; process any folder the callback did not deliver.
+        $remainingByFolder = [];
 
         foreach ($data['messages'] as $entry) {
             $folder = (string) $entry['folder'];
-            $uid = (int) $entry['message']->getUid();
 
-            $exists = SeenMessage::query()
-                ->where('account_id', $account->getKey())
-                ->where('mailbox', $folder)
-                ->where('uid', $uid)
-                ->exists();
-
-            if (!$exists) {
-                $new[] = [$folder, $uid];
+            if (isset($streamedFolders[$folder])) {
+                continue;
             }
+
+            $remainingByFolder[$folder][] = $entry['message'];
         }
 
-        // Record a message as seen only after its notification was delivered.
-        // Recording first lost the notification for good when the IMAP fetch
-        // failed: the UID was marked seen and never retried.
-        if ($new !== []) {
-            $toNotify = array_slice($new, 0, $notifyLimit);
-            $messages = [];
-
-            if ($notify) {
-                try {
-                    $messages = $this->imap->fetchMessages($account, $toNotify);
-                } catch (Throwable $e) {
-                    Log::warning('Fetching new messages for notification failed', [
-                        'account' => $account->getKey(),
-                        'error' => $e->getMessage(),
-                    ]);
-                }
-
-                foreach ($messages as $entry) {
-                    try {
-                        $this->notifier->notify($account, $entry['message'], $entry['folder']);
-                        $notified++;
-                    } catch (Throwable $e) {
-                        Log::warning('Notification failed', [
-                            'account' => $account->getKey(),
-                            'error' => $e->getMessage(),
-                        ]);
-                    }
-                }
-            }
-
-            // Mark every new message seen, except when its fetch failed, so the
-            // next poll retries it. Silent polls record everything.
-            $retry = $notify && $messages === [] ? $toNotify : [];
-
-            foreach (array_udiff($new, $retry, fn ($a, $b) => strcmp(json_encode($a), json_encode($b))) as [$folder, $uid]) {
-                SeenMessage::query()->firstOrCreate(
-                    [
-                        'account_id' => $account->getKey(),
-                        'mailbox' => $folder,
-                        'uid' => $uid,
-                    ],
-                    ['notified_at' => now()],
-                );
-            }
+        foreach ($remainingByFolder as $folder => $folderMessages) {
+            $processFolder($folder, $folderMessages);
         }
+
+        $this->log('poll.fetched', [
+            'account_id' => (int) $account->getKey(),
+            'unread' => (int) $data['unread'],
+            'messages_found' => count($data['messages']),
+            'new' => count($new),
+            'new_messages' => array_map(fn ($item) => ['folder' => $item[0], 'uid' => $item[1]], $new),
+        ]);
+
+        $unread = (int) $data['unread'];
 
         $account->forceFill([
-            'unread_count' => (int) $data['unread'],
+            'unread_count' => $unread,
             'last_polled_at' => now(),
             'last_poll_error' => null,
         ])->save();
 
+        $this->log('poll.unread_updated', [
+            'account_id' => (int) $account->getKey(),
+            'previous' => $previousUnread,
+            'unread' => $unread,
+            'changed' => $previousUnread !== $unread,
+        ]);
+
         $this->tray->refreshFromAccounts();
 
-        return [
+        $result = [
             'account' => (int) $account->getKey(),
-            'unread' => (int) $data['unread'],
+            'unread' => $unread,
             'new' => count($new),
             'notified' => $notified,
             'error' => null,
         ];
+
+        $this->log('poll.finished', $result);
+
+        return $result;
     }
 }

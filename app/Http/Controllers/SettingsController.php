@@ -27,6 +27,8 @@ class SettingsController extends Controller
         return view('desktop.settings', [
             'accounts' => $this->accountsWithColor(),
             'notificationsEnabled' => Setting::bool('notifications_enabled', true),
+            'mailActivityLog' => Setting::bool('mail_activity_log', false),
+            'mailActivityLogPath' => storage_path('logs/laravel.log'),
             'unreadScopeAll' => $preferences->countsAllFolders(),
             'unreadDisplays' => $preferences->displays(),
             'unreadPlaces' => UnreadPreferences::PLACES,
@@ -196,6 +198,7 @@ class SettingsController extends Controller
         ));
 
         Setting::set('notifications_enabled', $request->boolean('notifications_enabled'));
+        Setting::set('mail_activity_log', $request->boolean('mail_activity_log') ? '1' : '0');
         Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
         Setting::set('run_at_startup', $request->boolean('run_at_startup') ? '1' : '0');
         Setting::set('provider_icon', $request->boolean('provider_icon') ? '1' : '0');
@@ -376,6 +379,7 @@ class SettingsController extends Controller
 
     public function poll()
     {
+        app(\App\Services\Mail\MailActivityLog::class)->log('check.now', ['source' => 'settings']);
         PollAccountsJob::dispatch();
 
         return back()->with('status', __('app.flash.mail_check_queued'));

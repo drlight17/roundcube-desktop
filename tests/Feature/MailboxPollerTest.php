@@ -29,7 +29,7 @@ class MailboxPollerTest extends TestCase
         $imap->shouldReceive('fetchMessages')->once()->with($account, [['INBOX', 42]])->andReturn([['folder' => 'INBOX', 'message' => $message]]);
 
         $notifier = Mockery::mock(MailNotifier::class);
-        $notifier->shouldReceive('notify')->once()->with($account, $message, 'INBOX');
+        $notifier->shouldReceive('notify')->once()->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), $message, 'INBOX');
 
         $tray = Mockery::mock(TrayManager::class);
         $tray->shouldReceive('refreshFromAccounts')->twice();
@@ -166,6 +166,35 @@ class MailboxPollerTest extends TestCase
 
         // The same UID in INBOX is a different message and is not suppressed.
         $this->assertSame(0, $poller->poll($account->fresh(), true)['new']);
+    }
+
+    public function test_streamed_folder_result_is_notified_and_not_processed_twice(): void
+    {
+        $account = $this->account();
+
+        $message = Mockery::mock(Message::class);
+        $message->shouldReceive('getUid')->andReturn(77);
+
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('fetch')->once()->andReturnUsing(function ($acc, $limit, $allFolders, $onFolder) use ($message) {
+            $onFolder('INBOX', [$message], null);
+
+            return ['unread' => 1, 'messages' => [['folder' => 'INBOX', 'message' => $message]]];
+        });
+        $imap->shouldReceive('fetchMessages')->once()->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), [['INBOX', 77]])
+            ->andReturn([['folder' => 'INBOX', 'message' => $message]]);
+
+        $notifier = Mockery::mock(MailNotifier::class);
+        $notifier->shouldReceive('notify')->once()->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), $message, 'INBOX');
+
+        $tray = Mockery::mock(TrayManager::class);
+        $tray->shouldReceive('refreshFromAccounts')->once();
+
+        $poller = new MailboxPoller($imap, $notifier, $tray);
+        $result = $poller->poll($account, true);
+
+        $this->assertSame(1, $result['new']);
+        $this->assertSame(1, $result['notified']);
     }
 
     protected function account(): Account

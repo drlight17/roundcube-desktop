@@ -147,6 +147,13 @@
                 </div>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="mail_activity_log" value="0">
+                    <input type="checkbox" name="mail_activity_log" value="1" @checked($mailActivityLog)>
+                    {{ __('app.settings_page.mail_activity_log') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.mail_activity_log_help', ['path' => $mailActivityLogPath]) }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="close_to_tray" value="0">
                     <input type="checkbox" name="close_to_tray" value="1" @checked($closeToTray)>
                     {{ __('app.settings_page.close_to_tray') }}
@@ -231,7 +238,7 @@
                 </div>
             </form>
 
-            <form method="POST" action="{{ route('desktop.settings.poll') }}" style="margin-top:12px">
+            <form method="POST" action="{{ route('desktop.settings.poll') }}" style="margin-top:12px" data-no-loader>
                 @csrf
                 <button type="submit" class="btn">{{ __('app.check_all_now') }}</button>
             </form>

@@ -5,7 +5,8 @@ namespace App\Console\Commands;
 use App\Models\Account;
 use App\Services\Mail\MailboxPoller;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Mail\MailActivityLog;
+use App\Services\Mail\MailPollLock;
 use Throwable;
 
 class WatchMail extends Command
@@ -18,20 +19,26 @@ class WatchMail extends Command
     {
         $interval = max(5, (int) $this->option('interval'));
 
+        $activity = app(MailActivityLog::class);
+        $activity->log('watcher.started', ['interval' => $interval]);
         $this->components->info("Watching mail every {$interval} seconds.");
 
         while (true) {
-            $lock = Cache::lock('mail-poll', 120);
+            $lock = new MailPollLock();
 
-            if ($lock->get()) {
+            if ($lock->acquire()) {
                 try {
-                    Account::query()->active()->orderBy('sort_order')->orderBy('id')->get()
-                        ->each(fn (Account $account) => $poller->poll($account));
+                    $accounts = Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
+                    $activity->log('watcher.cycle', ['account_ids' => $accounts->pluck('id')->all()]);
+                    $accounts->each(fn (Account $account) => $poller->poll($account));
                 } catch (Throwable $e) {
+                    $activity->log('watcher.error', ['error' => $e->getMessage()]);
                     report($e);
                 } finally {
                     $lock->release();
                 }
+            } else {
+                $activity->log('watcher.lock_busy');
             }
 
             sleep($interval);

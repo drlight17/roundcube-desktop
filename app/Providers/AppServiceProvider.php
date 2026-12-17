@@ -61,7 +61,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(OpenSettings::class, fn () => app(DesktopActions::class)->openSettings());
         Event::listen(OpenAbout::class, fn () => app(DesktopActions::class)->openAbout());
         Event::listen(OpenSetup::class, fn () => app(DesktopActions::class)->openSetup());
-        Event::listen(PollNow::class, fn () => app(DesktopActions::class)->pollNow());
+        Event::listen(PollNow::class, fn () => app(DesktopActions::class)->checkMailNow());
         Event::listen(ClearLatestNotifications::class, fn () => app(DesktopActions::class)->clearLatestNotifications());
         Event::listen(ShowLatestNotification::class, function (ShowLatestNotification $event) {
             $id = $event->item['id'] ?? null;

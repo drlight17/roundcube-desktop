@@ -21,9 +21,24 @@ class MailNotifier
 
     public const ACTION_DELETE = 1;
 
+    public function __construct(protected ?MailActivityLog $activity = null) {}
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    protected function log(string $event, array $context = []): void
+    {
+        ($this->activity ??= app(MailActivityLog::class))->log($event, $context);
+    }
+
     public function notify(Account $account, Message $message, string $folder = 'INBOX'): void
     {
         if (!Setting::bool('notifications_enabled', true)) {
+            $this->log('notify.skipped_disabled', [
+                'account_id' => (int) $account->getKey(),
+                'folder' => $folder,
+            ]);
+
             return;
         }
 
@@ -65,6 +80,17 @@ class MailNotifier
 
         $icon = $this->senderIconPath($account, $senderEmail, $fromName);
 
+        $this->log('notify.building', [
+            'account_id' => (int) $account->getKey(),
+            'folder' => $folder,
+            'uid' => (int) $message->getUid(),
+            'sender' => $fromName,
+            'sender_email' => $senderEmail,
+            'subject' => $subject,
+            'title' => $title,
+            'has_icon' => $icon !== null,
+        ]);
+
         try {
             $this->show(
                 title: (string) Str::limit($title, 70, '…'),
@@ -80,7 +106,18 @@ class MailNotifier
                 $reference,
                 $icon,
             );
+
+            $this->log('notify.shown', [
+                'account_id' => (int) $account->getKey(),
+                'folder' => $folder,
+                'uid' => (int) $message->getUid(),
+                'title' => (string) Str::limit($title, 70, '…'),
+            ]);
         } catch (Throwable $e) {
+            $this->log('notify.failed', [
+                'account_id' => (int) $account->getKey(),
+                'error' => $e->getMessage(),
+            ]);
             report($e);
         }
     }
@@ -141,6 +178,7 @@ class MailNotifier
      */
     public function example(): void
     {
+        $this->log('notify.example');
         $icon = Setting::bool('tab_sender_icons', true) ? $this->firstAccountIconPath() : $this->icon();
 
         try {

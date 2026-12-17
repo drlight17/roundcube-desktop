@@ -9,7 +9,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Mail\MailActivityLog;
+use App\Services\Mail\MailPollLock;
 
 class PollAccountsJob implements ShouldQueue
 {
@@ -24,22 +25,46 @@ class PollAccountsJob implements ShouldQueue
 
     public function handle(MailboxPoller $poller): void
     {
-        $lock = Cache::lock('mail-poll', 120);
+        $activity = app(MailActivityLog::class);
+        $activity->log('job.start', [
+            'account_id' => $this->accountId,
+            'silent' => $this->silent,
+        ]);
 
-        // The watcher holds this lock for most of each cycle. A manual check
-        // waits for its turn instead of giving up, so "check now" always polls.
-        try {
-            $lock->block(90);
-        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+        $lock = new MailPollLock();
+        $waitStarted = microtime(true);
+
+        // The watcher holds this lock while it polls every few seconds. A
+        // manual check waits briefly for that turn; if it still cannot get the
+        // lock, a live poll is running and will refresh the same accounts.
+        if (!$lock->acquire(15)) {
+            $activity->log('job.lock_busy', [
+                'account_id' => $this->accountId,
+                'waited_ms' => (int) round((microtime(true) - $waitStarted) * 1000),
+            ]);
+
             return;
         }
 
         try {
+            $waitedMs = (int) round((microtime(true) - $waitStarted) * 1000);
+
+            if ($waitedMs > 100) {
+                $activity->log('job.lock_acquired', ['waited_ms' => $waitedMs]);
+            }
+
             $accounts = $this->accountId
                 ? Account::query()->whereKey($this->accountId)->get()
                 : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
 
+            $activity->log('job.accounts', [
+                'account_ids' => $accounts->pluck('id')->all(),
+                'silent' => $this->silent,
+            ]);
+
             $accounts->each(fn (Account $account) => $poller->poll($account, !$this->silent));
+
+            $activity->log('job.done', ['accounts' => $accounts->count()]);
         } finally {
             $lock->release();
         }

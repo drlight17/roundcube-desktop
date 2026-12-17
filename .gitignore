@@ -32,3 +32,4 @@ Thumbs.db
 /media
 
 /.composer
+/storage/framework/mail-poll.lock
