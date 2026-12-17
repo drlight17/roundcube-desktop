@@ -163,6 +163,8 @@ return [
     'tabs' => [
         'no_subject' => '(no subject)',
         'close' => 'Close tab',
+        'close_many' => 'Close tabs',
+        'close_selected' => 'Close selected tabs',
         'close_others' => 'Close other tabs',
         'close_all' => 'Close all tabs',
         'open_window' => 'Open in new window',
@@ -172,7 +174,9 @@ return [
         'mail' => 'Message tabs',
         'add_account' => 'Add account',
         'delete_trash' => 'Move email to recycle bin',
+        'delete_trash_many' => 'Move emails to recycle bin',
         'delete_permanent' => 'Delete email permanently',
+        'delete_permanent_many' => 'Delete emails permanently',
         'delete_permanent_confirm' => 'Delete the selected emails permanently? This cannot be undone.',
     ],
 

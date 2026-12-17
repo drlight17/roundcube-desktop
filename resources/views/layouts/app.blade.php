@@ -694,7 +694,7 @@
             font-weight: 600;
             cursor: pointer;
             user-select: none;
-            transition: background .12s ease, border-color .12s ease, color .12s ease;
+            transition: background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease;
         }
 
         .account-logo-refresh { margin-top: 10px; }
@@ -716,10 +716,20 @@
         /* Message tabs take their account's color at 30% opacity when the feature is on. */
         .tab[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
         .tab[style*="--tab-color"]:hover { background: color-mix(in srgb, var(--tab-color) 40%, transparent); }
-        .tabbar .tab.active[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 30%, transparent); }
+        .tabbar .tab.active[style*="--tab-color"] { background: color-mix(in srgb, var(--tab-color) 50%, transparent); }
 
         .tab:hover { background: rgba(96, 165, 250, .10); text-decoration: none; }
-        .tab.active { border-color: rgba(96, 165, 250, .45); background: rgba(59, 130, 246, .16); color: var(--text); }
+        /* The active tab is clearly distinguished: a thicker accent border and
+           stronger fill. Padding drops by 1px to keep the outer size unchanged. */
+        .tab.active {
+            border-width: 2px;
+            border-color: var(--accent-2);
+            padding: 6px 9px;
+            background: rgba(59, 130, 246, .26);
+            color: var(--text);
+            font-weight: 700;
+            box-shadow: 0 0 0 1px rgba(96, 165, 250, .3);
+        }
         .tab.dragging { opacity: .45; }
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
@@ -830,15 +840,17 @@
 
         .tab-close:hover { background: rgba(239, 68, 68, .85); color: #fff; opacity: 1; }
 
+        /* Above the toolbar (10000) and page loader (9999), so the tab menu is
+           never covered by the app chrome. */
         .tab-menu-backdrop {
             position: fixed;
             inset: 0;
-            z-index: 4999;
+            z-index: 10001;
         }
 
         .tab-menu {
             position: fixed;
-            z-index: 5000;
+            z-index: 10002;
             min-width: 210px;
             display: grid;
             padding: 6px;

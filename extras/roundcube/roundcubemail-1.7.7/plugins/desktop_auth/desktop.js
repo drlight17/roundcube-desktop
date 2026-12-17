@@ -1,3 +1,23 @@
+/* A message marked as deleted in the list (shown greyed out in Roundcube) must
+   not be opened in a shell tab or window. The list row carries the deleted flag
+   and class; check both, then the cached message flags as a fallback. */
+function desktopMessageDeleted(uid) {
+    const rc = window.rcmail;
+    const row = rc && rc.message_list && rc.message_list.rows ? rc.message_list.rows[uid] : null;
+
+    if (row) {
+        if (row.deleted) {
+            return true;
+        }
+
+        if (row.obj && row.obj.classList && row.obj.classList.contains('deleted')) {
+            return true;
+        }
+    }
+
+    return Boolean(rc && rc.env && rc.env.messages && rc.env.messages[uid] && rc.env.messages[uid].deleted);
+}
+
 
 /* Desktop shell integration */
 (function () {
@@ -319,7 +339,7 @@
     }
 
     const openTab = (uid) => {
-        if (!uid) {
+        if (!uid || desktopMessageDeleted(uid)) {
             return false;
         }
 
@@ -407,16 +427,18 @@
 
         const meta = rcmail.env?.desktop_tab_meta || {};
 
-        return list.get_selection().map((uid) => {
-            const item = meta[String(uid)] || {};
+        return list.get_selection()
+            .filter((uid) => !desktopMessageDeleted(uid))
+            .map((uid) => {
+                const item = meta[String(uid)] || {};
 
-            return {
-                uid: Number(uid),
-                subject: item.subject || undefined,
-                sender: item.sender || undefined,
-                senderEmail: item.email || undefined,
-            };
-        });
+                return {
+                    uid: Number(uid),
+                    subject: item.subject || undefined,
+                    sender: item.sender || undefined,
+                    senderEmail: item.email || undefined,
+                };
+            });
     };
 
     const attach = () => {
@@ -433,9 +455,15 @@
         list.desktopDragReporting = true;
 
         list.addEventListener('dragstart', () => {
-            document.body.style.cursor = 'grabbing';
-
             const messages = selectedMessages();
+
+            // Nothing to open (e.g. only deleted messages are selected): do not
+            // start the shell's drop preview.
+            if (messages.length === 0) {
+                return;
+            }
+
+            document.body.style.cursor = 'grabbing';
 
             window.parent.postMessage({
                 type: 'desktop-drag-start',
@@ -1355,16 +1383,19 @@
 
         const meta = rc.env?.desktop_tab_meta || {};
 
-        return list.get_selection().map((uid) => {
-            const item = meta[String(uid)] || {};
+        return list.get_selection()
+            .filter((uid) => !desktopMessageDeleted(uid))
+            .map((uid) => {
+                const item = meta[String(uid)] || {};
 
-            return {
-                uid: Number(uid),
-                subject: item.subject || undefined,
-                sender: item.sender || undefined,
-                senderEmail: item.email || undefined,
-            };
-        }).filter((message) => Number.isInteger(message.uid) && message.uid > 0);
+                return {
+                    uid: Number(uid),
+                    subject: item.subject || undefined,
+                    sender: item.sender || undefined,
+                    senderEmail: item.email || undefined,
+                };
+            })
+            .filter((message) => Number.isInteger(message.uid) && message.uid > 0);
     };
 
     const appendItem = (menu) => {
@@ -1394,6 +1425,12 @@
         link.tabIndex = -1;
         link.className = sampleLink.className;
         link.classList.remove('disabled', 'active');
+
+        // A selection of only deleted messages cannot be opened in a tab.
+        if (selectedMessages().length === 0) {
+            link.classList.add('disabled');
+            link.setAttribute('aria-disabled', 'true');
+        }
 
         const text = document.createElement('span');
         text.className = sampleLink.querySelector('span')?.className || 'icon';

@@ -120,7 +120,9 @@
             let accountState = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => ['unread' => (int) $a->unread_count]]));
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
+                closeMany: @json(__('app.tabs.close_many')),
                 closeOthers: @json(__('app.tabs.close_others')),
+                closeSelected: @json(__('app.tabs.close_selected')),
                 closeAll: @json(__('app.tabs.close_all')),
                 openWindow: @json(__('app.tabs.open_window')),
                 recent: @json(__('app.tabs.recent')),
@@ -129,7 +131,9 @@
                 tooMany: @json(__('app.tabs.too_many')),
                 addAccount: @json(__('app.tabs.add_account')),
                 deleteTrash: @json(__('app.tabs.delete_trash')),
+                deleteTrashMany: @json(__('app.tabs.delete_trash_many')),
                 deletePermanent: @json(__('app.tabs.delete_permanent')),
+                deletePermanentMany: @json(__('app.tabs.delete_permanent_many')),
                 deletePermanentConfirm: @json(__('app.tabs.delete_permanent_confirm')),
             };
             let closedTabs = @json($closedTabs ?? []);
@@ -550,6 +554,7 @@
             const tabbar = document.getElementById('tabbar');
             const tabbarTabs = document.getElementById('tabbar-tabs');
             let draggedKey = null;
+            let draggedKeys = [];
             let tabMenu = null;
             let tabMenuBackdrop = null;
 
@@ -630,6 +635,11 @@
             };
 
             const targetsFor = (key) => (markedTabs.has(key) ? Array.from(markedTabs) : [key]);
+
+            // Marked tabs in their visual (strip) order.
+            const markedTabKeys = () => Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || [])
+                .map((item) => item.dataset.tabKey)
+                .filter((key) => markedTabs.has(key));
 
             // Force tab sender icons to load again after the mailbox view fetched
             // a Gravatar (or prev/next switched the message), bypassing the cache.
@@ -1683,16 +1693,26 @@
                     menu.appendChild(item);
                 };
 
+                const selectedKeys = markedTabKeys();
+                const multipleSelected = selectedKeys.length > 1;
+
+                // When the clicked tab is part of the selection, the Close item below
+                // acts on the whole selection and uses its plural label; otherwise
+                // offer an explicit action for the marked tabs.
+                if (multipleSelected && !(key && markedTabs.has(key))) {
+                    addAction(`${tabLabels.closeSelected} (${selectedKeys.length})`, () => closeTabs(selectedKeys));
+                }
+
                 if (key) {
                     const targets = targetsFor(key);
                     const multiple = targets.length > 1;
 
-                    addAction(tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
+                    addAction(multiple ? tabLabels.closeMany : tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
                     addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
                     addAction(tabLabels.closeOthers, () => (multiple ? closeUnmarkedTabs(targets) : closeOtherTabs(key)));
                     addAction(tabLabels.closeAll, () => closeAllTabs());
-                    addAction(tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
-                    addAction(tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
+                    addAction(multiple ? tabLabels.deleteTrashMany : tabLabels.deleteTrash, () => (multiple ? deleteTabs(targets, false) : deleteTabMessage(key, false)));
+                    addAction(multiple ? tabLabels.deletePermanentMany : tabLabels.deletePermanent, () => (multiple ? deleteTabs(targets, true) : deleteTabMessage(key, true)));
                 }
 
                 // The tab strip's own context menu can close every open tab.
@@ -2135,19 +2155,35 @@
                     });
 
                     tab.addEventListener('dragstart', (event) => {
-                        draggedKey = tab.dataset.tabKey;
-                        tab.classList.add('dragging');
+                        const key = tab.dataset.tabKey;
+                        draggedKey = key;
+
+                        // Dragging a marked tab moves the whole marked selection;
+                        // dragging an unmarked tab moves only that tab.
+                        draggedKeys = markedTabs.has(key) && markedTabs.size > 1
+                            ? markedTabKeys()
+                            : [key];
+
+                        if (!draggedKeys.includes(key)) {
+                            draggedKeys = [key];
+                        }
+
+                        draggedKeys.forEach((dragged) => {
+                            tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(dragged)}"]`)?.classList.add('dragging');
+                        });
+
                         event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', draggedKey);
+                        event.dataTransfer.setData('text/plain', draggedKeys.join('\n'));
                     });
 
                     tab.addEventListener('dragend', (event) => {
-                        tab.classList.remove('dragging');
                         tab.blur();
+                        tabbarTabs.querySelectorAll('.dragging').forEach((item) => item.classList.remove('dragging'));
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
 
-                        const key = draggedKey;
+                        const keys = draggedKeys.slice();
                         draggedKey = null;
+                        draggedKeys = [];
 
                         // A drag that ends outside the window opens the message in a
                         // new window and closes the tab. Coordinates at 0 mean a
@@ -2155,17 +2191,19 @@
                         const outside = event.clientX < 0 || event.clientY < 0
                             || event.clientX > window.innerWidth || event.clientY > window.innerHeight;
 
-                        if (key && outside) {
-                            openTabWindow(key).then((opened) => {
-                                if (opened) {
-                                    closeTab(key);
+                        if (keys.length && outside) {
+                            Promise.all(keys.map((key) => openTabWindow(key))).then((results) => {
+                                const opened = keys.filter((key, index) => results[index]);
+
+                                if (opened.length) {
+                                    closeTabs(opened);
                                 }
                             });
                         }
                     });
 
                     tab.addEventListener('dragover', (event) => {
-                        if (!draggedKey || draggedKey === tab.dataset.tabKey) {
+                        if (!draggedKeys.length || draggedKeys.includes(tab.dataset.tabKey)) {
                             return;
                         }
 
@@ -2181,21 +2219,31 @@
                     tab.addEventListener('drop', async (event) => {
                         event.preventDefault();
 
-                        const source = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(draggedKey || '')}"]`);
+                        const dragged = new Set(draggedKeys);
+                        const sources = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
+                            .filter((item) => dragged.has(item.dataset.tabKey));
 
-                        if (!source || source === tab) {
+                        if (sources.length === 0 || sources.includes(tab)) {
                             return;
                         }
 
                         const rect = tab.getBoundingClientRect();
-                        tab.insertAdjacentElement(event.clientX > rect.left + rect.width / 2 ? 'afterend' : 'beforebegin', source);
+                        const after = event.clientX > rect.left + rect.width / 2;
+                        const fragment = document.createDocumentFragment();
+
+                        sources.forEach((source) => fragment.appendChild(source));
+
+                        const reference = after ? tab.nextSibling : tab;
+                        tab.parentNode.insertBefore(fragment, reference);
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
 
-                        // Ease the tab into its new position.
-                        source.classList.remove('tab-settle');
-                        void source.offsetWidth;
-                        source.classList.add('tab-settle');
-                        source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
+                        // Ease the moved tabs into their new positions.
+                        sources.forEach((source) => {
+                            source.classList.remove('tab-settle');
+                            void source.offsetWidth;
+                            source.classList.add('tab-settle');
+                            source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
+                        });
 
                         await persistOrder();
                     });
