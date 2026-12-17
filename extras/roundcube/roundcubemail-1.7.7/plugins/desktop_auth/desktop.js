@@ -1193,18 +1193,19 @@ function desktopMessageDeleted(uid) {
 })();
 
 
-/* Keep the webmail responsive while a server request is still pending (for
-   example an IMAP message load that has not returned). Roundcube blocks every
-   command while `busy` is held by such a request. This wraps the public
-   http_request() entry point to track in-flight requests, and when a user action
-   is blocked by one that has been waiting too long, aborts it through Roundcube's
-   own abort_request() so its lock is released and the action can run. Nothing in
-   Roundcube core is modified. */
+/* Keep the webmail responsive while a request is still pending (for example a
+   slow folder listing or an IMAP message load). Roundcube locks every command
+   while `busy` is true. Instead of aborting in-flight requests on a timer (which
+   could leave a folder list empty), this lets navigation commands run, releases
+   a preview frame lock, and only aborts a conflicting mailbox list/search request
+   when the user explicitly switches to another folder. Nothing in Roundcube core
+   is modified. */
 (function () {
     'use strict';
 
-    const STALE_MS = 1500;
-    const WATCH_MS = 500;
+    const SAME_FOLDER_RETRY_MS = 20000;
+    const NAVIGATION_COMMANDS = new Set(['mail', 'addressbook', 'settings', 'logout', 'about', 'compose', 'permaurl', 'extwin', 'switch-task']);
+    const VIEW_ACTIONS = new Set(['list', 'search', 'list-contacts', 'search-contacts']);
     const pending = new Map();
     let seq = 0;
 
@@ -1226,7 +1227,7 @@ function desktopMessageDeleted(uid) {
         }
 
         const id = ++seq;
-        const entry = { id, action, lock: lock || 0, startedAt: Date.now(), request: result };
+        const entry = { id, action: String(action || ''), lock: lock || 0, startedAt: Date.now(), request: result, data };
 
         pending.set(id, entry);
         result.always(() => pending.delete(id));
@@ -1234,62 +1235,92 @@ function desktopMessageDeleted(uid) {
         return result;
     };
 
-    // Release the oldest request that holds the busy flag and is overdue.
-    const releaseStale = () => {
-        const now = Date.now();
-        let oldest = null;
+    const releaseFrameLock = () => {
+        const rc = window.rcmail;
 
-        pending.forEach((entry) => {
-            if (now - entry.startedAt < STALE_MS) {
+        if (rc && rc.env && rc.env.frame_lock) {
+            try {
+                rc.set_busy(false, null, rc.env.frame_lock);
+            } catch (error) {
+                // Ignore an already released lock.
+            }
+
+            rc.env.frame_lock = null;
+        }
+    };
+
+    const entryFolder = (entry) => (entry.data && typeof entry.data === 'object' ? String(entry.data._mbox ?? '') : '');
+
+    // Abort pending view requests, except a same-folder list that is still fresh.
+    const abortViewRequests = (sameFolder = null) => {
+        const now = Date.now();
+
+        Array.from(pending.entries()).forEach(([id, entry]) => {
+            if (!VIEW_ACTIONS.has(entry.action)) {
                 return;
             }
 
-            if (!oldest || entry.startedAt < oldest.startedAt) {
-                oldest = entry;
+            if (sameFolder !== null && entry.action === 'list' && entryFolder(entry) === sameFolder && now - entry.startedAt < SAME_FOLDER_RETRY_MS) {
+                return;
+            }
+
+            pending.delete(id);
+
+            try {
+                rcmail.abort_request({ request: entry.request, lock: entry.lock });
+            } catch (error) {
+                // Request already settled.
             }
         });
-
-        if (!oldest) {
-            return false;
-        }
-
-        pending.delete(oldest.id);
-
-        try {
-            rcmail.abort_request({ request: oldest.request, lock: oldest.lock });
-        } catch (error) {
-            // Request already settled.
-        }
-
-        // The abort may have released the lock, but a lock set without a tracked
-        // request (rare) still needs the flag cleared so commands can run.
-        if (rcmail.busy && !Array.from(pending.values()).some((item) => item.lock)) {
-            rcmail.busy = false;
-        }
-
-        return true;
     };
 
-    // While busy, a command is refused. Each refusal is a user asking for a
-    // response: release overdue work immediately, rather than waiting it out.
     const originalCommand = rcmail.command;
 
-    rcmail.command = function (name) {
-        if (this.busy && pending.size && !String(name).match(/^menu-/)) {
-            releaseStale();
+    rcmail.command = function (name, props) {
+        const command = String(name || '');
+
+        if (this.busy) {
+            if (NAVIGATION_COMMANDS.has(command)) {
+                // Leave the current view; the pending request does not need to
+                // finish and must not be aborted.
+                const wasBusy = this.busy;
+                this.busy = false;
+
+                try {
+                    return originalCommand.apply(this, arguments);
+                } finally {
+                    this.busy = wasBusy;
+                }
+            }
+
+            if (command === 'list' || command === 'search') {
+                const target = command === 'list'
+                    ? String(props || this.env?.mailbox || '')
+                    : null;
+
+                // Clicking the folder that is already loading should not abort and
+                // restart its request; let the first one finish.
+                if (command === 'list' && target !== '') {
+                    const now = Date.now();
+                    const loadingSame = Array.from(pending.values()).some((entry) => entry.action === 'list'
+                        && entryFolder(entry) === target
+                        && now - entry.startedAt < SAME_FOLDER_RETRY_MS);
+
+                    if (loadingSame) {
+                        return false;
+                    }
+                }
+
+                // Switching to another folder or searching replaces the pending
+                // view request; abort only those, never unrelated requests.
+                abortViewRequests(target);
+                releaseFrameLock();
+                this.busy = false;
+            }
         }
 
         return originalCommand.apply(this, arguments);
     };
-
-    // Watchdog: a busy UI with overdue work is released even when the user does
-    // not click again, so the view never stays frozen behind a dead request.
-    setInterval(() => {
-        if (rcmail.busy && pending.size) {
-            releaseStale();
-        }
-    }, WATCH_MS);
-
 })();
 
 /* Release a stuck Roundcube busy lock when the shell asks for it. While
