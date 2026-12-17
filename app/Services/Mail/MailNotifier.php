@@ -52,8 +52,7 @@ class MailNotifier
 
         $preview = $this->preview($message);
         $title = $this->accountLabel($account);
-        $sender = $this->senderLine($fromName, $senderEmail);
-        $body = $sender . $subject . ($preview !== '' ? "\n" . $preview : '');
+        $body = $this->composeBody($subject, $fromName, $senderEmail, $preview);
 
         $reference = $this->reference(
             $account,
@@ -87,8 +86,32 @@ class MailNotifier
     }
 
     /**
-     * First body line: the sender's name and address (for example "Name <addr>"),
-     * or just the address when there is no display name. Empty when unknown.
+     * Notification body with labelled lines: subject, sender and preview.
+     * The account is the notification title, so it is not repeated here.
+     * The body is capped at 240 characters, so the subject comes before the preview.
+     */
+    protected function composeBody(string $subject, string $name, string $email, string $preview): string
+    {
+        $lines = [
+            __('app.notification.label_subject') . ': ' . $subject,
+        ];
+
+        $sender = trim($this->senderLine($name, $email));
+
+        if ($sender !== '') {
+            $lines[] = __('app.notification.label_from') . ': ' . $sender;
+        }
+
+        if ($preview !== '') {
+            $lines[] = $preview;
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * The sender's name and address (for example "Name <addr>"), or just the
+     * address when there is no display name. Empty when unknown.
      */
     protected function senderLine(string $name, string $email): string
     {
@@ -96,10 +119,10 @@ class MailNotifier
         $email = trim($email);
 
         if ($email === '' || strcasecmp($name, $email) === 0) {
-            return $name !== '' ? $name . "\n" : '';
+            return $name;
         }
 
-        return ($name !== '' ? $name . ' <' . $email . '>' : $email) . "\n";
+        return $name !== '' ? $name . ' <' . $email . '>' : $email;
     }
 
     /**
@@ -174,7 +197,7 @@ class MailNotifier
         $email = (string) ($data['sender_email'] ?? '');
 
         $title = $this->accountLabel($account);
-        $body = $this->senderLine($sender, $email) . ($subject !== '' ? $subject : __('app.notification.example_body'));
+        $body = $this->composeBody($subject !== '' ? $subject : __('app.notification.example_body'), $sender, $email, '');
         $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
         $icon = $this->senderIconPath($account, $email, $title);
 

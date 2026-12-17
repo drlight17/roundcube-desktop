@@ -214,6 +214,8 @@ return [
         'example_title' => 'Roundcube Desktop',
         'example_body' => 'This is an example notification. Mark it read or delete it to try the buttons.',
         'delete' => 'Delete',
+        'label_subject' => 'subject',
+        'label_from' => 'mail from',
     ],
 
     'unread_places' => [

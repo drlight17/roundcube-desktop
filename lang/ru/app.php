@@ -214,6 +214,8 @@ return [
         'example_title' => 'Roundcube Desktop',
         'example_body' => 'Это пример уведомления. Отметьте его прочитанным или удалите, чтобы проверить кнопки.',
         'delete' => 'Удалить',
+        'label_subject' => 'тема',
+        'label_from' => 'отправитель',
     ],
 
     'unread_places' => [
