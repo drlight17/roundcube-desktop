@@ -9,6 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 import { app, session, shell } from 'electron';
 import state from '../state.js';
+import mergePreferences from '../webPreferences.js';
 
 // Desktop branding: notification/app name and Windows app id.
 app.setName('Roundcube Desktop');
@@ -19,6 +20,13 @@ if (process.platform === 'win32') {
 // every window instead: Cmd+Q on macOS and Alt+X on Windows and Linux.
 const isMac = process.platform === 'darwin';
 app.on('browser-window-created', (_event, window) => {
+    // A page's beforeunload that returns a value (Roundcube's unsaved-compose
+    // check) makes Electron cancel the close silently, with no dialog. The
+    // desktop app asks for no confirmation, so the close is always allowed.
+    window.webContents.on('will-prevent-unload', (event) => {
+        event.preventDefault();
+    });
+
     window.webContents.on('before-input-event', (event, input) => {
         if (input.type !== 'keyDown' || input.isAutoRepeat) {
             return;
@@ -303,7 +311,11 @@ app.on('web-contents-created', (_event, contents) => {
                 return { action: 'deny' };
             }
 
-            return { action: 'allow' };
+            // Popups must share the opener's sandbox and preload (see app.ts).
+            return {
+                action: 'allow',
+                overrideBrowserWindowOptions: { webPreferences: mergePreferences({}) },
+            };
         });
 
         const intercept = (event, url) => {
