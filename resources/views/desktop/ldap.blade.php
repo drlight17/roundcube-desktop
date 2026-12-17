@@ -19,6 +19,50 @@
         @endif
 
         <div class="panel">
+            <h1>{{ __('app.ldap.truststore_title') }}</h1>
+            <p class="small muted">{{ __('app.ldap.truststore_help') }}</p>
+
+            <form method="POST" enctype="multipart/form-data" action="{{ route('desktop.ldap.truststore') }}" id="ldap-truststore-form">
+                @csrf
+                <label class="check">
+                    <input type="hidden" name="ignore_ssl" value="0">
+                    <input type="checkbox" name="ignore_ssl" value="1" id="ldap-ignore-ssl" @checked($ignoreSsl)>
+                    {{ __('app.ldap.ignore_ssl_global') }}
+                </label>
+
+                <div class="field" id="ldap-ca-field" @if($ignoreSsl) style="opacity:.5" @endif>
+                    <input type="file" name="ca_files[]" multiple accept=".pem,.crt,.cer,application/x-pem-file,application/x-x509-ca-cert" id="ldap-ca-input" @disabled($ignoreSsl)>
+                </div>
+
+                <div class="actions" style="margin-top:10px">
+                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                </div>
+            </form>
+
+            @if (!$ignoreSsl)
+                @if (empty($caFiles))
+                    <p class="small muted">{{ __('app.ldap.truststore_empty') }}</p>
+                @else
+                    <div class="ldap-books">
+                        @foreach ($caFiles as $ca)
+                            <div class="ldap-book">
+                                <div class="ldap-book-info">
+                                    <strong>{{ $ca['label'] }}</strong>
+                                    <span class="small muted">{{ $ca['file'] }}</span>
+                                </div>
+                                <form method="POST" action="{{ route('desktop.ldap.truststore.remove') }}">
+                                    @csrf
+                                    <input type="hidden" name="file" value="{{ $ca['file'] }}">
+                                    <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            @endif
+        </div>
+
+        <div class="panel">
             <div class="row" style="margin-bottom:14px">
                 <div class="grow">
                     <h1>{{ __('app.ldap.title') }}</h1>
@@ -71,6 +115,21 @@
     @push('scripts')
         <script>
             (() => {
+                const ignore = document.getElementById('ldap-ignore-ssl');
+                const caInput = document.getElementById('ldap-ca-input');
+                const caField = document.getElementById('ldap-ca-field');
+                const syncCa = () => {
+                    if (!ignore || !caInput) {
+                        return;
+                    }
+                    caInput.disabled = ignore.checked;
+                    caField.style.opacity = ignore.checked ? '.5' : '';
+                };
+                if (ignore) {
+                    ignore.addEventListener('change', syncCa);
+                    syncCa();
+                }
+
                 const list = document.getElementById('ldap-books');
                 const csrf = @json(csrf_token());
                 const reorderUrl = @json(route('desktop.ldap.reorder'));

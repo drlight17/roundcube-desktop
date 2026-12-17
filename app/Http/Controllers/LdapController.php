@@ -20,6 +20,8 @@ class LdapController extends Controller
         return view('desktop.ldap', [
             'books' => $this->ldap->all(),
             'available' => $this->ldap->available(),
+            'ignoreSsl' => $this->ldap->ignoreSsl(),
+            'caFiles' => $this->ldap->caFiles(),
         ]);
     }
 
@@ -34,7 +36,6 @@ class LdapController extends Controller
     public function store(Request $request)
     {
         $id = $this->saveFromRequest($request, null);
-        $this->handleCertUpload($request, $id);
 
         return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.saved'));
     }
@@ -60,7 +61,6 @@ class LdapController extends Controller
         }
 
         $this->saveFromRequest($request, $id);
-        $this->handleCertUpload($request, $id);
 
         return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.saved'));
     }
@@ -81,13 +81,10 @@ class LdapController extends Controller
             'bind_dn' => ['nullable', 'string', 'max:255'],
             'bind_pass' => ['nullable', 'string', 'max:1024'],
             'clear_pass' => ['nullable'],
-            'remove_ca' => ['nullable'],
-            'ca_cert_file' => ['nullable', 'file', 'max:64'],
             'filter' => ['nullable', 'string', 'max:512'],
             'email_attr' => ['nullable', 'string', 'max:64'],
             'name_attr' => ['nullable', 'string', 'max:64'],
             'photo_attr' => ['nullable', 'string', 'max:64'],
-            'ignore_ssl' => ['nullable'],
             'enabled' => ['nullable'],
         ]);
 
@@ -110,8 +107,6 @@ class LdapController extends Controller
             'email_attr' => (string) ($data['email_attr'] ?? $saved['email_attr'] ?? 'mail'),
             'name_attr' => (string) ($data['name_attr'] ?? $saved['name_attr'] ?? 'cn'),
             'photo_attr' => (string) ($data['photo_attr'] ?? $saved['photo_attr'] ?? 'jpegPhoto'),
-            'ignore_ssl' => $request->boolean('ignore_ssl'),
-            'ca_cert' => is_array($saved) ? ($saved['ca_cert'] ?? '') : '',
         ];
 
         return response()->json($directory->testBook($book));
@@ -156,7 +151,6 @@ class LdapController extends Controller
 
         $data['enabled'] = $request->boolean('enabled');
         $data['clear_pass'] = $request->boolean('clear_pass');
-        $data['ignore_ssl'] = $request->boolean('ignore_ssl');
 
         $savedId = $this->ldap->saveBook($id, $data);
         $this->applyToAccounts();
@@ -164,30 +158,36 @@ class LdapController extends Controller
         return $savedId;
     }
 
-    /**
-     * Store or remove the CA certificate for a book.
-     */
-    protected function handleCertUpload(Request $request, string $id): void
+    public function truststore(Request $request)
     {
-        if ($request->hasFile('ca_cert_file')) {
-            try {
-                $bytes = (string) $request->file('ca_cert_file')->get();
-            } catch (\Throwable) {
-                $bytes = '';
-            }
+        $request->validate([
+            'ignore_ssl' => ['nullable'],
+            'ca_files' => ['nullable', 'array'],
+            'ca_files.*' => ['file', 'max:64'],
+        ]);
 
-            if ($bytes !== '' && strlen($bytes) <= 131072) {
-                $name = $this->ldap->storeCaCert($id, $bytes);
+        $ignore = $request->boolean('ignore_ssl');
+        $this->ldap->setIgnoreSsl($ignore);
 
-                if ($name !== null) {
-                    $this->ldap->setCaCert($id, $name);
-                    $this->applyToAccounts();
-                }
+        if (!$ignore) {
+            foreach ($request->file('ca_files', []) as $file) {
+                $bytes = (string) $file->get();
+                $this->ldap->addCaCertificates($file->getClientOriginalName(), $bytes);
             }
-        } elseif ($request->boolean('remove_ca')) {
-            $this->ldap->setCaCert($id, null);
-            $this->applyToAccounts();
         }
+
+        $this->applyToAccounts();
+
+        return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.truststore_saved'));
+    }
+
+    public function removeTruststoreCa(Request $request)
+    {
+        $data = $request->validate(['file' => ['required', 'string', 'max:255']]);
+        $this->ldap->removeCaFile((string) $data['file']);
+        $this->applyToAccounts();
+
+        return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.truststore_saved'));
     }
 
     /**

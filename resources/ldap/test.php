@@ -3,6 +3,28 @@
 // CLI helper run under a PHP binary with ldap: reads one book JSON from stdin,
 // binds and counts matching contacts. Prints {ok, count, message}.
 
+// Global LDAP TLS mode: all books share it (libldap options are per process).
+function desktop_ldap_tls_apply(array $payload): void
+{
+    $caFileOpt = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6002;
+    $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6006;
+    $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
+    $demand = defined('LDAP_OPT_X_TLS_DEMAND') ? constant('LDAP_OPT_X_TLS_DEMAND') : 2;
+
+    if (!empty($payload['ignore_ssl'])) {
+        @ldap_set_option(null, $requireCert, $never);
+        return;
+    }
+
+    $caCert = (string) ($payload['ca_cert'] ?? '');
+
+    if ($caCert !== '' && is_file($caCert)) {
+        @ldap_set_option(null, $caFileOpt, $caCert);
+    }
+
+    @ldap_set_option(null, $requireCert, $demand);
+}
+
 $book = json_decode((string) stream_get_contents(STDIN), true);
 
 if (!is_array($book)) {
@@ -32,21 +54,7 @@ if (!$conn) {
     exit;
 }
 
-if (!empty($book['ca_cert']) && is_file($book['ca_cert'])) {
-    $caFile = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6008;
-    $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
-    @ldap_set_option(null, $caFile, $book['ca_cert']);
-    @ldap_set_option(null, $newCtx, 0);
-}
-
-if (!empty($book['ignore_ssl'])) {
-    $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6007;
-    $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
-    $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
-    @ldap_set_option(null, $requireCert, $never);
-    @ldap_set_option(null, $newCtx, 0);
-    @ldap_set_option($conn, $requireCert, $never);
-}
+desktop_ldap_tls_apply($book);
 
 @ldap_set_option($conn, LDAP_OPT_PROTOCOL_VERSION, 3);
 @ldap_set_option($conn, LDAP_OPT_NETWORK_TIMEOUT, 5);

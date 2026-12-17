@@ -117,6 +117,15 @@ class SettingsTransfer
                 $books = array_values(array_filter($books, fn ($book) => in_array($book['id'] ?? '', $ldapBookIds, true)));
             }
 
+            // Shared truststore: CA certificates and the global ignore flag (no secrets).
+            $payload['ldap_truststore'] = [
+                'ignore_ssl' => $this->ldap->ignoreSsl(),
+                'ca_files' => array_map(fn ($entry) => [
+                    'label' => $entry['label'],
+                    'data' => base64_encode((string) @file_get_contents($this->ldap->certDir() . DIRECTORY_SEPARATOR . $entry['file'])),
+                ], $this->ldap->caFiles()),
+            ];
+
             $payload['ldap_books'] = array_map(fn ($book) => [
                 'id' => $book['id'],
                 'enabled' => (bool) $book['enabled'],
@@ -132,8 +141,6 @@ class SettingsTransfer
                 'email_attr' => $book['email_attr'],
                 'name_attr' => $book['name_attr'],
                 'photo_attr' => $book['photo_attr'],
-                'ignore_ssl' => (bool) ($book['ignore_ssl'] ?? false),
-                'ca_cert_data' => ($cert = $this->ldap->certPath($book)) ? base64_encode((string) @file_get_contents($cert)) : '',
             ], $books);
         }
 
@@ -280,6 +287,21 @@ class SettingsTransfer
             }
 
             $this->ldap->importBooks($books);
+        }
+
+        if (in_array('ldap', $categories, true) && is_array($payload['ldap_truststore'] ?? null)) {
+            $truststore = $payload['ldap_truststore'];
+            $this->ldap->setIgnoreSsl(!empty($truststore['ignore_ssl']));
+
+            if (empty($truststore['ignore_ssl'])) {
+                foreach ((array) ($truststore['ca_files'] ?? []) as $entry) {
+                    $bytes = is_array($entry) ? base64_decode((string) ($entry['data'] ?? ''), true) : false;
+
+                    if ($bytes !== false && $bytes !== '') {
+                        $this->ldap->addCaCertificates((string) ($entry['label'] ?? 'CA'), $bytes);
+                    }
+                }
+            }
         }
 
         // Stop account servers and rewrite configs; the app relaunch picks them up.

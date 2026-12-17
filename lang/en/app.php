@@ -254,10 +254,11 @@ return [
 
     'ldap' => [
         'test_button' => 'Test connection',
-        'ca_cert_title' => 'CA certificate (for LDAPS / STARTTLS)',
-        'ca_cert_help' => 'Upload a PEM/CRT CA certificate to trust a self-signed or private LDAP server certificate.',
-        'ca_cert_current' => 'Current certificate',
-        'ca_cert_remove' => 'Remove CA certificate',
+        'truststore_title' => 'Trusted CA certificates (LDAPS / STARTTLS)',
+        'truststore_help' => 'Upload one or more PEM/CRT CA certificates. They are trusted together with the system store for all LDAP address books.',
+        'truststore_empty' => 'No CA certificates uploaded.',
+        'truststore_saved' => 'LDAP settings saved.',
+        'ignore_ssl_global' => 'Ignore SSL errors for all LDAP address books (disables certificate checks and CA upload)',
         'testing' => 'Testing connection…',
         'test_count' => 'Contacts',
         'test_failed' => 'Connection test failed.',

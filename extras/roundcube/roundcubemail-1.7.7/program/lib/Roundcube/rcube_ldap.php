@@ -284,6 +284,37 @@ class rcube_ldap extends rcube_addressbook
     }
 
     /**
+     * Desktop: apply the global LDAP TLS mode before each connection. All books use
+     * the same mode and the same combined truststore bundle.
+     */
+    private function apply_desktop_tls()
+    {
+        if (!function_exists('ldap_set_option')) {
+            return;
+        }
+
+        // LDAP_OPT_X_TLS_* values from ldap.h (not always exported as PHP constants).
+        $caFileOpt = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6002;
+        $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6006;
+        $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
+        $demand = defined('LDAP_OPT_X_TLS_DEMAND') ? constant('LDAP_OPT_X_TLS_DEMAND') : 2;
+
+        if (!empty($this->prop['desktop_ignore_ssl'])) {
+            @ldap_set_option(null, $requireCert, $never);
+
+            return;
+        }
+
+        $caCert = (string) ($this->prop['desktop_ca_cert'] ?? '');
+
+        if ($caCert !== '' && is_file($caCert)) {
+            @ldap_set_option(null, $caFileOpt, $caCert);
+        }
+
+        @ldap_set_option(null, $requireCert, $demand);
+    }
+
+    /**
      * Establish a connection to the LDAP server
      */
     private function _connect()
@@ -309,30 +340,8 @@ class rcube_ldap extends rcube_addressbook
                 $host = sprintf('%s://%s:%d', $scheme === 'ldaps' ? 'ldaps' : 'ldap', $host, $port);
             }
 
-            // Desktop: per-addressbook TLS options (custom CA or ignore checks).
-            if (function_exists('ldap_set_option')) {
-                $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6007;
-                $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
-                $caFileOpt = defined('LDAP_OPT_X_TLS_CACERTFILE') ? constant('LDAP_OPT_X_TLS_CACERTFILE') : 0x6008;
-
-                if (!empty($this->prop['desktop_ignore_ssl'])) {
-                    $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
-                    @ldap_set_option(null, $requireCert, $never);
-                    @ldap_set_option(null, $newCtx, 0);
-                } else {
-                    $caCert = (string) ($this->prop['desktop_ca_cert'] ?? '');
-
-                    if ($caCert !== '' && is_file($caCert)) {
-                        @ldap_set_option(null, $caFileOpt, $caCert);
-                    } else {
-                        @ldap_set_option(null, $caFileOpt, '');
-                    }
-
-                    $demand = defined('LDAP_OPT_X_TLS_DEMAND') ? constant('LDAP_OPT_X_TLS_DEMAND') : 2;
-                    @ldap_set_option(null, $requireCert, $demand);
-                    @ldap_set_option(null, $newCtx, 0);
-                }
-            }
+            // Desktop: global LDAP TLS mode (ignore errors, or verify against the shared truststore).
+            $this->apply_desktop_tls();
 
             $this->ldap->config_set('use_tls', $scheme === 'tls');
 

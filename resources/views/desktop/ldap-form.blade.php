@@ -64,11 +64,6 @@
                     {{ __('app.settings_page.ldap_clear_pass') }}
                 </label>
                 <br>
-                <label class="check">
-                    <input type="hidden" name="ignore_ssl" value="0">
-                    <input type="checkbox" name="ignore_ssl" value="1" @checked(old('ignore_ssl', $book['ignore_ssl'] ?? false))>
-                    {{ __('app.settings_page.ldap_ignore_ssl') }}
-                </label>
                 <div class="field">
                     <span>{{ __('app.settings_page.ldap_filter') }}</span>
                     <input type="text" name="filter" value="{{ old('filter', $book['filter'] ?? '(objectClass=*)') }}" placeholder="(objectClass=*)">
@@ -84,19 +79,6 @@
                 <div class="field">
                     <span>{{ __('app.settings_page.ldap_photo_attr') }}</span>
                     <input type="text" name="photo_attr" value="{{ old('photo_attr', $book['photo_attr'] ?? 'jpegPhoto') }}">
-                </div>
-                <div class="field">
-                    <span>{{ __('app.ldap.ca_cert_title') }}</span>
-                    <p class="small muted">{{ __('app.ldap.ca_cert_help') }}</p>
-                    @if (!empty($book['ca_cert']))
-                        <div class="small muted">{{ __('app.ldap.ca_cert_current') }}: {{ $book['ca_cert'] }}</div>
-                    @endif
-                    <input type="file" name="ca_cert_file" accept=".pem,.crt,.cer,application/x-pem-file,application/x-x509-ca-cert">
-                    <label class="check" style="margin-top:6px">
-                        <input type="hidden" name="remove_ca" value="0">
-                        <input type="checkbox" name="remove_ca" value="1">
-                        {{ __('app.ldap.ca_cert_remove') }}
-                    </label>
                 </div>
                 <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
                 <div id="ldap-test-result" class="small" style="margin-top:10px"></div>
@@ -134,7 +116,6 @@
                         payload.id = bookId;
                     }
 
-                    delete payload.ca_cert_file;
 
                     try {
                         const response = await fetch(url, {

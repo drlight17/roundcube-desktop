@@ -31,6 +31,9 @@ class LdapDirectory
             return null;
         }
 
+        $ignoreSsl = $this->ldap->ignoreSsl();
+        $caBundle = $ignoreSsl ? null : $this->ldap->rebuildCombinedBundle();
+
         // Only fields needed for the lookup; include passwords for the bind.
         $payloadBooks = array_map(fn ($book) => [
             'name' => $book['name'] ?? '',
@@ -44,8 +47,8 @@ class LdapDirectory
             'email_attr' => $book['email_attr'] ?? 'mail',
             'name_attr' => $book['name_attr'] ?? 'cn',
             'photo_attr' => $book['photo_attr'] ?? 'jpegPhoto',
-            'ignore_ssl' => !empty($book['ignore_ssl']),
-            'ca_cert' => $this->ldap->certPath($book) ?? '',
+            'ignore_ssl' => $ignoreSsl,
+            'ca_cert' => $caBundle ?? '',
         ], $books);
 
         $signature = sha1(json_encode($payloadBooks));
@@ -96,8 +99,8 @@ class LdapDirectory
             'filter' => $book['filter'] ?? '(objectClass=*)',
             'email_attr' => $book['email_attr'] ?? 'mail',
             'name_attr' => $book['name_attr'] ?? 'cn',
-            'ignore_ssl' => !empty($book['ignore_ssl']),
-            'ca_cert' => $this->ldap->certPath($book) ?? '',
+            'ignore_ssl' => $this->ldap->ignoreSsl(),
+            'ca_cert' => $this->ldap->ignoreSsl() ? '' : ($this->ldap->rebuildCombinedBundle() ?? ''),
         ];
 
         $binary = PhpRuntime::forRoundcube();

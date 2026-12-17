@@ -29,8 +29,6 @@ class LdapSettings
         'email_attr' => 'mail',
         'name_attr' => 'cn',
         'photo_attr' => 'jpegPhoto',
-        'ignore_ssl' => false,
-        'ca_cert' => '',
     ];
 
     public function available(): bool
@@ -45,6 +43,8 @@ class LdapSettings
      */
     public function all(): array
     {
+        $this->migrateTruststore();
+
         return array_map(function (array $book) {
             if (($book['bind_pass'] ?? '') !== '') {
                 try {
@@ -56,6 +56,64 @@ class LdapSettings
 
             return $book;
         }, $this->rawBooks());
+    }
+
+    /**
+     * Move per-book CA certificates and ignore-SSL flags from older versions
+     * into the shared truststore and the global ignore setting.
+     */
+    protected function migrateTruststore(): void
+    {
+        try {
+            if (Setting::get('ldap_truststore_migrated', null) !== null) {
+                return;
+            }
+
+            $raw = Setting::get('ldap_books', null);
+        } catch (Throwable) {
+            return;
+        }
+
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+        if (!is_array($decoded)) {
+            // Nothing stored yet: nothing to migrate.
+            try {
+                Setting::set('ldap_truststore_migrated', '1');
+            } catch (Throwable) {
+            }
+
+            return;
+        }
+
+        $ignore = false;
+
+        foreach ($decoded as $book) {
+            if (!is_array($book)) {
+                continue;
+            }
+
+            if (!empty($book['ignore_ssl'])) {
+                $ignore = true;
+            }
+
+            $name = preg_replace('/[^a-zA-Z0-9._-]/', '', (string) ($book['ca_cert'] ?? ''));
+            $path = $name !== '' ? $this->certDir() . DIRECTORY_SEPARATOR . $name : '';
+
+            if ($path !== '' && is_file($path)) {
+                $this->addCaCertificates((string) ($book['name'] ?? 'LDAP'), (string) @file_get_contents($path));
+                @unlink($path);
+            }
+        }
+
+        if ($ignore) {
+            $this->setIgnoreSsl(true);
+        }
+
+        try {
+            Setting::set('ldap_truststore_migrated', '1');
+        } catch (Throwable) {
+        }
     }
 
     public function find(string $id): ?array
@@ -163,8 +221,6 @@ class LdapSettings
             'email_attr' => trim((string) ($book['email_attr'] ?? 'mail')) ?: 'mail',
             'name_attr' => trim((string) ($book['name_attr'] ?? 'cn')) ?: 'cn',
             'photo_attr' => trim((string) ($book['photo_attr'] ?? 'jpegPhoto')) ?: 'jpegPhoto',
-            'ignore_ssl' => (bool) ($book['ignore_ssl'] ?? false),
-            'ca_cert' => preg_replace('/[^a-zA-Z0-9._-]/', '', (string) ($book['ca_cert'] ?? '')),
         ];
     }
 
@@ -228,8 +284,6 @@ class LdapSettings
             'email_attr' => $input['email_attr'] ?? 'mail',
             'name_attr' => $input['name_attr'] ?? 'cn',
             'photo_attr' => $input['photo_attr'] ?? 'jpegPhoto',
-            'ignore_ssl' => !empty($input['ignore_ssl']),
-            'ca_cert' => (string) ($input['ca_cert'] ?? ($existing['ca_cert'] ?? '')),
         ]);
 
         if ($index === null) {
@@ -270,18 +324,6 @@ class LdapSettings
             $password = (string) ($incoming['bind_pass'] ?? '');
             $existingEncrypted = isset($positions[$id]) ? (string) ($raw[$positions[$id]]['bind_pass'] ?? '') : '';
             $encrypted = $password !== '' ? Crypt::encryptString($password) : $existingEncrypted;
-            $existingCert = isset($positions[$id]) ? (string) ($raw[$positions[$id]]['ca_cert'] ?? '') : '';
-            $caCert = $existingCert;
-
-            if (!empty($incoming['ca_cert_data']) && is_string($incoming['ca_cert_data'])) {
-                $bytes = base64_decode($incoming['ca_cert_data'], true);
-
-                if ($bytes !== false && $bytes !== '') {
-                    $stored = $this->storeCaCert($id, $bytes);
-                    $caCert = $stored ?? $existingCert;
-                }
-            }
-
             $book = $this->normalize([
                 'id' => $id,
                 'enabled' => !empty($incoming['enabled']),
@@ -296,8 +338,6 @@ class LdapSettings
                 'email_attr' => $incoming['email_attr'] ?? 'mail',
                 'name_attr' => $incoming['name_attr'] ?? 'cn',
                 'photo_attr' => $incoming['photo_attr'] ?? 'jpegPhoto',
-                'ignore_ssl' => !empty($incoming['ignore_ssl']),
-                'ca_cert' => $caCert,
             ]);
 
             if (isset($positions[$book['id']])) {
@@ -315,73 +355,182 @@ class LdapSettings
         return storage_path('app/ldap-certs');
     }
 
-    public function certPath(array $book): ?string
+    /**
+     * Global "ignore SSL errors" for all LDAP address books. When on, certificate
+     * checks are skipped and the truststore cannot be changed.
+     */
+    public function ignoreSsl(): bool
     {
-        $name = (string) ($book['ca_cert'] ?? '');
-
-        if ($name === '') {
-            return null;
+        try {
+            return (bool) Setting::get('ldap_ignore_ssl', false);
+        } catch (Throwable) {
+            return false;
         }
+    }
 
-        $path = $this->certDir() . DIRECTORY_SEPARATOR . $name;
-
-        return is_file($path) ? $path : null;
+    public function setIgnoreSsl(bool $ignore): void
+    {
+        try {
+            Setting::set('ldap_ignore_ssl', $ignore ? '1' : '0');
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
     }
 
     /**
-     * Store uploaded CA certificate bytes for a book.
+     * Uploaded CA files in the shared truststore, in upload order.
+     *
+     * @return array<int, array{file: string, label: string}>
      */
-    public function storeCaCert(string $id, string $bytes): ?string
+    public function caFiles(): array
     {
+        try {
+            $raw = Setting::get('ldap_ca_files', '[]');
+        } catch (Throwable) {
+            return [];
+        }
+
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $files = [];
+
+        foreach ($decoded as $entry) {
+            if (!is_array($entry) || empty($entry['file'])) {
+                continue;
+            }
+
+            if (is_file($this->certDir() . DIRECTORY_SEPARATOR . $entry['file'])) {
+                $files[] = ['file' => (string) $entry['file'], 'label' => (string) ($entry['label'] ?? $entry['file'])];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Store one or more PEM certificates from an upload. Returns the number of
+     * certificates added, or 0 when the upload holds no certificate.
+     */
+    public function addCaCertificates(string $label, string $bytes): int
+    {
+        preg_match_all('/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/s', $bytes, $matches);
+        $certs = $matches[0] ?? [];
+
+        if ($certs === []) {
+            return 0;
+        }
+
+        try {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($this->certDir(), 0700, true);
+        } catch (Throwable) {
+            return 0;
+        }
+
+        $entries = $this->caFiles();
+        $added = 0;
+
+        foreach ($certs as $cert) {
+            $name = 'ca-' . sha1($cert) . '.pem';
+            $path = $this->certDir() . DIRECTORY_SEPARATOR . $name;
+
+            if (@file_put_contents($path, $cert . "\n") === false) {
+                continue;
+            }
+
+            $exists = false;
+
+            foreach ($entries as $entry) {
+                if ($entry['file'] === $name) {
+                    $exists = true;
+                    break;
+                }
+            }
+
+            if (!$exists) {
+                $entries[] = ['file' => $name, 'label' => $label];
+                $added++;
+            }
+        }
+
+        $this->storeCaFiles($entries);
+        $this->rebuildCombinedBundle();
+
+        return $added;
+    }
+
+    /**
+     * Remove one CA file from the truststore by its file name.
+     */
+    public function removeCaFile(string $file): void
+    {
+        $file = basename($file);
+        $entries = array_values(array_filter($this->caFiles(), fn ($entry) => $entry['file'] !== $file));
+
+        @unlink($this->certDir() . DIRECTORY_SEPARATOR . $file);
+        $this->storeCaFiles($entries);
+        $this->rebuildCombinedBundle();
+    }
+
+    /**
+     * @param  array<int, array{file: string, label: string}>  $entries
+     */
+    protected function storeCaFiles(array $entries): void
+    {
+        try {
+            Setting::set('ldap_ca_files', json_encode(array_values($entries)));
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
+    }
+
+    /**
+     * Combined trust bundle: the system CA bundle plus every uploaded CA. libldap
+     * fixes its trust store per process, so one file serves every book.
+     * Returns the bundle path, or null when no system bundle exists.
+     */
+    public function rebuildCombinedBundle(): ?string
+    {
+        $system = null;
+
+        foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/cert.pem', '/usr/lib/ssl/cert.pem'] as $candidate) {
+            if (is_file($candidate)) {
+                $system = $candidate;
+                break;
+            }
+        }
+
+        if ($system === null) {
+            return null;
+        }
+
+        $pem = (string) @file_get_contents($system) . "\n";
+
+        foreach ($this->caFiles() as $entry) {
+            $pem .= (string) @file_get_contents($this->certDir() . DIRECTORY_SEPARATOR . $entry['file']) . "\n";
+        }
+
         try {
             \Illuminate\Support\Facades\File::ensureDirectoryExists($this->certDir(), 0700, true);
         } catch (Throwable) {
             return null;
         }
 
-        $name = preg_replace('/[^a-zA-Z0-9._-]/', '', $id) . '.pem';
-        $path = $this->certDir() . DIRECTORY_SEPARATOR . $name;
+        $target = $this->combinedBundlePath();
 
-        if (@file_put_contents($path, $bytes) === false) {
-            return null;
-        }
-
-        return $name;
+        return @file_put_contents($target, $pem) === false ? null : $target;
     }
 
-    /**
-     * Set or clear the CA certificate for a book.
-     */
-    public function setCaCert(string $id, ?string $filename): void
+    public function combinedBundlePath(): string
     {
-        $raw = $this->rawBooks();
-
-        foreach ($raw as $index => $book) {
-            if (($book['id'] ?? '') === $id) {
-                if (!empty($book['ca_cert']) && $book['ca_cert'] !== $filename) {
-                    @unlink($this->certDir() . DIRECTORY_SEPARATOR . $book['ca_cert']);
-                }
-
-                $raw[$index]['ca_cert'] = (string) ($filename ?? '');
-                break;
-            }
-        }
-
-        $this->storeRaw($raw);
-    }
-
-    public function removeCaCertFile(string $id): void
-    {
-        $book = $this->find($id);
-
-        if ($book && !empty($book['ca_cert'])) {
-            @unlink($this->certDir() . DIRECTORY_SEPARATOR . $book['ca_cert']);
-        }
+        return $this->certDir() . DIRECTORY_SEPARATOR . 'combined-ca.pem';
     }
 
     public function delete(string $id): void
     {
-        $this->removeCaCertFile($id);
         $raw = array_values(array_filter($this->rawBooks(), fn ($book) => ($book['id'] ?? '') !== $id));
         $this->storeRaw($raw);
     }
@@ -429,6 +578,8 @@ class LdapSettings
         }
 
         $config = [];
+        $ignoreSsl = $this->ignoreSsl();
+        $caBundle = $ignoreSsl ? null : $this->rebuildCombinedBundle();
 
         foreach ($this->all() as $book) {
             $host = trim((string) $book['host']);
@@ -448,8 +599,6 @@ class LdapSettings
             $emailAttr = $book['email_attr'] ?: 'mail';
             $nameAttr = $book['name_attr'] ?: 'cn';
             $photoAttr = $book['photo_attr'] ?: 'jpegPhoto';
-
-            $caCertPath = $this->certPath($book);
 
             $config[$book['id']] = [
                 'name' => $book['name'] ?: 'LDAP',
@@ -474,9 +623,9 @@ class LdapSettings
                 'searchonly' => false,
                 'writable' => false,
                 'groups' => false,
-                // Our plugin uses this to disable LDAP TLS certificate checks.
-                'desktop_ignore_ssl' => !empty($book['ignore_ssl']),
-                'desktop_ca_cert' => $caCertPath,
+                // Global mode: skip checks, or verify against the shared truststore.
+                'desktop_ignore_ssl' => $ignoreSsl,
+                'desktop_ca_cert' => $caBundle,
             ];
         }
 

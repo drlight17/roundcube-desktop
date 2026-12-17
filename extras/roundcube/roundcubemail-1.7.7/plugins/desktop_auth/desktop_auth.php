@@ -81,22 +81,6 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
 
-        // LDAP books may opt out of TLS certificate verification.
-        if (function_exists('ldap_set_option')) {
-            $ldap = (array) $this->rc->config->get('ldap_public', []);
-
-            foreach ($ldap as $book) {
-                if (is_array($book) && !empty($book['desktop_ignore_ssl'])) {
-                    $requireCert = defined('LDAP_OPT_X_TLS_REQUIRE_CERT') ? constant('LDAP_OPT_X_TLS_REQUIRE_CERT') : 0x6007;
-                    $never = defined('LDAP_OPT_X_TLS_NEVER') ? constant('LDAP_OPT_X_TLS_NEVER') : 0;
-                    $newCtx = defined('LDAP_OPT_X_TLS_NEWCTX') ? constant('LDAP_OPT_X_TLS_NEWCTX') : 0x600F;
-                    @ldap_set_option(null, $requireCert, $never);
-                    @ldap_set_option(null, $newCtx, 0);
-                    break;
-                }
-            }
-        }
-
     }
 
     /**
