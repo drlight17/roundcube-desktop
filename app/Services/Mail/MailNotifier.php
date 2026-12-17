@@ -52,7 +52,8 @@ class MailNotifier
 
         $preview = $this->preview($message);
         $title = $this->accountLabel($account);
-        $body = $subject . ($preview !== '' ? "\n" . $preview : '');
+        $sender = $this->senderLine($fromName, $senderEmail);
+        $body = $sender . $subject . ($preview !== '' ? "\n" . $preview : '');
 
         $reference = $this->reference(
             $account,
@@ -83,6 +84,22 @@ class MailNotifier
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * First body line: the sender's name and address (for example "Name <addr>"),
+     * or just the address when there is no display name. Empty when unknown.
+     */
+    protected function senderLine(string $name, string $email): string
+    {
+        $name = trim($name);
+        $email = trim($email);
+
+        if ($email === '' || strcasecmp($name, $email) === 0) {
+            return $name !== '' ? $name . "\n" : '';
+        }
+
+        return ($name !== '' ? $name . ' <' . $email . '>' : $email) . "\n";
     }
 
     /**
@@ -157,7 +174,7 @@ class MailNotifier
         $email = (string) ($data['sender_email'] ?? '');
 
         $title = $this->accountLabel($account);
-        $body = $subject !== '' ? $subject : __('app.notification.example_body');
+        $body = $this->senderLine($sender, $email) . ($subject !== '' ? $subject : __('app.notification.example_body'));
         $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
         $icon = $this->senderIconPath($account, $email, $title);
 
