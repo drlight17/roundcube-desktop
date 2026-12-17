@@ -125,15 +125,62 @@ class AvatarCache
         return ['data' => $data, 'mime' => image_type_to_mime_type($info[2])];
     }
 
+    /**
+     * Domain site icon, using the same cache file and fetch order as the
+     * desktop_avatars plugin, so notifications show what the mailbox shows.
+     * A missing icon is fetched here, so a notification does not need a prior
+     * message view to show the sender's icon.
+     */
     protected function domainIcon(string $tempDir, string $email): ?array
     {
-        $domain = (string) (explode('@', $email, 2)[1] ?? '');
+        $domain = strtolower((string) (explode('@', $email, 2)[1] ?? ''));
 
         if ($domain === '' || !$this->preferences->get('avatars.domain_icons', false)) {
             return null;
         }
 
-        return $this->readImage($tempDir . '/desktop-avatar-domains/' . sha1('domain-v2|' . strtolower($domain)));
+        if (!preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain)) {
+            return null;
+        }
+
+        $dir = $tempDir . '/desktop-avatar-domains';
+        $cache = $dir . '/' . sha1('domain-v2|' . $domain);
+        $miss = $cache . '.miss';
+
+        $icon = $this->readImage($cache);
+
+        if ($icon !== null) {
+            return $icon;
+        }
+
+        if (is_file($miss) && filemtime($miss) > time() - 3600) {
+            return null;
+        }
+
+        foreach ([
+            'https://' . $domain . '/apple-touch-icon.png',
+            'https://' . $domain . '/apple-touch-icon-precomposed.png',
+            'https://' . $domain . '/favicon.ico',
+        ] as $url) {
+            $fetched = $this->fetchImage($url);
+
+            if ($fetched === null) {
+                continue;
+            }
+
+            @mkdir($dir, 0700, true);
+            $tmp = $cache . '.' . bin2hex(random_bytes(4));
+            @file_put_contents($tmp, $fetched['data'], LOCK_EX);
+            @rename($tmp, $cache);
+            @unlink($miss);
+
+            return $fetched;
+        }
+
+        @mkdir($dir, 0700, true);
+        @touch($miss);
+
+        return null;
     }
 
     protected function readImage(string $file): ?array
