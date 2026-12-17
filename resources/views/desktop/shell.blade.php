@@ -136,9 +136,48 @@
             const markedTabs = new Set();
             let markAnchorKey = '';
 
+            // A backdrop covers the window while the app menu is open, so a click
+            // anywhere (including inside a Roundcube iframe, which does not reach this
+            // document) closes it. The menu is lifted above the backdrop only while open.
+            let appMenuBackdrop = null;
+
+            const closeAppMenu = () => {
+                if (appMenu) {
+                    appMenu.open = false;
+                }
+                appMenuBackdrop?.remove();
+                appMenuBackdrop = null;
+            };
+
+            const openAppMenuBackdrop = () => {
+                if (appMenuBackdrop) {
+                    return;
+                }
+
+                appMenuBackdrop = document.createElement('div');
+                appMenuBackdrop.className = 'app-menu-backdrop';
+                ['pointerdown', 'mousedown', 'click', 'contextmenu'].forEach((type) => {
+                    appMenuBackdrop.addEventListener(type, (tap) => {
+                        tap.preventDefault();
+                        tap.stopPropagation();
+                        closeAppMenu();
+                    });
+                });
+                document.body.appendChild(appMenuBackdrop);
+            };
+
+            appMenu?.addEventListener('toggle', () => {
+                if (appMenu.open) {
+                    openAppMenuBackdrop();
+                } else {
+                    appMenuBackdrop?.remove();
+                    appMenuBackdrop = null;
+                }
+            });
+
             document.addEventListener('click', (event) => {
                 if (appMenu && !appMenu.contains(event.target)) {
-                    appMenu.open = false;
+                    closeAppMenu();
                 }
             });
 
@@ -495,9 +534,7 @@
 
             document.querySelectorAll('[data-app-action]').forEach((button) => {
                 button.addEventListener('click', async () => {
-                    if (appMenu) {
-                        appMenu.open = false;
-                    }
+                    closeAppMenu();
 
                     await fetch(button.dataset.appAction, {
                         method: 'POST',
@@ -620,6 +657,11 @@
 
             const accountsSlot = document.getElementById('desktop-accounts-slot');
 
+            // A backdrop covers the window while the accounts menu is open, so a click
+            // anywhere (including inside a Roundcube iframe, which does not reach this
+            // document) closes it. The slot is lifted above the backdrop only while open.
+            let accountsBackdrop = null;
+
             const closeAccountsMenu = () => {
                 accountsSlot?.querySelectorAll('.desktop-accounts-menu').forEach((menu) => {
                     menu.hidden = true;
@@ -627,6 +669,27 @@
                 accountsSlot?.querySelectorAll('.desktop-accounts-toggle').forEach((toggle) => {
                     toggle.setAttribute('aria-expanded', 'false');
                 });
+                accountsSlot?.classList.remove('accounts-open');
+                accountsBackdrop?.remove();
+                accountsBackdrop = null;
+            };
+
+            const openAccountsMenu = (menu, toggle) => {
+                closeAccountsMenu();
+                menu.hidden = false;
+                toggle.setAttribute('aria-expanded', 'true');
+                accountsSlot?.classList.add('accounts-open');
+
+                accountsBackdrop = document.createElement('div');
+                accountsBackdrop.className = 'accounts-menu-backdrop';
+                ['pointerdown', 'mousedown', 'click', 'contextmenu'].forEach((type) => {
+                    accountsBackdrop.addEventListener(type, (tap) => {
+                        tap.preventDefault();
+                        tap.stopPropagation();
+                        closeAccountsMenu();
+                    });
+                });
+                document.body.appendChild(accountsBackdrop);
             };
 
             const bindAccountSwitcher = () => {
@@ -653,10 +716,11 @@
                         return;
                     }
 
-                    const open = menu.hidden;
-                    closeAccountsMenu();
-                    menu.hidden = !open;
-                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    if (menu.hidden) {
+                        openAccountsMenu(menu, toggle);
+                    } else {
+                        closeAccountsMenu();
+                    }
                 });
 
                 // Right-click always opens the account list, whichever view is shown
@@ -665,10 +729,11 @@
                     event.preventDefault();
                     event.stopPropagation();
 
-                    const open = menu.hidden;
-                    closeAccountsMenu();
-                    menu.hidden = !open;
-                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    if (menu.hidden) {
+                        openAccountsMenu(menu, toggle);
+                    } else {
+                        closeAccountsMenu();
+                    }
                 });
 
                 menu.querySelectorAll('[data-account-link], .desktop-account-add').forEach((link) => {

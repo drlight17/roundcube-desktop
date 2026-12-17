@@ -514,6 +514,16 @@
             display: none;
         }
 
+        .accounts-menu-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 65;
+        }
+
+        .desktop-accounts-slot.accounts-open {
+            z-index: 66;
+        }
+
         .desktop-accounts-slot .desktop-accounts {
             position: relative;
         }
@@ -920,6 +930,16 @@
         }
 
         .app-menu { position: relative; }
+
+        .app-menu-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 25;
+        }
+
+        .app-menu[open] {
+            z-index: 26;
+        }
 
         .app-menu-toggle {
             width: 38px;
