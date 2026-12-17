@@ -555,6 +555,7 @@
             const tabbarTabs = document.getElementById('tabbar-tabs');
             let draggedKey = null;
             let draggedKeys = [];
+            let dragHideTimer = null;
             let tabMenu = null;
             let tabMenuBackdrop = null;
 
@@ -963,6 +964,9 @@
             // with the drop animation and a grabbing cursor.
             let dragPreview = null;
             let dragActive = false;
+            let tabDragPreview = null;
+            let tabDragPreviewKey = '';
+            let tabDragDropped = false;
             let dragCount = 1;
             let dragSubject = '';
             let dragEndTimer = null;
@@ -1099,6 +1103,90 @@
                 clearDragPreview();
             };
 
+            const clearTabDragPreview = () => {
+                tabDragPreview?.remove();
+                tabDragPreview = null;
+                tabDragPreviewKey = '';
+            };
+
+            // Reuse the message-drag drop preview (the dashed "+" / "+N" tab with
+            // the drop-in animation) to mark where the dragged tab(s) will land.
+            const showTabDragPreview = () => {
+                if (!tabbarTabs) {
+                    return null;
+                }
+
+                if (!tabDragPreview) {
+                    tabDragPreview = document.createElement('span');
+                    tabDragPreview.className = 'tab tab-drop-preview';
+                    tabDragPreview.setAttribute('aria-hidden', 'true');
+                }
+
+                const count = Math.max(1, draggedKeys.length);
+                tabDragPreview.textContent = count > 1 ? `+${count}` : '+';
+
+                return tabDragPreview;
+            };
+
+            const placeTabDragPreview = (pointX) => {
+                if (!tabbarTabs || !tabDragPreview) {
+                    return;
+                }
+
+                const dragged = new Set(draggedKeys);
+                const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
+                    .filter((item) => !dragged.has(item.dataset.tabKey));
+                let reference = null;
+                let after = false;
+
+                for (const item of tabs) {
+                    const rect = item.getBoundingClientRect();
+
+                    if (pointX < rect.left + rect.width / 2) {
+                        reference = item;
+                        after = false;
+                        break;
+                    }
+
+                    reference = item;
+                    after = true;
+                }
+
+                const placement = (reference?.dataset.tabKey || '') + (reference ? (after ? ':after' : ':before') : ':end');
+
+                if (placement === tabDragPreviewKey) {
+                    return;
+                }
+
+                tabDragPreviewKey = placement;
+
+                if (reference) {
+                    reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', tabDragPreview);
+                } else {
+                    tabbarTabs.appendChild(tabDragPreview);
+                }
+
+                // Auto-scroll the strip near the edges and keep the placeholder visible.
+                const strip = tabbarTabs.getBoundingClientRect();
+                const preview = tabDragPreview.getBoundingClientRect();
+                const margin = 12;
+
+                if (pointX < strip.left + 32) {
+                    tabbarTabs.scrollLeft -= 12;
+                } else if (pointX > strip.right - 32) {
+                    tabbarTabs.scrollLeft += 12;
+                }
+
+                if (preview.left < strip.left + margin) {
+                    tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
+                } else if (preview.right > strip.right - margin) {
+                    tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
+                }
+
+                tabDragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                syncTabbarOverflow();
+            };
+
             // Dragging a message happens inside the webmail iframe, whose move
             // events stop at the iframe edge. The strip itself receives drag
             // events while hovered, so place/scroll the preview from those.
@@ -1140,6 +1228,92 @@
                     if (!inside) {
                         clearDragPreview();
                     }
+                });
+
+                // Tab reorder drag: the placeholder follows the pointer, and the
+                // dropped tabs land where it was.
+                tabbarTabs.addEventListener('dragover', (event) => {
+                    if (!draggedKeys.length) {
+                        return;
+                    }
+
+                    event.preventDefault();
+
+                    if (event.dataTransfer) {
+                        event.dataTransfer.dropEffect = 'move';
+                    }
+
+                    placeTabDragPreview(event.clientX);
+                });
+
+                tabbarTabs.addEventListener('drop', async (event) => {
+                    if (!draggedKeys.length) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    clearTimeout(dragHideTimer);
+                    dragHideTimer = null;
+
+                    const dragged = new Set(draggedKeys);
+                    const sources = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
+                        .filter((item) => dragged.has(item.dataset.tabKey));
+
+                    if (sources.length === 0) {
+                        clearTabDragPreview();
+
+                        return;
+                    }
+
+                    // Where the group lands: the placeholder if it is showing,
+                    // otherwise the pointer position (a drop before the preview
+                    // timer ran).
+                    let reference = null;
+                    let after = false;
+
+                    if (tabDragPreview?.parentNode === tabbarTabs) {
+                        reference = tabDragPreview;
+                    } else {
+                        const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
+                            .filter((item) => !dragged.has(item.dataset.tabKey));
+
+                        for (const item of tabs) {
+                            const rect = item.getBoundingClientRect();
+
+                            if (event.clientX < rect.left + rect.width / 2) {
+                                reference = item;
+                                after = false;
+                                break;
+                            }
+
+                            reference = item;
+                            after = true;
+                        }
+                    }
+
+                    const fragment = document.createDocumentFragment();
+                    sources.forEach((source) => fragment.appendChild(source));
+
+                    if (reference) {
+                        tabbarTabs.insertBefore(fragment, after ? reference.nextSibling : reference);
+                    } else {
+                        tabbarTabs.appendChild(fragment);
+                    }
+
+                    clearTabDragPreview();
+                    tabDragDropped = true;
+
+                    // Reveal the moved tabs at their new positions.
+                    sources.forEach((source) => {
+                        source.classList.remove('tab-dragged-hidden');
+                        source.classList.remove('dragging');
+                        source.classList.remove('tab-settle');
+                        void source.offsetWidth;
+                        source.classList.add('tab-settle');
+                        source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
+                    });
+
+                    await persistOrder();
                 });
 
                 tabbar.addEventListener('dragover', (event) => {
@@ -2174,12 +2348,53 @@
 
                         event.dataTransfer.effectAllowed = 'move';
                         event.dataTransfer.setData('text/plain', draggedKeys.join('\n'));
+
+                        // Hide the dragged tabs from their old slots once the drag is
+                        // underway (hiding them during dragstart cancels the native
+                        // drag in Chromium). They reappear at the drop target, or in
+                        // place when the drag ends without a successful drop.
+                        tabDragDropped = false;
+                        clearTimeout(dragHideTimer);
+                        dragHideTimer = null;
+                        dragHideTimer = setTimeout(() => {
+                            dragHideTimer = null;
+
+                            if (!tabbarTabs || draggedKeys.length === 0) {
+                                return;
+                            }
+
+                            const dragging = Array.from(tabbarTabs.querySelectorAll('.dragging'));
+                            dragging.forEach((item) => item.classList.add('tab-dragged-hidden'));
+
+                            if (dragging.length > 0) {
+                                showTabDragPreview();
+                                dragging[0].insertAdjacentElement('beforebegin', tabDragPreview);
+                                tabDragPreviewKey = `${dragging[0].dataset.tabKey || ''}:before`;
+                            }
+                        }, 0);
                     });
 
                     tab.addEventListener('dragend', (event) => {
                         tab.blur();
+                        clearTimeout(dragHideTimer);
+                        dragHideTimer = null;
                         tabbarTabs.querySelectorAll('.dragging').forEach((item) => item.classList.remove('dragging'));
                         tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+
+                        // A cancelled drag: expand the hidden tabs back into their old
+                        // slots. A successful drop already revealed them in place.
+                        if (!tabDragDropped) {
+                            tabbarTabs.querySelectorAll('.tab-dragged-hidden').forEach((item) => {
+                                item.classList.remove('tab-dragged-hidden');
+                                item.classList.remove('tab-drag-restore');
+                                void item.offsetWidth;
+                                item.classList.add('tab-drag-restore');
+                                item.addEventListener('animationend', () => item.classList.remove('tab-drag-restore'), { once: true });
+                            });
+                        }
+
+                        clearTabDragPreview();
+                        tabDragDropped = false;
 
                         const keys = draggedKeys.slice();
                         draggedKey = null;
@@ -2202,51 +2417,6 @@
                         }
                     });
 
-                    tab.addEventListener('dragover', (event) => {
-                        if (!draggedKeys.length || draggedKeys.includes(tab.dataset.tabKey)) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        const rect = tab.getBoundingClientRect();
-
-                        tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
-                        tab.classList.add(event.clientX > rect.left + rect.width / 2 ? 'drop-after' : 'drop-before');
-                    });
-
-                    tab.addEventListener('dragleave', () => tab.classList.remove('drop-before', 'drop-after'));
-
-                    tab.addEventListener('drop', async (event) => {
-                        event.preventDefault();
-
-                        const dragged = new Set(draggedKeys);
-                        const sources = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
-                            .filter((item) => dragged.has(item.dataset.tabKey));
-
-                        if (sources.length === 0 || sources.includes(tab)) {
-                            return;
-                        }
-
-                        const rect = tab.getBoundingClientRect();
-                        const after = event.clientX > rect.left + rect.width / 2;
-                        const fragment = document.createDocumentFragment();
-
-                        sources.forEach((source) => fragment.appendChild(source));
-
-                        const reference = after ? tab.nextSibling : tab;
-                        tab.parentNode.insertBefore(fragment, reference);
-                        tabbarTabs.querySelectorAll('.drop-before, .drop-after').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
-
-                        // Ease the moved tabs into their new positions.
-                        sources.forEach((source) => {
-                            source.classList.remove('tab-settle');
-                            void source.offsetWidth;
-                            source.classList.add('tab-settle');
-                            source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
-                        });
-
-                        await persistOrder();
-                    });
                 });
 
                 tabbarTabs?.querySelectorAll('[data-tab-close]').forEach((button) => {

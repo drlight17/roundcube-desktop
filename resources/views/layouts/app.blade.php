@@ -731,6 +731,28 @@
             box-shadow: 0 0 0 1px rgba(96, 165, 250, .3);
         }
         .tab.dragging { opacity: .45; }
+        /* A dragged tab collapses out of its old slot (ease-out) until it lands
+           at the drop target, or expands back if the drag is cancelled. */
+        .tab.tab-dragged-hidden {
+            pointer-events: none;
+            overflow: hidden;
+            animation: tab-drag-hide 180ms ease-out forwards;
+        }
+
+        @keyframes tab-drag-hide {
+            from { max-width: 230px; min-width: 88px; opacity: 1; }
+            to { max-width: 0; min-width: 0; width: 0; padding-left: 0; padding-right: 0; gap: 0; border-width: 0; opacity: 0; }
+        }
+
+        .tab.tab-drag-restore {
+            overflow: hidden;
+            animation: tab-drag-restore 180ms ease-out both;
+        }
+
+        @keyframes tab-drag-restore {
+            from { max-width: 0; min-width: 0; width: 0; padding-left: 0; padding-right: 0; gap: 0; border-width: 0; opacity: 0; }
+            to { opacity: 1; }
+        }
         .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
         .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 
