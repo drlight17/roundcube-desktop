@@ -279,7 +279,7 @@ class desktop_avatars extends rcube_plugin
         }
 
         $cache = $cacheDir . '/' . sha1('domain-v2|' . $domain);
-        $miss = $cache . '.miss';
+        $miss = $cache . '.miss3';
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
             $data = @file_get_contents($cache);

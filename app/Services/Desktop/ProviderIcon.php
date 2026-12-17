@@ -13,6 +13,8 @@ class ProviderIcon
 {
     private const CACHE_TTL = 86400;
 
+    private const DISCOVER_SECONDS = 25;
+
     /**
      * @return array{data: string, mime: string}
      */
@@ -205,7 +207,9 @@ class ProviderIcon
 
         $decoded = json_decode((string) @file_get_contents($file), true);
 
-        if (!is_array($decoded)) {
+        // A cached empty result (from an older or failed fetch) is not trusted;
+        // refetching can now find icons via redirects and fallbacks.
+        if (!is_array($decoded) || $decoded === []) {
             return null;
         }
 
@@ -304,144 +308,7 @@ class ProviderIcon
      */
     protected function discover(array $domains): array
     {
-        $urls = [];
-        $candidates = [];
-
-        foreach ($domains as $domain) {
-            if (!$this->validDomain($domain)) {
-                continue;
-            }
-
-            $base = 'https://' . $domain . '/';
-            $html = $this->download($base);
-
-            if ($html !== null && stripos($html, '<link') !== false) {
-                preg_match_all('/<link\b[^>]*>/i', $html, $tags);
-
-                foreach ($tags[0] as $tag) {
-                    if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
-                        continue;
-                    }
-
-                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
-                        $urls[] = $this->resolveUrl($base, $href[1]);
-                    }
-                }
-            }
-
-            foreach (['apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'favicon.png', 'favicon.ico'] as $path) {
-                $urls[] = $base . $path;
-            }
-        }
-
-        foreach (array_values(array_unique($urls)) as $url) {
-            $image = $this->fetchIcon($url);
-
-            if ($image !== null) {
-                $candidates[] = [
-                    'key' => sha1($url),
-                    'url' => $url,
-                    'mime' => $image['mime'],
-                    'data' => $image['data'],
-                ];
-            }
-        }
-
-        return $candidates;
-    }
-
-    /**
-     * @return array{data: string, mime: string}|null
-     */
-    protected function fetchIcon(string $url): ?array
-    {
-        if (!preg_match('#^https?://#i', $url)) {
-            return null;
-        }
-
-        $data = $this->download($url, 10);
-        $mime = is_string($data) ? $this->imageMime($data) : null;
-
-        return $data !== null && $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
-    }
-
-    protected function resolveUrl(string $base, string $href): string
-    {
-        if (preg_match('#^https?://#i', $href)) {
-            return $href;
-        }
-
-        if (str_starts_with($href, '//')) {
-            return 'https:' . $href;
-        }
-
-        $parts = parse_url($base);
-        $scheme = $parts['scheme'] ?? 'https';
-        $host = $parts['host'] ?? '';
-        $path = $parts['path'] ?? '/';
-
-        if (str_starts_with($href, '/')) {
-            return $scheme . '://' . $host . $href;
-        }
-
-        return $scheme . '://' . $host . rtrim(dirname($path), '/') . '/' . $href;
-    }
-
-    protected function download(string $url, int $timeout = 4): ?string
-    {
-        if (function_exists('curl_init')) {
-            $handle = curl_init($url);
-
-            curl_setopt_array($handle, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 3,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => $timeout,
-                CURLOPT_USERAGENT => 'Roundcube Desktop/0.1',
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-            ]);
-
-            $data = curl_exec($handle);
-            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-            curl_close($handle);
-
-            return is_string($data) && $status >= 200 && $status < 300 ? $data : null;
-        }
-
-        $context = stream_context_create([
-            'http' => ['timeout' => $timeout, 'follow_location' => 1, 'max_redirects' => 3, 'user_agent' => 'Roundcube Desktop/0.1'],
-            'https' => ['timeout' => $timeout, 'user_agent' => 'Roundcube Desktop/0.1'],
-        ]);
-
-        $data = @file_get_contents($url, false, $context);
-
-        return is_string($data) ? $data : null;
-    }
-
-    protected function imageMime(string $data): ?string
-    {
-        $trimmed = ltrim($data);
-
-        if (str_starts_with($trimmed, '<svg') || (str_starts_with($trimmed, '<?xml') && stripos($data, '<svg') !== false)) {
-            return 'image/svg+xml';
-        }
-
-        $info = @getimagesizefromstring($data);
-
-        if ($info === false) {
-            return null;
-        }
-
-        return match ($info[2]) {
-            IMAGETYPE_PNG => 'image/png',
-            IMAGETYPE_GIF => 'image/gif',
-            IMAGETYPE_JPEG => 'image/jpeg',
-            IMAGETYPE_ICO => 'image/x-icon',
-            IMAGETYPE_WEBP => 'image/webp',
-            default => null,
-        };
+        return app(\App\Services\Desktop\FaviconFinder::class)->discover($domains, microtime(true) + self::DISCOVER_SECONDS);
     }
 
     protected function cacheDir(): string

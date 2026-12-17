@@ -18,7 +18,9 @@ class FetchProviderIconsJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $timeout = 180;
+    public int $timeout = 45;
+
+    public int $tries = 1;
 
     public function __construct(public int $accountId) {}
 

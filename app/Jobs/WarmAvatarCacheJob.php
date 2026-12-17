@@ -164,31 +164,28 @@ class WarmAvatarCacheJob implements ShouldQueue
 
             $domain = strtolower(trim((string) @file_get_contents($marker)));
             $cache = $cacheDir . '/' . sha1('domain-v2|' . $domain);
-            $data = null;
 
-            if (preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain)) {
-                foreach ([
-                    'https://' . $domain . '/apple-touch-icon.png',
-                    'https://' . $domain . '/apple-touch-icon-precomposed.png',
-                    'https://' . $domain . '/favicon.ico',
-                ] as $url) {
-                    if (microtime(true) >= $deadline) {
-                        break;
-                    }
+            // The icon is already cached (a stale marker from an earlier cache
+            // version): just drop the marker.
+            if (is_file($cache) && filemtime($cache) > time() - 86400) {
+                @unlink($cache . '.miss3');
+                @unlink($marker);
+                $done++;
 
-                    $data = $this->download($url);
-
-                    if ($data !== null) {
-                        break;
-                    }
-                }
+                continue;
             }
 
-            if ($data !== null) {
-                $this->store($cache, $data);
-                @unlink($cache . '.miss');
+            $icon = null;
+
+            if (preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $domain) && microtime(true) < $deadline) {
+                $icon = app(\App\Services\Desktop\FaviconFinder::class)->first($domain, $deadline);
+            }
+
+            if ($icon !== null) {
+                $this->store($cache, $icon['data']);
+                @unlink($cache . '.miss3');
             } else {
-                @touch($cache . '.miss');
+                @touch($cache . '.miss3');
             }
 
             @unlink($marker);

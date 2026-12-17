@@ -231,7 +231,7 @@ class AvatarCache
 
         $dir = $tempDir . '/desktop-avatar-domains';
         $cache = $dir . '/' . sha1('domain-v2|' . $domain);
-        $miss = $cache . '.miss';
+        $miss = $cache . '.miss3';
 
         $icon = $this->readImage($cache);
 
@@ -251,24 +251,16 @@ class AvatarCache
             return null;
         }
 
-        foreach ([
-            'https://' . $domain . '/apple-touch-icon.png',
-            'https://' . $domain . '/apple-touch-icon-precomposed.png',
-            'https://' . $domain . '/favicon.ico',
-        ] as $url) {
-            $fetched = $this->fetchImage($url);
+        $icon = app(\App\Services\Desktop\FaviconFinder::class)->first($domain);
 
-            if ($fetched === null) {
-                continue;
-            }
-
+        if ($icon !== null) {
             @mkdir($dir, 0700, true);
             $tmp = $cache . '.' . bin2hex(random_bytes(4));
-            @file_put_contents($tmp, $fetched['data'], LOCK_EX);
+            @file_put_contents($tmp, $icon['data'], LOCK_EX);
             @rename($tmp, $cache);
             @unlink($miss);
 
-            return $fetched;
+            return ['data' => $icon['data'], 'mime' => $icon['mime']];
         }
 
         @mkdir($dir, 0700, true);
