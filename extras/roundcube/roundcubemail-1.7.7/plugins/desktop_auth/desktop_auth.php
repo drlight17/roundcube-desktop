@@ -241,13 +241,46 @@ class desktop_auth extends rcube_plugin
         }
 
         $delim = $this->rc->storage ? $this->rc->storage->get_hierarchy_delimiter() : '.';
-        $sent = (string) $this->rc->config->get('sent_mbox', 'Sent');
 
-        if ($sent === '') {
-            return false;
+        foreach ($this->sentFolderNames() as $sent) {
+            if ($sent !== '' && str_starts_with($mbox . $delim, $sent . $delim)) {
+                return true;
+            }
         }
 
-        return str_starts_with($mbox . $delim, $sent . $delim);
+        return false;
+    }
+
+    /**
+     * Configured Sent folder plus the server's SPECIAL-USE Sent folder (Gmail and
+     * others keep a localized name). Resolved once per session.
+     *
+     * @return array<int, string>
+     */
+    private function sentFolderNames(): array
+    {
+        $configured = (string) $this->rc->config->get('sent_mbox', 'Sent');
+        $key = 'desktop_sent_folders';
+
+        if (!isset($_SESSION[$key]) || !is_array($_SESSION[$key])) {
+            $detected = '';
+
+            try {
+                if ($this->rc->storage) {
+                    $specials = $this->rc->storage->get_special_folders(true);
+
+                    if (!empty($specials['sent'])) {
+                        $detected = (string) $specials['sent'];
+                    }
+                }
+            } catch (\Throwable) {
+                $detected = '';
+            }
+
+            $_SESSION[$key] = $detected !== '' ? [$detected] : [];
+        }
+
+        return array_values(array_unique(array_filter(array_merge([$configured], $_SESSION[$key]))));
     }
 
     /**

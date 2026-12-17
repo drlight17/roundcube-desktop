@@ -470,13 +470,47 @@ class desktop_avatars extends rcube_plugin
 
         $rcmail = rcmail::get_instance();
         $delim = $rcmail->storage ? $rcmail->storage->get_hierarchy_delimiter() : '.';
-        $sent = (string) $rcmail->config->get('sent_mbox', 'Sent');
 
-        if ($sent === '') {
-            return false;
+        foreach ($this->sentFolderNames($rcmail) as $sent) {
+            if ($sent !== '' && str_starts_with($mbox . $delim, $sent . $delim)) {
+                return true;
+            }
         }
 
-        return str_starts_with($mbox . $delim, $sent . $delim);
+        return false;
+    }
+
+    /**
+     * Configured Sent folder plus the server's SPECIAL-USE Sent folder (Gmail and
+     * others keep a localized name such as "[Gmail]/Отправленные"). Resolved once
+     * per session to avoid an IMAP LIST on every request.
+     *
+     * @return array<int, string>
+     */
+    private function sentFolderNames(object $rcmail): array
+    {
+        $configured = (string) $rcmail->config->get('sent_mbox', 'Sent');
+        $key = 'desktop_sent_folders';
+
+        if (!isset($_SESSION[$key]) || !is_array($_SESSION[$key])) {
+            $detected = '';
+
+            try {
+                if ($rcmail->storage) {
+                    $specials = $rcmail->storage->get_special_folders(true);
+
+                    if (!empty($specials['sent'])) {
+                        $detected = (string) $specials['sent'];
+                    }
+                }
+            } catch (\Throwable) {
+                $detected = '';
+            }
+
+            $_SESSION[$key] = $detected !== '' ? [$detected] : [];
+        }
+
+        return array_values(array_unique(array_filter(array_merge([$configured], $_SESSION[$key]))));
     }
 
     /**

@@ -24,35 +24,78 @@ class WarmAvatarCacheJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $timeout = 120;
+    // The queue worker enforces 60s; leave plenty of headroom. Items left over
+    // stay queued as markers and are picked up by the next watcher cycle.
+    public int $timeout = 45;
 
-    private const MAX_PER_RUN = 50;
+    public int $tries = 1;
+
+    private const MAX_PER_RUN = 20;
+
+    private const MAX_SECONDS = 15;
+
+    private const DOWNLOAD_TIMEOUT = 3;
 
     public function handle(AppPaths $paths): void
     {
         $budget = self::MAX_PER_RUN;
+        $deadline = microtime(true) + self::MAX_SECONDS;
+        $previousSocketTimeout = ini_set('default_socket_timeout', (string) self::DOWNLOAD_TIMEOUT);
 
-        Account::query()->get()->each(function (Account $account) use ($paths, &$budget) {
-            if ($budget <= 0) {
-                return;
+        try {
+            $accounts = Account::query()->get()->all();
+
+            // Round-robin across accounts: one marker per account per round, so a
+            // busy account cannot starve the others while the budget lasts.
+            while ($accounts !== [] && $budget > 0 && microtime(true) < $deadline) {
+                $progressed = false;
+
+                foreach ($accounts as $account) {
+                    if ($budget <= 0 || microtime(true) >= $deadline) {
+                        break;
+                    }
+
+                    $tempDir = $paths->accountTempDir($account);
+                    $used = $this->drainLdap($tempDir . '/ldap-photos', 1, $deadline);
+
+                    if ($used === 0) {
+                        $used = $this->drainUrls($tempDir . '/desktop-avatars/wanted', $tempDir . '/desktop-avatars', 1, $deadline);
+                    }
+
+                    if ($used === 0) {
+                        $used = $this->drainDomains($tempDir . '/desktop-avatar-domains/wanted', $tempDir . '/desktop-avatar-domains', 1, $deadline);
+                    }
+
+                    if ($used > 0) {
+                        $budget -= $used;
+                        $progressed = true;
+                    }
+                }
+
+                if (!$progressed) {
+                    break;
+                }
             }
-
-            $tempDir = $paths->accountTempDir($account);
-            $budget -= $this->drainLdap($tempDir . '/ldap-photos', $budget);
-            $budget -= $this->drainUrls($tempDir . '/desktop-avatars/wanted', $tempDir . '/desktop-avatars', $budget);
-            $budget -= $this->drainDomains($tempDir . '/desktop-avatar-domains/wanted', $tempDir . '/desktop-avatar-domains', $budget);
-        });
+        } finally {
+            if ($previousSocketTimeout !== false) {
+                ini_set('default_socket_timeout', (string) $previousSocketTimeout);
+            }
+        }
     }
 
     /**
      * Look up each queued address in the LDAP address books. The result (photo
      * or a miss) is stored where the request path reads it.
      */
-    protected function drainLdap(string $dir, int $budget): int
+    protected function drainLdap(string $dir, int $budget, float $deadline): int
     {
         $done = 0;
 
         foreach ($this->markers($dir . '/wanted', $budget) as $marker) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+
             $email = strtolower(trim((string) @file_get_contents($marker)));
             $photo = null;
 
@@ -82,11 +125,15 @@ class WarmAvatarCacheJob implements ShouldQueue
     /**
      * Fetch each queued photo URL and cache it under sha1(url), like the plugins.
      */
-    protected function drainUrls(string $wanted, string $cacheDir, int $budget): int
+    protected function drainUrls(string $wanted, string $cacheDir, int $budget, float $deadline): int
     {
         $done = 0;
 
         foreach ($this->markers($wanted, $budget) as $marker) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+
             $url = trim((string) @file_get_contents($marker));
             $data = $url !== '' && preg_match('#^https?://#i', $url) ? $this->download($url) : null;
 
@@ -106,11 +153,15 @@ class WarmAvatarCacheJob implements ShouldQueue
     /**
      * Fetch the site icon of each queued domain, in the same order the plugins use.
      */
-    protected function drainDomains(string $wanted, string $cacheDir, int $budget): int
+    protected function drainDomains(string $wanted, string $cacheDir, int $budget, float $deadline): int
     {
         $done = 0;
 
         foreach ($this->markers($wanted, $budget) as $marker) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+
             $domain = strtolower(trim((string) @file_get_contents($marker)));
             $cache = $cacheDir . '/' . sha1('domain-v2|' . $domain);
             $data = null;
@@ -121,6 +172,10 @@ class WarmAvatarCacheJob implements ShouldQueue
                     'https://' . $domain . '/apple-touch-icon-precomposed.png',
                     'https://' . $domain . '/favicon.ico',
                 ] as $url) {
+                    if (microtime(true) >= $deadline) {
+                        break;
+                    }
+
                     $data = $this->download($url);
 
                     if ($data !== null) {
@@ -168,7 +223,7 @@ class WarmAvatarCacheJob implements ShouldQueue
     {
         try {
             $context = stream_context_create([
-                'http' => ['timeout' => 5, 'follow_location' => 1, 'max_redirects' => 3, 'ignore_errors' => true, 'user_agent' => 'Roundcube Desktop/0.1'],
+                'http' => ['timeout' => self::DOWNLOAD_TIMEOUT, 'follow_location' => 1, 'max_redirects' => 3, 'ignore_errors' => true, 'user_agent' => 'Roundcube Desktop/0.1'],
                 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
             ]);
 
