@@ -86,6 +86,10 @@ class AccountController extends Controller
 
         $this->afterSave($account, $server);
 
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.flash.account_updated')]);
+        }
+
         $target = $request->input('return') === 'settings'
             ? route('desktop.settings')
             : route('desktop.account', ['account' => $account]);
@@ -101,6 +105,10 @@ class AccountController extends Controller
         $account->forceFill(['exclude_from_unread' => $request->boolean('exclude_from_unread')])->save();
 
         app(\App\Services\Desktop\TrayManager::class)->refreshFromAccounts();
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.flash.settings_saved')]);
+        }
 
         $target = $request->input('return') === 'settings'
             ? route('desktop.settings')

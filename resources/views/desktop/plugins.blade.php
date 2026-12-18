@@ -11,21 +11,7 @@
             <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
 
-        @if (session('status'))
-            <div class="alert success">{{ session('status') }}</div>
-        @endif
-
-        @if ($errors->any())
-            <div class="alert error">
-                <ul>
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
-        <form method="POST" action="{{ route('desktop.settings.plugins.update') }}">
+        <form method="POST" action="{{ route('desktop.settings.plugins.update') }}" data-autosave>
             @csrf
 
             <div class="panel">
@@ -266,7 +252,6 @@
             </div>
 
             <div class="actions">
-                <button type="submit" class="btn primary">{{ __('app.save') }}</button>
                 <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
             </div>
         </form>

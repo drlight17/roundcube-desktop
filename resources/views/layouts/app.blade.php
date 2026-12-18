@@ -1440,6 +1440,70 @@
         .app-dialog-panel h2 { margin: 0 0 8px; font-size: 18px; }
         .app-dialog-panel p { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
         .app-dialog-panel .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+        /* Draggable semitransparent notification stack (like the avatar progress bar). */
+        .app-notifications {
+            position: fixed;
+            z-index: 25000;
+            width: min(380px, calc(100vw - 24px));
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            opacity: .5;
+            transition: opacity .15s ease;
+        }
+
+        .app-notifications[hidden] { display: none; }
+        .app-notifications:hover,
+        .app-notifications.dragging { opacity: 1; cursor: grabbing; }
+
+        .app-notification {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(96, 165, 250, .45);
+            background: rgba(16, 26, 44, .96);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.4;
+            animation: app-notification-in .2s ease-out;
+        }
+
+        .app-notification.success { border-color: rgba(34, 197, 94, .55); }
+        .app-notification.error { border-color: rgba(239, 68, 68, .65); }
+        .app-notification.warning { border-color: rgba(245, 158, 11, .6); }
+        .app-notification-message { flex: 1; white-space: pre-line; word-break: break-word; }
+        .app-notification-close {
+            border: 0;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            padding: 0 2px;
+        }
+        .app-notification-close:hover { color: var(--text); }
+
+        @keyframes app-notification-in {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        html[data-theme="light"] .app-notification {
+            background: rgba(255, 255, 255, .97);
+            border-color: rgba(37, 99, 235, .35);
+            box-shadow: 0 12px 32px rgba(30, 64, 175, .18);
+            color: var(--text);
+        }
+        html[data-theme="light"] .app-notification.success { border-color: rgba(21, 128, 61, .5); }
+        html[data-theme="light"] .app-notification.error { border-color: rgba(220, 38, 38, .55); }
+        html[data-theme="light"] .app-notification.warning { border-color: rgba(180, 83, 9, .5); }
 </style>
 </head>
 <body>
@@ -1497,6 +1561,288 @@
             })();
         </script>
     @endif
+
+    @php
+        $initialNotifications = [];
+
+        if (session('status')) {
+            $initialNotifications[] = ['type' => 'success', 'message' => (string) session('status')];
+        }
+
+        if (session('roundcube_warning')) {
+            $initialNotifications[] = ['type' => 'warning', 'message' => (string) session('roundcube_warning')];
+        }
+
+        if (isset($errors) && $errors instanceof \Illuminate\Support\ViewErrorBag && $errors->any()) {
+            $initialNotifications[] = ['type' => 'error', 'message' => $errors->all()];
+        }
+
+        $notificationPosRaw = \App\Models\Setting::get('notification_position');
+        $notificationPos = is_string($notificationPosRaw) && $notificationPosRaw !== '' ? json_decode($notificationPosRaw, true) : null;
+
+        if (!is_array($notificationPos) || !isset($notificationPos['left'], $notificationPos['top'])) {
+            $notificationPos = null;
+        }
+    @endphp
+
+    <div id="app-notifications" class="app-notifications" hidden aria-live="polite"></div>
+
+    <script>
+        (() => {
+            const container = document.getElementById('app-notifications');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            const saveUrl = @json(route('desktop.notifications.position'));
+            const labels = { close: @json(__('app.cancel')) };
+            let position = @json($notificationPos);
+            let drag = null;
+            let current = position;
+
+            const clampPosition = (left, top) => {
+                const width = container?.offsetWidth || 380;
+                const height = container?.offsetHeight || 70;
+
+                return {
+                    left: Math.max(4, Math.min(left, Math.max(4, window.innerWidth - width - 4))),
+                    top: Math.max(4, Math.min(top, Math.max(4, window.innerHeight - height - 4))),
+                };
+            };
+
+            const applyPosition = (saved) => {
+                if (!container) {
+                    return;
+                }
+
+                let next;
+
+                if (saved && Number.isFinite(Number(saved.left)) && Number.isFinite(Number(saved.top))) {
+                    next = clampPosition(Number(saved.left), Number(saved.top));
+                } else {
+                    const width = container.offsetWidth || 380;
+                    const height = container.offsetHeight || 70;
+                    next = clampPosition(window.innerWidth - width - 16, window.innerHeight - height - 16);
+                }
+
+                container.style.left = `${next.left}px`;
+                container.style.top = `${next.top}px`;
+                current = next;
+            };
+
+            const removeItem = (item) => {
+                clearTimeout(item.__timer);
+                item.remove();
+
+                if (container && container.children.length === 0) {
+                    container.hidden = true;
+                }
+            };
+
+            const addItem = (message, type, options = {}) => {
+                if (!container) {
+                    return;
+                }
+
+                const item = document.createElement('div');
+                item.className = `app-notification ${type || 'success'}`;
+                const text = document.createElement('div');
+                text.className = 'app-notification-message';
+                text.textContent = String(message ?? '');
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'app-notification-close';
+                close.setAttribute('aria-label', labels.close);
+                close.textContent = '×';
+                close.addEventListener('pointerdown', (event) => event.stopPropagation());
+                close.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    removeItem(item);
+                });
+                item.append(text, close);
+
+                const wasHidden = container.hidden;
+                container.appendChild(item);
+                container.hidden = false;
+
+                if (wasHidden) {
+                    applyPosition(position);
+                }
+
+                const timeout = options.timeout ?? (type === 'error' ? 10000 : 6000);
+                item.__timer = setTimeout(() => removeItem(item), timeout);
+                item.addEventListener('mouseenter', () => clearTimeout(item.__timer));
+                item.addEventListener('mouseleave', () => {
+                    item.__timer = setTimeout(() => removeItem(item), 2500);
+                });
+            };
+
+            window.AppNotify = (message, type = 'success', options = {}) => {
+                const messages = Array.isArray(message) ? message : [message];
+
+                messages
+                    .map((value) => String(value ?? '').trim())
+                    .filter((value) => value !== '')
+                    .forEach((value) => addItem(value, type, options));
+            };
+
+            container?.addEventListener('pointerdown', (event) => {
+                if (event.target?.closest?.('.app-notification-close')) {
+                    return;
+                }
+
+                if (event.pointerType !== 'touch' && event.button !== 0) {
+                    return;
+                }
+
+                const rect = container.getBoundingClientRect();
+                drag = {
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    left: rect.left,
+                    top: rect.top,
+                };
+                container.classList.add('dragging');
+                container.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
+
+            container?.addEventListener('pointermove', (event) => {
+                if (!drag) {
+                    return;
+                }
+
+                const next = clampPosition(drag.left + (event.clientX - drag.startX), drag.top + (event.clientY - drag.startY));
+                container.style.left = `${next.left}px`;
+                container.style.top = `${next.top}px`;
+                current = next;
+            });
+
+            const finishDrag = () => {
+                if (!drag) {
+                    return;
+                }
+
+                try {
+                    container.releasePointerCapture(drag.pointerId);
+                } catch (error) {
+                    // Pointer capture is optional.
+                }
+
+                drag = null;
+                container.classList.remove('dragging');
+                const rect = container.getBoundingClientRect();
+                const next = { left: Math.round(rect.left), top: Math.round(rect.top) };
+                position = next;
+                current = next;
+
+                fetch(saveUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify(next),
+                }).catch(() => {});
+            };
+
+            container?.addEventListener('pointerup', finishDrag);
+            container?.addEventListener('pointercancel', finishDrag);
+
+            window.addEventListener('resize', () => {
+                if (container && !container.hidden) {
+                    applyPosition(current || position);
+                }
+            });
+
+            (window.__initialNotifications || @json($initialNotifications)).forEach((entry) => {
+                if (entry && entry.message !== undefined) {
+                    window.AppNotify(entry.message, entry.type || 'success');
+                }
+            });
+        })();
+    </script>
+
+    <script>
+        (() => {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            const timers = new WeakMap();
+            const states = new WeakMap();
+            const failedMessage = @json(__('app.flash.save_failed'));
+            const savedMessage = @json(__('app.flash.settings_saved'));
+
+            const scheduleSave = (form, delay = 300) => {
+                clearTimeout(timers.get(form));
+                timers.set(form, setTimeout(() => saveForm(form), delay));
+            };
+
+            const saveForm = async (form) => {
+                const currentState = states.get(form);
+
+                if (currentState?.busy) {
+                    currentState.dirty = true;
+
+                    return;
+                }
+
+                const state = { busy: true, dirty: false };
+                states.set(form, state);
+
+                try {
+                    const body = new FormData(form);
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body,
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (response.ok) {
+                        window.AppNotify?.(data?.message || savedMessage, 'success');
+                    } else if (response.status === 422) {
+                        const errors = data?.errors ? Object.values(data.errors).flat() : null;
+                        window.AppNotify?.(errors && errors.length ? errors : (data?.message || failedMessage), 'error');
+                    } else {
+                        window.AppNotify?.(data?.message || failedMessage, 'error');
+                    }
+                } catch (error) {
+                    window.AppNotify?.(failedMessage, 'error');
+                } finally {
+                    state.busy = false;
+
+                    if (state.dirty) {
+                        state.dirty = false;
+                        scheduleSave(form, 150);
+                    }
+                }
+            };
+
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+
+                if (!target || typeof target.matches !== 'function' || target.matches('button, input[type="button"], input[type="submit"]')) {
+                    return;
+                }
+
+                const form = target.form || (target.closest ? target.closest('form') : null);
+
+                if (!form || !form.matches('form[data-autosave]')) {
+                    return;
+                }
+
+                if (form.dataset.autosave === 'reload') {
+                    if (typeof form.requestSubmit === 'function') {
+                        form.requestSubmit();
+                    } else {
+                        form.submit();
+                    }
+
+                    return;
+                }
+
+                scheduleSave(form, target.type === 'checkbox' || target.tagName === 'SELECT' ? 150 : 350);
+            });
+        })();
+    </script>
 
     @yield('content')
     @stack('scripts')

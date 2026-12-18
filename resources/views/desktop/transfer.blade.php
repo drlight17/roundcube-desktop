@@ -10,14 +10,6 @@
             <a class="btn small" href="{{ $returnTo === 'setup' ? route('desktop.setup') : route('desktop.settings') }}">{{ __('app.ldap.back') }}</a>
         </div>
 
-        @if (session('status'))
-            <div class="alert success">{{ session('status') }}</div>
-        @endif
-
-        @if ($errors->any())
-            <div class="alert error"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
-        @endif
-
         @if ($returnTo !== 'setup')
         <div class="panel">
             <h1>{{ __('app.transfer.export_title') }}</h1>

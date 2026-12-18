@@ -66,6 +66,7 @@ Route::post('/settings/reset', [SettingsController::class, 'resetApplication'])-
 Route::post('/settings/avatars/clear', [SettingsController::class, 'clearAvatarCache'])->name('desktop.settings.avatars.clear');
 Route::post('/avatar-progress/position', [ShellController::class, 'saveAvatarProgressPosition'])->name('desktop.avatar_progress.position');
 Route::post('/settings/open-log', [SettingsController::class, 'openLog'])->name('desktop.settings.open_log');
+Route::post('/notifications/position', [SettingsController::class, 'saveNotificationPosition'])->name('desktop.notifications.position');
 Route::post('/settings/accounts/reorder', [SettingsController::class, 'reorderAccounts'])->name('desktop.settings.accounts.reorder');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
 

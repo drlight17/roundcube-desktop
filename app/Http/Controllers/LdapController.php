@@ -62,6 +62,10 @@ class LdapController extends Controller
 
         $this->saveFromRequest($request, $id);
 
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.ldap.saved')]);
+        }
+
         return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.saved'));
     }
 
@@ -130,7 +134,7 @@ class LdapController extends Controller
         $this->ldap->reorder($data['ids']);
         $this->applyToAccounts();
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'message' => __('app.ldap.saved')]);
     }
 
     protected function saveFromRequest(Request $request, ?string $id): string

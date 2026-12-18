@@ -10,19 +10,15 @@
             <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.ldap.back') }}</a>
         </div>
 
-        @if (session('status'))
-            <div class="alert success">{{ session('status') }}</div>
-        @endif
-
         @if (empty($available))
-            <div class="alert warning">{{ __('app.settings_page.ldap_no_ext') }}</div>
+            <script>window.AppNotify?.(@json(__('app.settings_page.ldap_no_ext')), 'warning');</script>
         @endif
 
         <div class="panel">
             <h1>{{ __('app.ldap.truststore_title') }}</h1>
             <p class="small muted">{{ __('app.ldap.truststore_help') }}</p>
 
-            <form method="POST" enctype="multipart/form-data" action="{{ route('desktop.ldap.truststore') }}" id="ldap-truststore-form">
+            <form method="POST" enctype="multipart/form-data" action="{{ route('desktop.ldap.truststore') }}" id="ldap-truststore-form" data-autosave="reload">
                 @csrf
                 <label class="check">
                     <input type="hidden" name="ignore_ssl" value="0">
@@ -32,10 +28,6 @@
 
                 <div class="field" id="ldap-ca-field" @if($ignoreSsl) style="opacity:.5" @endif>
                     <input type="file" name="ca_files[]" multiple accept=".pem,.crt,.cer,application/x-pem-file,application/x-x509-ca-cert" id="ldap-ca-input" @disabled($ignoreSsl)>
-                </div>
-
-                <div class="actions" style="margin-top:10px">
-                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
                 </div>
             </form>
 
@@ -146,7 +138,14 @@
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: JSON.stringify({ ids }),
-                    }).catch(() => {});
+                    })
+                        .then((response) => (response.ok ? response.json() : null))
+                        .then((data) => {
+                            if (data?.message) {
+                                window.AppNotify?.(data.message, 'success');
+                            }
+                        })
+                        .catch(() => {});
                 };
 
                 if (!list) {

@@ -185,6 +185,10 @@ class SettingsController extends Controller
             app(RoundcubeServer::class)->stop($account);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.plugins.saved')]);
+        }
+
         return back()->with('status', __('app.plugins.saved'));
     }
 
@@ -268,6 +272,10 @@ class SettingsController extends Controller
         $tray->refreshFromAccounts();
         PollAccountsJob::dispatch();
 
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.flash.settings_saved')]);
+        }
+
         return back()->with('status', __('app.flash.settings_saved'));
     }
 
@@ -297,7 +305,7 @@ class SettingsController extends Controller
             // Tray refresh is best effort.
         }
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'message' => __('app.flash.settings_saved')]);
     }
 
     /**
@@ -394,6 +402,21 @@ class SettingsController extends Controller
         }
 
         return back()->with('status', __('app.flash.avatars_cache_cleared', ['count' => (int) ($result['tabs'] ?? 0)]));
+    }
+
+    public function saveNotificationPosition(Request $request)
+    {
+        $data = $request->validate([
+            'left' => ['required', 'numeric'],
+            'top' => ['required', 'numeric'],
+        ]);
+
+        Setting::set('notification_position', json_encode([
+            'left' => round((float) $data['left'], 1),
+            'top' => round((float) $data['top'], 1),
+        ]));
+
+        return response()->noContent();
     }
 
     public function openLog()

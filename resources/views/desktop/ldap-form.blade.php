@@ -10,16 +10,12 @@
             <a class="btn small" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.back') }}</a>
         </div>
 
-        @if ($errors->any())
-            <div class="alert error"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
-        @endif
-
         @if (empty($available))
-            <div class="alert warning">{{ __('app.settings_page.ldap_no_ext') }}</div>
+            <script>window.AppNotify?.(@json(__('app.settings_page.ldap_no_ext')), 'warning');</script>
         @endif
 
         <div class="panel">
-            <form method="POST" enctype="multipart/form-data" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}">
+            <form method="POST" enctype="multipart/form-data" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}"@if (! empty($book['id'])) data-autosave @endif>
                 @csrf
                 <label class="check">
                     <input type="hidden" name="enabled" value="0">
@@ -83,7 +79,9 @@
                 <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
                 <div id="ldap-test-result" class="small" style="margin-top:10px"></div>
                 <div class="actions">
-                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
+                    @if (empty($book['id']))
+                        <button type="submit" class="btn primary">{{ __('app.ldap.add') }}</button>
+                    @endif
                     <button type="button" class="btn" id="ldap-test-button">{{ __('app.ldap.test_button') }}</button>
                     <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.cancel') }}</a>
                 </div>

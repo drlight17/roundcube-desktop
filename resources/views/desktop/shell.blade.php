@@ -84,14 +84,6 @@
                 </details>
             </header>
 
-            @if (session('status'))
-                <div class="alert success">{{ session('status') }}</div>
-            @endif
-
-            @if (session('roundcube_warning'))
-                <div class="alert warning">{{ session('roundcube_warning') }}</div>
-            @endif
-
             <div class="webmail">
                 <iframe
                     id="webmail"

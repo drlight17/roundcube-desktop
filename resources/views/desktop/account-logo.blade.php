@@ -10,25 +10,15 @@
             <a class="btn small" href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
         </div>
 
-        @if ($errors->any())
-            <div class="alert error">
-                <ul>
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
         <div class="panel">
             <h1>{{ __('app.account_logo.title') }}</h1>
             <p>{{ __('app.account_logo.intro', ['account' => $account->name]) }}</p>
 
             @if (! \App\Models\Setting::bool('provider_icon', true))
-                <div class="alert warning">{{ __('app.account_logo.provider_off') }}</div>
+                <script>window.AppNotify?.(@json(__('app.account_logo.provider_off')), 'warning');</script>
             @endif
 
-            <form method="POST" action="{{ route('desktop.accounts.logo.update', ['account' => $account]) }}">
+            <form method="POST" action="{{ route('desktop.accounts.logo.update', ['account' => $account]) }}" data-autosave>
                 @csrf
 
                 <div class="logo-grid">
@@ -49,7 +39,7 @@
                 </div>
 
                 @if ($candidates === [])
-                    <div class="alert warning">{{ __('app.account_logo.empty') }}</div>
+                    <script>window.AppNotify?.(@json(__('app.account_logo.empty')), 'warning');</script>
                 @endif
 
                 <button type="submit" class="btn small account-logo-refresh" form="account-logo-refresh">{{ __('app.account_logo.refresh_icons') }}</button>
@@ -77,11 +67,10 @@
                         })();
                     </script>
                 @else
-                    <div class="alert warning">{{ __('app.account_color.disabled') }}</div>
+                    <script>window.AppNotify?.(@json(__('app.account_color.disabled')), 'warning');</script>
                 @endif
 
                 <div class="actions">
-                    <button type="submit" class="btn primary">{{ __('app.save') }}</button>
                     <a class="btn" href="{{ route('desktop.settings') }}">{{ __('app.cancel') }}</a>
                 </div>
             </form>

@@ -12,20 +12,6 @@
             <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
 
-        @if (session('status'))
-            <div class="alert success">{{ session('status') }}</div>
-        @endif
-
-        @if ($errors->any())
-            <div class="alert error">
-                <ul>
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
         <div class="panel">
             <div class="row" style="margin-bottom:14px">
                 <div class="grow">
@@ -67,12 +53,12 @@
                             @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
                         >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
 
-                        <form method="POST" action="{{ route('desktop.accounts.exclude_unread', ['account' => $account]) }}" class="account-exclude">
+                        <form method="POST" action="{{ route('desktop.accounts.exclude_unread', ['account' => $account]) }}" class="account-exclude" data-autosave>
                             @csrf
                             <input type="hidden" name="return" value="settings">
                             <label class="check" title="{{ __('app.setup.exclude_from_unread_help') }}">
                                 <input type="hidden" name="exclude_from_unread" value="0">
-                                <input type="checkbox" name="exclude_from_unread" value="1" @checked($account->exclude_from_unread) onchange="this.form.submit()">
+                                <input type="checkbox" name="exclude_from_unread" value="1" @checked($account->exclude_from_unread)>
                                 {{ __('app.settings_page.exclude_unread') }}
                             </label>
                         </form>
@@ -87,7 +73,7 @@
                         </form>
                     </div>
                 @empty
-                    <div class="alert warning">{{ __('app.settings_page.no_accounts') }}</div>
+                    <script>window.AppNotify?.(@json(__('app.settings_page.no_accounts')), 'warning');</script>
                 @endforelse
             </div>
 
@@ -112,14 +98,10 @@
                     {{ __('app.settings_page.account_colors_mailbox') }}
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_mailbox_help') }}</p>
-
-                <div class="actions" style="margin-top:12px">
-                    <button type="submit" form="settings-form" class="btn small">{{ __('app.save_preferences') }}</button>
-                </div>
             </div>
         </div>
 
-        <form method="POST" action="{{ route('desktop.settings.update') }}" id="settings-form">
+        <form method="POST" action="{{ route('desktop.settings.update') }}" id="settings-form" data-autosave>
             @csrf
 
             <div class="panel">
@@ -258,9 +240,6 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.test_notification_button_help') }}</p>
             </div>
 
-            <div class="actions">
-                <button type="submit" class="btn primary">{{ __('app.save_preferences') }}</button>
-            </div>
         </form>
 
         <div class="panel">
@@ -411,7 +390,14 @@
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: JSON.stringify({ ids }),
-                    }).catch(() => {});
+                    })
+                        .then((response) => (response.ok ? response.json() : null))
+                        .then((data) => {
+                            if (data?.message) {
+                                window.AppNotify?.(data.message, 'success');
+                            }
+                        })
+                        .catch(() => {});
                 };
 
                 rows.forEach((row) => {

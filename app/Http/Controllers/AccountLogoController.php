@@ -114,6 +114,13 @@ class AccountLogoController extends Controller
             $valid = collect($icons->candidates($account))->contains(fn ($candidate) => $candidate['key'] === $key);
 
             if (!$valid) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'That icon is no longer available.',
+                        'errors' => ['provider_icon' => ['That icon is no longer available.']],
+                    ], 422);
+                }
+
                 return back()->withErrors(['provider_icon' => 'That icon is no longer available.']);
             }
         }
@@ -122,6 +129,10 @@ class AccountLogoController extends Controller
             'provider_icon' => $key !== '' ? $key : null,
             'color' => isset($data['color']) && $data['color'] !== '' ? strtolower($data['color']) : $account->color,
         ])->save();
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.account_logo.saved')]);
+        }
 
         return redirect()
             ->route('desktop.settings')

@@ -205,6 +205,7 @@ return [
         'account_added' => 'Account added.',
         'account_updated' => 'Account updated.',
         'account_removed' => 'Account removed.',
+        'save_failed' => 'Could not save changes.',
         'settings_saved' => 'Settings saved.',
         'avatars_cache_cleared' => 'Avatar cache cleared. Rebuilding avatars in the background (:count tabs queued).',
         'avatars_cache_failed' => 'Could not clear the avatar cache.',

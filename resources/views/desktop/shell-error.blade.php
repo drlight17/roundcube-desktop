@@ -14,7 +14,7 @@
             <h1>{{ __('app.error.title') }}</h1>
             <p>{{ __('app.error.intro') }} <strong>{{ $account->name }}</strong>.</p>
 
-            <div class="alert error mono small">{{ $message }}</div>
+            <script>window.AppNotify?.(@json($message), 'error');</script>
 
             <p class="small">{{ __('app.error.help') }}</p>
 

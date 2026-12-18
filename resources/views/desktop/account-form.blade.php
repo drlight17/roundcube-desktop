@@ -22,21 +22,6 @@
                 {{ $isEdit ? __('app.setup.intro_edit') : __('app.setup.intro_add') }}
             </p>
 
-            @if ($errors->any())
-                <div class="alert error">
-                    <strong>{{ __('app.setup.fix_errors') }}</strong>
-                    <ul>
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-
-            @if (session('roundcube_warning'))
-                <div class="alert warning">{{ session('roundcube_warning') }}</div>
-            @endif
-
             <div class="steps">
                 <div class="step-dot active" data-dot="0">{{ __('app.setup.step_account') }}</div>
                 <div class="step-dot" data-dot="1">{{ __('app.setup.step_imap') }}</div>
@@ -44,7 +29,7 @@
                 <div class="step-dot" data-dot="3">{{ __('app.setup.step_review') }}</div>
             </div>
 
-            <form id="account-form" method="POST" action="{{ $action }}">
+            <form id="account-form" method="POST" action="{{ $action }}"@if ($isEdit) data-autosave @endif>
                 @csrf
                 @if ($method !== 'POST')
                     @method($method)
@@ -187,7 +172,9 @@
                 <div class="actions">
                     <button type="button" class="btn ghost" data-back hidden>{{ __('app.setup.back') }}</button>
                     <button type="button" class="btn primary" data-next>{{ __('app.setup.next') }}</button>
-                    <button type="submit" class="btn primary" data-save hidden>{{ $isEdit ? __('app.save_changes') : __('app.add_account') }}</button>
+                    @if (! $isEdit)
+                        <button type="submit" class="btn primary" data-save hidden>{{ __('app.add_account') }}</button>
+                    @endif
                 </div>
             </form>
         </div>
@@ -216,7 +203,9 @@
 
                 backButton.hidden = current === 0;
                 nextButton.hidden = current === steps.length - 1;
-                saveButton.hidden = current !== steps.length - 1;
+                if (saveButton) {
+                    saveButton.hidden = current !== steps.length - 1;
+                }
 
                 if (current === steps.length - 1) {
                     updateSummary();
@@ -295,6 +284,10 @@
             });
 
             form.addEventListener('submit', (event) => {
+                if (form.hasAttribute('data-autosave')) {
+                    return;
+                }
+
                 if (!tested.imap || !tested.smtp) {
                     event.preventDefault();
                     showStep(!tested.imap ? 1 : 2);
