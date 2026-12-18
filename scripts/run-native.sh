@@ -20,6 +20,31 @@ if [ ! -d "$ELECTRON_DIR" ]; then
     fail "NativePHP Electron sources are missing. Run ./scripts/prepare.sh first."
 fi
 
+# If the development app is already running, switch to it (focus + notification
+# dialog) instead of starting a second electron-vite watcher, which would
+# overwrite the shared out/ bundle and restart/close the first Electron window.
+if pgrep -f "node_modules/electron/dist/electron \\.$" >/dev/null 2>&1; then
+    info "Roundcube Desktop is already running. Switching to the existing window."
+
+    if [ -x "$ELECTRON_DIR/node_modules/.bin/electron" ]; then
+        (
+            cd "$ELECTRON_DIR" && ./node_modules/.bin/electron . >/dev/null 2>&1
+        ) &
+        trigger_pid=$!
+
+        # The second Electron exits on its own after notifying the primary
+        # instance; kill it if it somehow lingers.
+        for _ in 1 2 3 4 5; do
+            kill -0 "$trigger_pid" 2>/dev/null || break
+            sleep 1
+        done
+
+        kill "$trigger_pid" 2>/dev/null || true
+    fi
+
+    exit 0
+fi
+
 # The dev script runs electron-vite and php.js; both need the electron deps.
 if [ ! -x "$ELECTRON_DIR/node_modules/.bin/electron-vite" ] || [ ! -d "$ELECTRON_DIR/node_modules/cross-env" ]; then
     info "Installing Electron dependencies (first run)"

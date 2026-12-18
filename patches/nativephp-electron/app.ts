@@ -1,5 +1,5 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
-import { app, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
 
@@ -7,6 +7,61 @@ import mergePreferences from '../webPreferences.js';
 app.setName('Roundcube Desktop');
 if (process.platform === 'win32') {
     app.setAppUserModelId('com.roundcube.desktop');
+}
+
+
+// A second launch switches to the existing instance instead of starting another
+// copy of the app and its background workers.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+    app.exit(0);
+    process.exit(0);
+} else {
+    app.on('second-instance', () => {
+        const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
+        const mainWindow = windows.find((window) => window.isVisible()) || windows[0] || null;
+
+        if (mainWindow) {
+            if (mainWindow.isMinimized()) {
+                mainWindow.restore();
+            }
+
+            if (!mainWindow.isVisible()) {
+                mainWindow.show();
+            }
+
+            mainWindow.focus();
+        }
+
+        try {
+            if (process.platform === 'darwin') {
+                app.show();
+            }
+        } catch (error) {
+            // app.show() is platform specific.
+        }
+
+        const russian = String(app.getLocale() || '').toLowerCase().startsWith('ru');
+        const options = {
+            type: 'info' as const,
+            title: 'Roundcube Desktop',
+            message: russian ? 'Roundcube Desktop уже запущен' : 'Roundcube Desktop is already running',
+            detail: russian ? 'Переключено на уже открытое окно приложения.' : 'Switched to the existing application window.',
+            buttons: ['OK'],
+            noLink: true,
+        };
+
+        try {
+            const result = mainWindow
+                ? dialog.showMessageBox(mainWindow, options)
+                : dialog.showMessageBox(options);
+
+            result.catch(() => {});
+        } catch (error) {
+            // The dialog is a best-effort notification.
+        }
+    });
 }
 
 // The application menu is removed, so register the platform quit shortcuts on
