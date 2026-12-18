@@ -46,10 +46,15 @@ class AppLocale
     {
         $candidates = [];
 
-        try {
-            $candidates[] = \Native\Desktop\Facades\App::getLocale();
-        } catch (Throwable) {
-            // Not available outside the desktop runtime.
+        // Never call the Electron API while running an artisan command: startup
+        // commands like `artisan optimize` are executed with spawnSync from the
+        // Electron main thread, so an HTTP callback to the API would deadlock.
+        if (!app()->runningInConsole()) {
+            try {
+                $candidates[] = \Native\Desktop\Facades\App::getLocale();
+            } catch (Throwable) {
+                // Not available outside the desktop runtime.
+            }
         }
 
         foreach (['LC_ALL', 'LC_MESSAGES', 'LANG'] as $name) {
