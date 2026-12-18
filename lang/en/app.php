@@ -208,6 +208,7 @@ return [
         'settings_saved' => 'Settings saved.',
         'avatars_cache_cleared' => 'Avatar cache cleared. Rebuilding avatars in the background (:count tabs queued).',
         'avatars_cache_failed' => 'Could not clear the avatar cache.',
+        'open_log_failed' => 'Could not open the log file: :error',
         'mail_check_queued' => 'Mail check queued.',
     ],
 
@@ -433,6 +434,7 @@ return [
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',
         'local_data' => 'Local data',
         'no_accounts' => 'No accounts have been configured yet.',
+        'open_log' => 'Open log file',
         'mail_activity_log' => 'Log mail checks, notifications and unread counters',
         'mail_activity_log_help' => 'Write detailed mail check, notification and unread counter events to the application log and the app console. Log file: :path.',
     ],

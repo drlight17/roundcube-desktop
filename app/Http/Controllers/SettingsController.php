@@ -17,6 +17,7 @@ use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
 use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\System;
+use Native\Desktop\Facades\Shell;
 use Native\Desktop\Facades\Window;
 use Illuminate\Http\Request;
 use Throwable;
@@ -393,6 +394,35 @@ class SettingsController extends Controller
         }
 
         return back()->with('status', __('app.flash.avatars_cache_cleared', ['count' => (int) ($result['tabs'] ?? 0)]));
+    }
+
+    public function openLog()
+    {
+        $path = storage_path('logs/laravel.log');
+
+        try {
+            $dir = dirname($path);
+
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+
+            if (!is_file($path)) {
+                @touch($path);
+            }
+
+            $error = Shell::openFile($path);
+
+            if (is_string($error) && $error !== '') {
+                return back()->with('status', __('app.flash.open_log_failed', ['error' => $error]));
+            }
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('status', __('app.flash.open_log_failed', ['error' => $e->getMessage()]));
+        }
+
+        return back();
     }
 
     public function poll()

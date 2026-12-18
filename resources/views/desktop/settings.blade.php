@@ -240,11 +240,14 @@
             <div class="panel">
                 <h2>{{ __('app.settings_page.debug') }}</h2>
 
-                <label class="check">
-                    <input type="hidden" name="mail_activity_log" value="0">
-                    <input type="checkbox" name="mail_activity_log" value="1" @checked($mailActivityLog)>
-                    {{ __('app.settings_page.mail_activity_log') }}
-                </label>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+                    <label class="check">
+                        <input type="hidden" name="mail_activity_log" value="0">
+                        <input type="checkbox" name="mail_activity_log" value="1" @checked($mailActivityLog)>
+                        {{ __('app.settings_page.mail_activity_log') }}
+                    </label>
+                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.open_log') }}" formnovalidate>{{ __('app.settings_page.open_log') }}</button>
+                </div>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.mail_activity_log_help', ['path' => $mailActivityLogPath]) }}</p>
 
                 <label class="check" style="margin-top:12px">
