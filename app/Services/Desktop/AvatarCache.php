@@ -100,30 +100,34 @@ class AvatarCache
             return null;
         }
 
-        // LDAP address book photos have priority over every other source. A live
-        // LDAP lookup spawns a process and waits on the directory server, so a
-        // request only reads the result the background worker stored.
+        // LDAP address book photos have priority over every other source. Always
+        // prefer the photo the background worker stored for this account.
+        $ldapDir = $this->paths->accountTempDir($account) . '/ldap-photos';
+        $ldapFile = $ldapDir . '/' . sha1($email);
+        $ldapCached = $this->readImage($ldapFile);
+
+        if ($ldapCached !== null) {
+            return $ldapCached;
+        }
+
         if ($fetch) {
             try {
                 $ldap = app(LdapDirectory::class)->avatarForEmail($email);
 
                 if ($ldap !== null) {
+                    @mkdir($ldapDir, 0700, true);
+                    @file_put_contents($ldapFile, $ldap['data'], LOCK_EX);
+                    @unlink($ldapFile . '.miss');
+
                     return $ldap;
                 }
             } catch (\Throwable) {
                 // Fall through to the other avatar sources.
             }
         } else {
-            $ldapDir = $this->paths->accountTempDir($account) . '/ldap-photos';
-            $ldapCached = $this->readImage($ldapDir . '/' . sha1($email));
-
-            if ($ldapCached !== null) {
-                return $ldapCached;
-            }
-
             // Ask the background worker to look this address up in LDAP, unless a
             // recent lookup already found nothing (a miss is kept for an hour).
-            $ldapMiss = $ldapDir . '/' . sha1($email) . '.miss';
+            $ldapMiss = $ldapFile . '.miss';
 
             if (!(is_file($ldapMiss) && filemtime($ldapMiss) > time() - 3600)) {
                 @mkdir($ldapDir . '/wanted', 0700, true);
