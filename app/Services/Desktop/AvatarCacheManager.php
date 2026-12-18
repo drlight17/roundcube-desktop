@@ -60,6 +60,35 @@ class AvatarCacheManager
         app(AvatarProgress::class)->reset('preparing');
 
         $tabsQueued = 0;
+        $queuedEmails = [];
+
+        // Senders visible in each account's last mailbox view (no open tab needed).
+        foreach ($accounts as $account) {
+            $raw = \App\Models\Setting::get('mailbox_state.' . $account->getKey(), '');
+            $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+
+            if (!is_array($state) || !is_array($state['emails'] ?? null)) {
+                continue;
+            }
+
+            foreach ($state['emails'] as $email) {
+                $email = strtolower(trim((string) $email));
+
+                if ($email === '') {
+                    continue;
+                }
+
+                $key = $account->getKey() . '|' . $email;
+
+                if (isset($queuedEmails[$key])) {
+                    continue;
+                }
+
+                $queuedEmails[$key] = true;
+                $this->avatars->queueRefresh($account, $email);
+                $tabsQueued++;
+            }
+        }
 
         foreach (WindowTab::query()->with('account')->get() as $tab) {
             $params = (array) $tab->params;
@@ -82,8 +111,13 @@ class AvatarCacheManager
             $email = strtolower(trim((string) ($params['sender_email'] ?? '')));
 
             if ($email !== '') {
-                $this->avatars->queueRefresh($tab->account, $email);
-                $tabsQueued++;
+                $key = $tab->account->getKey() . '|' . $email;
+
+                if (!isset($queuedEmails[$key])) {
+                    $queuedEmails[$key] = true;
+                    $this->avatars->queueRefresh($tab->account, $email);
+                    $tabsQueued++;
+                }
             } else {
                 try {
                     ResolveTabSenderJob::dispatch((int) $tab->getKey());

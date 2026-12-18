@@ -258,7 +258,7 @@ class AvatarCache
 
         $dir = $tempDir . '/desktop-avatar-domains';
         $cache = $dir . '/' . sha1('domain-v2|' . $domain);
-        $miss = $cache . '.miss3';
+        $miss = $cache . '.miss4';
 
         $icon = $this->readImage($cache);
 

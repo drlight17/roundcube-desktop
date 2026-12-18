@@ -33,71 +33,10 @@ class FaviconFinder
     public function discover(array $domains, ?float $deadline = null): array
     {
         $deadline = $deadline ?? microtime(true) + self::DOMAIN_SECONDS;
-        $urls = [];
-        $fallback = [];
-
-        foreach ($domains as $domain) {
-            $domain = strtolower(trim($domain));
-
-            if (!$this->validDomain($domain) || microtime(true) >= $deadline) {
-                continue;
-            }
-
-            $base = 'https://' . $domain . '/';
-            $response = $this->request($base, self::REQUEST_TIMEOUT, $deadline);
-            $html = $response['body'];
-            $finalUrl = $response['url'];
-            $hosts = [];
-
-            if ($response['reachable']) {
-                $hosts[] = $domain;
-
-                foreach (array_merge($response['urls'], [$finalUrl]) as $redirected) {
-                    $host = strtolower((string) (parse_url($redirected, PHP_URL_HOST) ?? ''));
-
-                    if ($host !== '') {
-                        $hosts[] = $host;
-                    }
-                }
-            } else {
-                // HTTPS may be unavailable on old hosts; try plain HTTP favicon once.
-                $urls[] = 'http://' . $domain . '/favicon.ico';
-            }
-
-            foreach (array_values(array_unique($hosts)) as $host) {
-                if (!$this->validDomain($host)) {
-                    continue;
-                }
-
-                foreach (self::ICON_PATHS as $path) {
-                    $urls[] = 'https://' . $host . '/' . $path;
-                }
-            }
-
-            if ($html !== null && stripos($html, '<link') !== false) {
-                preg_match_all('/<link\b[^>]*>/i', $html, $tags);
-
-                foreach ($tags[0] as $tag) {
-                    if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
-                        continue;
-                    }
-
-                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
-                        $urls[] = $this->resolveUrl($finalUrl !== '' ? $finalUrl : $base, $href[1]);
-                    }
-                }
-            }
-
-            // Public services understand redirects and provider-specific icon
-            // locations; use them only after direct discovery failed.
-            $fallback[] = 'https://www.google.com/s2/favicons?sz=64&domain=' . rawurlencode($domain);
-            $fallback[] = 'https://icons.duckduckgo.com/ip3/' . rawurlencode($domain) . '.ico';
-        }
-
         $candidates = [];
         $seen = [];
 
-        foreach (array_merge(array_values(array_unique($urls)), array_values(array_unique($fallback))) as $url) {
+        foreach ($this->candidateUrls($domains, $deadline) as $url) {
             if (isset($seen[$url])) {
                 continue;
             }
@@ -124,9 +63,10 @@ class FaviconFinder
     }
 
     /**
-     * Best icon for an email domain, including www/base-domain variants.
-     * Tries the most common direct paths and fast public services first, then
-     * falls back to full page/redirect discovery.
+     * Best icon for an email domain. Checks the domain and every upper level
+     * (nvgaming.nvidia.com -> nvidia.com), then redirect/page discovery, then
+     * public favicon services. Fast direct paths run first so common cases do
+     * not spend the whole budget on slow subdomains.
      *
      * @return array{key: string, url: string, mime: string, data: string}|null
      */
@@ -138,39 +78,245 @@ class FaviconFinder
             return null;
         }
 
-        $limit = $deadline !== null ? min($deadline, microtime(true) + self::DOMAIN_SECONDS) : microtime(true) + self::DOMAIN_SECONDS;
+        $overall = $deadline !== null ? min($deadline, microtime(true) + self::DOMAIN_SECONDS) : microtime(true) + self::DOMAIN_SECONDS;
         $domains = $this->domainsFor($domain);
-        $fastUrls = [
-            'https://' . $domain . '/apple-touch-icon.png',
-            'https://' . $domain . '/favicon.ico',
-            'https://www.google.com/s2/favicons?sz=64&domain=' . rawurlencode($domain),
-            'https://icons.duckduckgo.com/ip3/' . rawurlencode($domain) . '.ico',
-        ];
+        $seen = [];
 
-        foreach (array_values(array_unique($fastUrls)) as $url) {
-            if (microtime(true) >= $limit) {
+        $tryUrls = function (array $urls, float $limit) use (&$seen): ?array {
+            foreach (array_values(array_unique($urls)) as $url) {
+                if (isset($seen[$url])) {
+                    continue;
+                }
+
+                $seen[$url] = true;
+
+                if (microtime(true) >= $limit) {
+                    break;
+                }
+
+                $image = $this->fetchIcon($url, $limit);
+
+                if ($image !== null) {
+                    return ['key' => sha1($url), 'url' => $url, 'mime' => $image['mime'], 'data' => $image['data']];
+                }
+            }
+
+            return null;
+        };
+
+        // Phase 1: quick standard icon paths on the domain and its upper levels.
+        $direct = [];
+
+        foreach ($domains as $candidate) {
+            $direct[] = 'https://' . $candidate . '/favicon.ico';
+            $direct[] = 'https://' . $candidate . '/apple-touch-icon.png';
+        }
+
+        if (($hit = $tryUrls($direct, min($overall, microtime(true) + 2.0))) !== null) {
+            return $hit;
+        }
+
+        // Phase 2: page/redirect discovery (gmail.com -> mail.google.com).
+        // Each explored domain tries its redirect hosts right away so a slow
+        // network never wastes budget before a good icon is found.
+        $redirectDeadline = min(max(microtime(true), $overall - 1.5), microtime(true) + 2.0);
+        $exploredHosts = [];
+
+        foreach ($domains as $candidate) {
+            if (microtime(true) >= $redirectDeadline) {
                 break;
             }
 
-            $image = $this->fetchIcon($url, $limit);
+            if (isset($exploredHosts[$candidate]) || (str_starts_with($candidate, 'www.') && isset($exploredHosts[substr($candidate, 4)]))) {
+                continue;
+            }
 
-            if ($image !== null) {
-                return ['key' => sha1($url), 'url' => $url, 'mime' => $image['mime'], 'data' => $image['data']];
+            $exploredHosts[$candidate] = true;
+            $base = 'https://' . $candidate . '/';
+            $response = $this->request($base, self::REQUEST_TIMEOUT, $redirectDeadline);
+            $hosts = [];
+            $localUrls = [];
+
+            if ($response['reachable']) {
+                $hosts[] = $candidate;
+
+                foreach (array_merge($response['urls'], [$response['url']]) as $redirected) {
+                    $host = strtolower((string) (parse_url($redirected, PHP_URL_HOST) ?? ''));
+
+                    if ($host !== '') {
+                        $hosts[] = $host;
+                        $exploredHosts[$host] = true;
+                    }
+                }
+            } else {
+                $localUrls[] = 'http://' . $candidate . '/favicon.ico';
+            }
+
+            foreach (array_values(array_unique($hosts)) as $host) {
+                if (!$this->validDomain($host)) {
+                    continue;
+                }
+
+                $localUrls[] = 'https://' . $host . '/favicon.ico';
+                $localUrls[] = 'https://' . $host . '/apple-touch-icon.png';
+            }
+
+            $html = $response['body'];
+
+            if ($html !== null && stripos($html, '<link') !== false) {
+                preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+
+                foreach ($tags[0] as $tag) {
+                    if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
+                        continue;
+                    }
+
+                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
+                        $localUrls[] = $this->resolveUrl($response['url'] !== '' ? $response['url'] : $base, $href[1]);
+                    }
+                }
+            }
+
+            if (($hit = $tryUrls($localUrls, $redirectDeadline)) !== null) {
+                return $hit;
             }
         }
 
-        if (microtime(true) < $limit) {
-            $candidates = $this->discover($domains, $limit);
+        // Phase 3: public favicon services get the remaining budget. Try the
+        // broader/base domains first and Google's service before DuckDuckGo.
+        $fallbackDomains = array_values(array_filter($domains, fn ($candidate) => !str_starts_with($candidate, 'www.')));
+        usort($fallbackDomains, fn ($a, $b) => substr_count($a, '.') <=> substr_count($b, '.'));
+        $fallback = [];
 
-            if ($candidates !== []) {
-                return $candidates[0];
-            }
+        foreach ($fallbackDomains as $candidate) {
+            $fallback[] = 'https://www.google.com/s2/favicons?sz=64&domain=' . rawurlencode($candidate);
         }
 
-        return null;
+        foreach ($fallbackDomains as $candidate) {
+            $fallback[] = 'https://icons.duckduckgo.com/ip3/' . rawurlencode($candidate) . '.ico';
+        }
+
+        return $tryUrls($fallback, $overall);
     }
 
     /**
+     * Ordered candidate icon URLs: direct icon paths on the domain levels,
+     * redirect-chain hosts and declared icons, then public favicon services.
+     *
+     * @param  array<int, string>  $domains
+     * @return array<int, string>
+     */
+    protected function candidateUrls(array $domains, float $deadline): array
+    {
+        $normalized = [];
+
+        foreach ($domains as $domain) {
+            $domain = strtolower(trim((string) $domain));
+
+            if ($this->validDomain($domain)) {
+                $normalized[$domain] = true;
+            }
+        }
+
+        $normalized = array_keys($normalized);
+        $direct = [];
+
+        // Phase 1: standard icon paths on every domain level / www variant.
+        foreach ($normalized as $domain) {
+            foreach (self::ICON_PATHS as $path) {
+                $direct[] = 'https://' . $domain . '/' . $path;
+            }
+        }
+
+        // Phase 2: page/redirect discovery to find icons declared in HTML or on a
+        // redirect target host (gmail.com -> mail.google.com, nvidia.com -> www).
+        $redirectUrls = [];
+        $htmlUrls = [];
+        $fallback = [];
+        $fallbackDomains = [];
+        $seenHosts = [];
+
+        foreach ($normalized as $domain) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+
+            if (isset($seenHosts[$domain])) {
+                continue;
+            }
+
+            $seenHosts[$domain] = true;
+            $base = 'https://' . $domain . '/';
+            $response = $this->request($base, self::REQUEST_TIMEOUT, $deadline);
+            $html = $response['body'];
+            $finalUrl = $response['url'];
+            $hosts = [];
+
+            if ($response['reachable']) {
+                $hosts[] = $domain;
+
+                foreach (array_merge($response['urls'], [$finalUrl]) as $redirected) {
+                    $host = strtolower((string) (parse_url($redirected, PHP_URL_HOST) ?? ''));
+
+                    if ($host !== '') {
+                        $hosts[] = $host;
+                        $seenHosts[$host] = true;
+                    }
+                }
+            } else {
+                // HTTPS may be unavailable on old hosts; try plain HTTP favicon once.
+                $redirectUrls[] = 'http://' . $domain . '/favicon.ico';
+            }
+
+            foreach (array_values(array_unique($hosts)) as $host) {
+                if (!$this->validDomain($host)) {
+                    continue;
+                }
+
+                foreach (self::ICON_PATHS as $path) {
+                    $redirectUrls[] = 'https://' . $host . '/' . $path;
+                }
+            }
+
+            if ($html !== null && stripos($html, '<link') !== false) {
+                preg_match_all('/<link\b[^>]*>/i', $html, $tags);
+
+                foreach ($tags[0] as $tag) {
+                    if (!preg_match('/\brel\s*=\s*["\'][^"\']*icon[^"\']*["\']/i', $tag)) {
+                        continue;
+                    }
+
+                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
+                        $htmlUrls[] = $this->resolveUrl($finalUrl !== '' ? $finalUrl : $base, $href[1]);
+                    }
+                }
+            }
+
+            $fallbackDomains[] = $domain;
+            $baseDomain = $this->baseDomain($domain);
+
+            if ($baseDomain !== null) {
+                $fallbackDomains[] = $baseDomain;
+            }
+        }
+
+        foreach (array_values(array_unique(array_filter($fallbackDomains))) as $domain) {
+            if (str_starts_with($domain, 'www.')) {
+                continue;
+            }
+
+            $fallback[] = 'https://www.google.com/s2/favicons?sz=64&domain=' . rawurlencode($domain);
+            $fallback[] = 'https://icons.duckduckgo.com/ip3/' . rawurlencode($domain) . '.ico';
+        }
+
+        return array_values(array_unique(array_merge($direct, $redirectUrls, $htmlUrls, $fallback)));
+    }
+
+    /**
+     * Domains to probe for an email address: the host itself, every upper level
+     * down to the registered base (mail.sub.example.co.uk -> sub.example.co.uk ->
+     * example.co.uk), plus www variants.
+     *
      * @return array<int, string>
      */
     public function domainsFor(string $domain): array
@@ -181,14 +327,34 @@ class FaviconFinder
             return [];
         }
 
-        $bases = array_filter([$domain, $this->baseDomain($domain)]);
+        $base = $this->baseDomain($domain) ?? $domain;
+        $parts = explode('.', $domain);
+        $baseParts = explode('.', $base);
+        $levels = [];
+
+        while (count($parts) >= count($baseParts) && count($parts) >= 2) {
+            $levels[] = implode('.', $parts);
+
+            if (count($parts) === count($baseParts)) {
+                break;
+            }
+
+            array_shift($parts);
+        }
+
+        if ($levels === []) {
+            $levels = [$domain];
+        }
+
         $out = [];
 
-        foreach ($bases as $base) {
-            $out[] = $base;
+        foreach ($levels as $level) {
+            $out[] = $level;
+        }
 
-            if (!str_starts_with($base, 'www.')) {
-                $out[] = 'www.' . $base;
+        foreach ($levels as $level) {
+            if (!str_starts_with($level, 'www.')) {
+                $out[] = 'www.' . $level;
             }
         }
 
@@ -229,7 +395,7 @@ class FaviconFinder
             return null;
         }
 
-        $response = $this->request($url, min(self::REQUEST_TIMEOUT, max(1, (int) ceil($deadline - microtime(true)))), $deadline);
+        $response = $this->request($url, min(self::REQUEST_TIMEOUT, max(1, (int) ceil($deadline - microtime(true)))), $deadline, true);
         $data = $response['body'];
 
         if (!is_string($data) || $data === '') {
@@ -244,7 +410,7 @@ class FaviconFinder
     /**
      * @return array{body: string|null, url: string, urls: array<int, string>, reachable: bool}
      */
-    protected function request(string $url, int $timeout, float $deadline): array
+    protected function request(string $url, int $timeout, float $deadline, bool $expectImage = false): array
     {
         $remaining = max(1, (int) ceil($deadline - microtime(true)));
         $timeout = max(1, min($timeout, $remaining));
@@ -252,9 +418,12 @@ class FaviconFinder
         if (function_exists('curl_init')) {
             $handle = curl_init($url);
             $redirects = [];
+            $body = '';
+            $reject = false;
+            $currentStatus = 0;
+            $limit = $expectImage ? 4 * 1024 * 1024 : 2 * 1024 * 1024;
 
             curl_setopt_array($handle, [
-                CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 5,
                 CURLOPT_CONNECTTIMEOUT => min(2, $timeout),
@@ -262,22 +431,53 @@ class FaviconFinder
                 CURLOPT_USERAGENT => 'Roundcube Desktop/0.1',
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_HEADERFUNCTION => function ($handle, $header) use (&$redirects) {
-                    if (preg_match('/^location:\s*(.+)$/i', trim($header), $matches)) {
+                CURLOPT_WRITEFUNCTION => function ($handle, $chunk) use (&$body, $limit) {
+                    $body .= $chunk;
+
+                    return strlen($body) > $limit ? 0 : strlen($chunk);
+                },
+                CURLOPT_HEADERFUNCTION => function ($handle, $header) use (&$redirects, &$reject, &$currentStatus, $expectImage) {
+                    $trimmed = trim($header);
+
+                    if (preg_match('#^HTTP/\S+\s+(\d{3})#', $trimmed, $statusMatch)) {
+                        $currentStatus = (int) $statusMatch[1];
+                    }
+
+                    if (preg_match('/^location:\s*(.+)$/i', $trimmed, $matches)) {
                         $redirects[] = trim($matches[1]);
+                    }
+
+                    if ($expectImage && stripos($trimmed, 'content-type:') === 0 && $currentStatus >= 200) {
+                        // Follow 3xx redirects normally; reject error pages and HTML
+                        // bodies served with 2xx before downloading them.
+                        if ($currentStatus >= 400) {
+                            $reject = true;
+
+                            return 0;
+                        }
+
+                        if ($currentStatus < 300) {
+                            $type = strtolower(trim(substr($trimmed, 13)));
+
+                            if (!preg_match('#^(image/|application/(x-icon|octet-stream)|binary/octet-stream)#i', $type)) {
+                                $reject = true;
+
+                                return 0;
+                            }
+                        }
                     }
 
                     return strlen($header);
                 },
             ]);
 
-            $data = curl_exec($handle);
+            $ok = curl_exec($handle);
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
             $effective = (string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL);
             curl_close($handle);
 
             return [
-                'body' => is_string($data) && $status >= 200 && $status < 300 ? $data : null,
+                'body' => !$reject && $ok !== false && $status >= 200 && $status < 300 ? $body : null,
                 'url' => $effective !== '' ? $effective : $url,
                 'urls' => array_merge([$url], $redirects),
                 'reachable' => $status > 0,

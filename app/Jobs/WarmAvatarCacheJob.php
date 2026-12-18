@@ -277,7 +277,7 @@ class WarmAvatarCacheJob implements ShouldQueue
         // The icon is already cached (a stale marker from an earlier cache
         // version): just drop the marker.
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
-            @unlink($cache . '.miss3');
+            @unlink($cache . '.miss4');
             @unlink($marker);
             app(AvatarProgress::class)->record('domain', $domain);
 
@@ -292,9 +292,9 @@ class WarmAvatarCacheJob implements ShouldQueue
 
         if ($icon !== null) {
             $this->store($cache, $icon['data']);
-            @unlink($cache . '.miss3');
+            @unlink($cache . '.miss4');
         } else {
-            @touch($cache . '.miss3');
+            @touch($cache . '.miss4');
         }
 
         @unlink($marker);
