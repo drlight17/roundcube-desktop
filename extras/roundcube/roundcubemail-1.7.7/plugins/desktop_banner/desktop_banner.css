@@ -1,21 +1,2 @@
-.desktop-trust-sender {
-    margin-left: 8px;
-    padding: 3px 9px;
-    border: 1px solid currentColor;
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.desktop-trust-sender:hover {
-    background: rgba(127, 127, 127, .12);
-}
-
-.desktop-trust-sender:disabled {
-    opacity: .5;
-    cursor: default;
-}
+/* The trust button uses Roundcube's standard notice button classes
+   (btn btn-primary btn-sm), matching the allow button in #remote-objects-message. */

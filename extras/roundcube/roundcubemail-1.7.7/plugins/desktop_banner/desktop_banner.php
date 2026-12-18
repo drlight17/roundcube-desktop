@@ -71,7 +71,7 @@ class desktop_banner extends rcube_plugin
         if ($this->warnExternal && $sender && $this->isExternal($sender) && !$this->isTrusted($sender)) {
             $content[] = '<div class="notice warning desktop-banner-external">'
                 . $this->gettext('from_outside')
-                . ' <button type="button" class="desktop-trust-sender" data-email="' . rcube::Q($sender) . '">'
+                . ' <button type="button" class="btn btn-primary btn-sm desktop-trust-sender" data-email="' . rcube::Q($sender) . '">'
                 . $this->gettext('trust_sender')
                 . '</button></div>';
         }
