@@ -7,6 +7,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+import { spawn } from 'child_process';
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
@@ -111,9 +112,29 @@ router.post('/quit', (req, res) => {
     app.quit();
     res.sendStatus(200);
 });
-router.post('/relaunch', () => {
-    app.relaunch();
-    app.quit();
+router.post('/relaunch', (req, res) => {
+    const appImage = process.env.APPIMAGE;
+    if (appImage) {
+        // Wait until this process has fully exited so its single-instance lock is
+        // released before starting the new AppImage instance.
+        const args = process.argv.slice(1).filter((arg) => !arg.startsWith('--appimage') && arg !== '.');
+        const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+        const command = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.1; done; exec ${[appImage, ...args].map(quote).join(' ')}`;
+        try {
+            spawn('/bin/sh', ['-c', command], { detached: true, stdio: 'ignore' }).unref();
+        }
+        catch (error) {
+            app.relaunch({ execPath: appImage, args });
+        }
+        res.sendStatus(200);
+        setTimeout(() => app.quit(), 150);
+        return;
+    }
+    res.sendStatus(200);
+    setTimeout(() => {
+        app.relaunch();
+        app.quit();
+    }, 50);
 });
 router.post('/show', (req, res) => {
     app.show();
@@ -278,31 +299,64 @@ function ensureDesktopEntry() {
     if (process.platform !== 'linux') {
         return;
     }
-
     try {
         const icon = state.icon;
-
+        const userDir = path.join(os.homedir(), '.local/share/applications');
+        const userFile = path.join(userDir, 'roundcube-desktop.desktop');
+        const systemEntries = [
+            '/usr/share/applications/roundcube-desktop.desktop',
+            '/usr/local/share/applications/roundcube-desktop.desktop',
+        ];
+        const hasSystemEntry = systemEntries.some((file) => fs.existsSync(file));
+        // Remove the old hidden entry that used to shadow the installed .desktop file.
+        if (fs.existsSync(userFile)) {
+            try {
+                const previous = fs.readFileSync(userFile, 'utf8');
+                if (hasSystemEntry || previous.includes('NoDisplay=true') || previous.includes('Exec=false')) {
+                    fs.unlinkSync(userFile);
+                }
+            }
+            catch (error) {
+                // Ignore an unreadable/unremovable old entry.
+            }
+        }
         if (!icon) {
             return;
         }
-
         const ext = path.extname(icon) || '.png';
         const icons = path.join(os.homedir(), '.local/share/icons/hicolor/256x256/apps');
         fs.mkdirSync(icons, { recursive: true });
         fs.copyFileSync(icon, path.join(icons, 'roundcube-desktop' + ext));
-
-        const dir = path.join(os.homedir(), '.local/share/applications');
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(
-            path.join(dir, 'roundcube-desktop.desktop'),
-            '[Desktop Entry]\nType=Application\nName=Roundcube Desktop\nExec=false\nIcon=roundcube-desktop\nNoDisplay=true\nStartupWMClass=Roundcube Desktop\n',
-        );
+        if (hasSystemEntry) {
+            app.setDesktopName('roundcube-desktop.desktop');
+            return;
+        }
+        const executable = process.env.APPIMAGE || (app.isPackaged ? process.execPath : '');
+        if (!executable) {
+            return;
+        }
+        const escaped = executable.replace(/(["\\`$])/g, '\\$1');
+        const contents = [
+            '[Desktop Entry]',
+            'Type=Application',
+            'Name=Roundcube Desktop',
+            'Comment=Desktop webmail client',
+            `Exec="${escaped}" %U`,
+            'Icon=roundcube-desktop',
+            'Terminal=false',
+            'Categories=Network;Email;',
+            'StartupWMClass=Roundcube Desktop',
+            'StartupNotify=true',
+            '',
+        ].join('\n');
+        fs.mkdirSync(userDir, { recursive: true });
+        fs.writeFileSync(userFile, contents, { mode: 0o644 });
         app.setDesktopName('roundcube-desktop.desktop');
-    } catch (e) {
+    }
+    catch (e) {
         // Best effort only.
     }
 }
-
 app.whenReady().then(() => {
     // NativePHP sets the icon during bootstrap; retry until it is available.
     let tries = 0;

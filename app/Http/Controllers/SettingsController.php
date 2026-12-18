@@ -35,7 +35,7 @@ class SettingsController extends Controller
             'unreadDisplays' => $preferences->displays(),
             'unreadPlaces' => UnreadPreferences::PLACES,
             'appLocale' => $locale->current(),
-            'appLocaleSetting' => \App\Models\Setting::get('app_locale', 'en'),
+            'appLocaleSetting' => $locale->preference(),
             'appLocales' => AppLocale::options(),
             'appTheme' => $theme->preference(),
             'appThemes' => AppTheme::SUPPORTED,

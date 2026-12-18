@@ -137,6 +137,11 @@ export default {
         });
     },
     afterSign: 'build/notarize.js',
+    // Static AppImage runtime: bundles the needed libraries and works without
+    // system libfuse2 (fixes "FUSE missing" startup failures on modern distros).
+    toolsets: {
+        appimage: '1.0.3',
+    },
     win: {
         executableName: fileName,
         ...(azureEndpoint && azureCertificateProfileName && azureCodeSigningAccountName
@@ -179,7 +184,7 @@ export default {
     linux: {
         target: ['AppImage', 'deb'],
         maintainer: appUrl,
-        category: 'Utility',
+        category: 'Network;Email',
     },
     appImage: {
         artifactName: appName + '-${version}.${ext}',

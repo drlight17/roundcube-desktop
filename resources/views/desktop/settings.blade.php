@@ -371,6 +371,19 @@
             .account-drag { color: var(--muted); font-size: 16px; cursor: grab; user-select: none; }
             .account-sortable.dragging { opacity: .5; }
             #settings-form { margin-top: 18px; margin-bottom: 18px; }
+            .list, .list-item { min-width: 0; }
+            .list-item.account-sortable { flex-wrap: wrap; align-items: center; }
+            .list-item.account-sortable .grow { flex: 1 1 240px; min-width: 0; }
+            .list-item.account-sortable .account-exclude { min-width: 0; max-width: 100%; }
+            .list-item.account-sortable .account-exclude .check { margin: 0; white-space: normal; }
+            .list-item.account-sortable form { margin: 0; }
+            @media (max-width: 900px) {
+                .list-item.account-sortable .grow { flex-basis: 100%; order: 3; }
+                .list-item.account-sortable .unread-pill { order: 2; margin-left: auto; }
+                .list-item.account-sortable .account-exclude { order: 4; flex: 1 1 100%; }
+                .list-item.account-sortable > .btn,
+                .list-item.account-sortable > form:last-child { order: 5; }
+            }
         </style>
     @endpush
 

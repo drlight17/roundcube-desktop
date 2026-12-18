@@ -24,13 +24,23 @@ class AppLocale
         return [self::SYSTEM => __('app.system_language')] + self::SUPPORTED;
     }
 
-    public function current(): string
+    /**
+     * Stored locale preference; defaults to automatic system language.
+     */
+    public function preference(): string
     {
         try {
-            $locale = (string) Setting::get('app_locale', 'en');
+            $value = (string) Setting::get('app_locale', self::SYSTEM);
         } catch (Throwable) {
-            $locale = 'en';
+            $value = self::SYSTEM;
         }
+
+        return $value === self::SYSTEM || array_key_exists($value, self::SUPPORTED) ? $value : self::SYSTEM;
+    }
+
+    public function current(): string
+    {
+        $locale = $this->preference();
 
         if ($locale === self::SYSTEM) {
             $locale = $this->detect();
