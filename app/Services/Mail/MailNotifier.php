@@ -310,7 +310,10 @@ class MailNotifier
         }
 
         try {
-            $avatar = $email !== '' ? app(AvatarCache::class)->forEmail($account, $email) : null;
+            // Use already-fetched cached avatars only: never do a live LDAP/HTTP
+            // lookup while building a notification. A cache miss queues the
+            // lookup for the background worker and uses the letter for now.
+            $avatar = $email !== '' ? app(AvatarCache::class)->cachedForEmail($account, $email) : null;
             $path = $this->writeIconFile($avatar);
 
             if ($path !== null) {
@@ -366,7 +369,23 @@ class MailNotifier
             return null;
         }
 
-        $ext = match ($avatar['mime'] ?? '') {
+        $data = (string) $avatar['data'];
+        $mime = (string) ($avatar['mime'] ?? '');
+
+        // Native notifications need a raster image; ICO favicons (very common
+        // domain icons) are converted to PNG here.
+        if (in_array($mime, ['image/vnd.microsoft.icon', 'image/x-icon', 'image/ico'], true)) {
+            $png = $this->icoToPng($data);
+
+            if ($png === null) {
+                return null;
+            }
+
+            $data = $png;
+            $mime = 'image/png';
+        }
+
+        $ext = match ($mime) {
             'image/png' => 'png',
             'image/jpeg', 'image/jpg' => 'jpg',
             'image/webp' => 'webp',
@@ -382,13 +401,159 @@ class MailNotifier
 
         try {
             \Illuminate\Support\Facades\File::ensureDirectoryExists($dir, 0700, true);
-            $file = $dir . '/' . sha1($avatar['data']) . '.' . $ext;
-            @file_put_contents($file, $avatar['data'], LOCK_EX);
+            $file = $dir . '/' . sha1($data) . '.' . $ext;
+            @file_put_contents($file, $data, LOCK_EX);
 
             return is_file($file) ? $file : null;
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Convert an ICO file to PNG bytes. Handles PNG-compressed entries directly
+     * and decodes 32/24-bit BMP entries (with the AND mask) through GD.
+     */
+    protected function icoToPng(string $ico): ?string
+    {
+        if (strlen($ico) < 22 || unpack('v', substr($ico, 0, 2))[1] !== 0 || unpack('v', substr($ico, 2, 2))[1] !== 1) {
+            return null;
+        }
+
+        $count = unpack('v', substr($ico, 4, 2))[1] ?? 0;
+
+        if ($count < 1) {
+            return null;
+        }
+
+        $bmpChunk = null;
+        $bmpWidth = -1;
+
+        for ($i = 0; $i < $count; $i++) {
+            $entry = substr($ico, 6 + $i * 16, 16);
+
+            if (strlen($entry) !== 16) {
+                break;
+            }
+
+            $width = ord($entry[0]) ?: 256;
+            $size = unpack('V', substr($entry, 8, 4))[1] ?? 0;
+            $offset = unpack('V', substr($entry, 12, 4))[1] ?? 0;
+
+            if ($size <= 0 || $offset + $size > strlen($ico)) {
+                continue;
+            }
+
+            $chunk = substr($ico, $offset, $size);
+
+            if (str_starts_with($chunk, "\x89PNG\r\n\x1a\n")) {
+                return $chunk;
+            }
+
+            if ($width > $bmpWidth) {
+                $bmpWidth = $width;
+                $bmpChunk = $chunk;
+            }
+        }
+
+        return $bmpChunk !== null ? $this->icoBmpToPng($bmpChunk) : null;
+    }
+
+    protected function icoBmpToPng(string $chunk): ?string
+    {
+        if (!function_exists('imagecreatetruecolor') || strlen($chunk) < 40) {
+            return null;
+        }
+
+        $headerSize = unpack('V', substr($chunk, 0, 4))[1] ?? 40;
+        $width = unpack('V', substr($chunk, 4, 4))[1] ?? 0;
+        $heightDouble = unpack('V', substr($chunk, 8, 4))[1] ?? 0;
+        $bitCount = unpack('v', substr($chunk, 14, 2))[1] ?? 0;
+        $compression = unpack('V', substr($chunk, 16, 4))[1] ?? 0;
+        $height = intdiv($heightDouble, 2);
+
+        if ($width < 1 || $height < 1 || $width > 512 || $height > 512 || $compression !== 0 || !in_array($bitCount, [24, 32], true)) {
+            return null;
+        }
+
+        $pixelOffset = $headerSize;
+        $pixelStride = $bitCount === 32 ? $width * 4 : ((int) (($width * 3 + 3) / 4)) * 4;
+        $pixelLength = $pixelStride * $height;
+
+        if ($pixelOffset + $pixelLength > strlen($chunk)) {
+            return null;
+        }
+
+        $maskStride = ((int) (($width + 31) / 32)) * 4;
+        $maskOffset = $pixelOffset + $pixelLength;
+        $hasMask = $maskOffset + $maskStride * $height <= strlen($chunk);
+
+        $alphaAllZero = true;
+
+        if ($bitCount === 32) {
+            for ($y = 0; $y < $height && $alphaAllZero; $y++) {
+                $row = $pixelOffset + $y * $pixelStride;
+
+                for ($x = 0; $x < $width; $x++) {
+                    if (ord($chunk[$row + $x * 4 + 3]) !== 0) {
+                        $alphaAllZero = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        $image = imagecreatetruecolor($width, $height);
+
+        if ($image === false) {
+            return null;
+        }
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+
+        for ($y = 0; $y < $height; $y++) {
+            $sourceRow = $height - 1 - $y;
+            $row = $pixelOffset + $sourceRow * $pixelStride;
+            $maskRow = $maskOffset + $sourceRow * $maskStride;
+
+            for ($x = 0; $x < $width; $x++) {
+                if ($bitCount === 32) {
+                    $p = $row + $x * 4;
+                    $blue = ord($chunk[$p]);
+                    $green = ord($chunk[$p + 1]);
+                    $red = ord($chunk[$p + 2]);
+                    $alpha = ord($chunk[$p + 3]);
+
+                    if ($alphaAllZero && $hasMask) {
+                        $transparent = (ord($chunk[$maskRow + ($x >> 3)]) >> (7 - ($x & 7))) & 1;
+                        $alpha = $transparent ? 0 : 255;
+                    }
+                } else {
+                    $p = $row + $x * 3;
+                    $blue = ord($chunk[$p]);
+                    $green = ord($chunk[$p + 1]);
+                    $red = ord($chunk[$p + 2]);
+                    $alpha = 255;
+
+                    if ($hasMask) {
+                        $transparent = (ord($chunk[$maskRow + ($x >> 3)]) >> (7 - ($x & 7))) & 1;
+                        $alpha = $transparent ? 0 : 255;
+                    }
+                }
+
+                $gdAlpha = 127 - (int) round($alpha * 127 / 255);
+                $color = imagecolorallocatealpha($image, $red, $green, $blue, $gdAlpha);
+                imagesetpixel($image, $x, $y, $color);
+            }
+        }
+
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+        imagedestroy($image);
+
+        return is_string($png) && $png !== '' ? $png : null;
     }
 
     /**
