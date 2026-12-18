@@ -1505,6 +1505,7 @@
         html[data-theme="light"] .app-notification.error { border-color: rgba(220, 38, 38, .55); }
         html[data-theme="light"] .app-notification.warning { border-color: rgba(180, 83, 9, .5); }
 </style>
+    @stack('styles')
 </head>
 <body>
     <div id="page-loader" class="page-loader is-visible" role="status" aria-live="polite">

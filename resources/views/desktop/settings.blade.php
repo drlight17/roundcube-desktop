@@ -367,6 +367,7 @@
         <style>
             .account-drag { color: var(--muted); font-size: 16px; cursor: grab; user-select: none; }
             .account-sortable.dragging { opacity: .5; }
+            #settings-form { margin-top: 18px; margin-bottom: 18px; }
         </style>
     @endpush
 
