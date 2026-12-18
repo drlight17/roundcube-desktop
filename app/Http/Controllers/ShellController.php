@@ -771,6 +771,7 @@ class ShellController extends Controller
             // Photo version per open message tab: the shell reloads a tab icon only
             // when its sender's photo arrived since the icon was loaded.
             'tab_icons' => $this->tabIconVersions(),
+            'tab_icon_urls' => $this->tabIconUrls(),
             'avatar_progress_enabled' => $showAvatarProgress = Setting::bool('show_avatar_progress', false),
             'avatar_progress' => $showAvatarProgress ? app(AvatarProgress::class)->snapshot() : null,
             'accounts' => $accounts->map(fn (Account $account) => [
@@ -876,6 +877,27 @@ class ShellController extends Controller
         });
 
         return $versions;
+    }
+
+    /**
+     * Sender icon URL for each open message tab (so the shell can restore a
+     * missing icon without a tab refresh).
+     *
+     * @return array<string, string|null>
+     */
+    protected function tabIconUrls(): array
+    {
+        $urls = [];
+
+        WindowTab::query()->with('account')->limit(TabManager::MAX_TABS)->get()->each(function (WindowTab $tab) use (&$urls) {
+            $icon = $this->senderIconUrl($tab);
+
+            if ($icon !== null) {
+                $urls[$tab->key] = $icon;
+            }
+        });
+
+        return $urls;
     }
 
     /**

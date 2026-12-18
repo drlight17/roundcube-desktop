@@ -50,7 +50,7 @@
                                 title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}"
                             >
                                 @if (! empty($tab['sender_icon']))
-                                    <img class="tab-sender-icon" src="{{ $tab['sender_icon'] }}" alt="" loading="lazy" onerror="this.remove()">
+                                    <img class="tab-sender-icon" src="{{ $tab['sender_icon'] }}" alt="" onerror="this.remove()">
                                 @endif
                                 <span class="tab-title">{{ $tab['title'] }}</span>
                                 <button type="button" class="tab-close" data-tab-close="{{ $tab['key'] }}" aria-label="{{ __('app.tabs.close') }}">×</button>
@@ -581,10 +581,37 @@
             let tabMenu = null;
             let tabMenuBackdrop = null;
 
+            // Scroll the tab strip just enough to make a tab fully visible.
+            const revealTabElement = (element) => {
+                if (!element || !tabbarTabs) {
+                    return;
+                }
+
+                const strip = tabbarTabs.getBoundingClientRect();
+                const rect = element.getBoundingClientRect();
+
+                if (rect.width === 0) {
+                    return;
+                }
+
+                const margin = 12;
+
+                if (rect.left < strip.left + margin) {
+                    tabbarTabs.scrollLeft -= strip.left + margin - rect.left;
+                } else if (rect.right > strip.right - margin) {
+                    tabbarTabs.scrollLeft += rect.right - (strip.right - margin);
+                }
+            };
+
             const setActiveTab = (key) => {
                 tabbar?.setAttribute('data-active', key || '');
                 tabbarTabs?.querySelectorAll('[data-tab-key]').forEach((item) => {
-                    item.classList.toggle('active', (item.dataset.tabKey || '') === (key || ''));
+                    const active = (item.dataset.tabKey || '') === (key || '');
+                    item.classList.toggle('active', active);
+
+                    if (active) {
+                        revealTabElement(item);
+                    }
                 });
             };
 
@@ -1470,7 +1497,6 @@
                     avatar.className = 'tab-sender-icon';
                     avatar.src = tab.sender_icon;
                     avatar.alt = '';
-                    avatar.loading = 'lazy';
                     avatar.addEventListener('error', () => avatar.remove(), { once: true });
                     link.appendChild(avatar);
                 }
@@ -1535,7 +1561,7 @@
                 }
 
                 bindTabs();
-                link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                revealTabElement(link);
                 syncTabbarOverflow();
 
                 return link;
@@ -2677,7 +2703,24 @@
             window.addEventListener('resize', syncTabbarOverflow);
             new ResizeObserver(syncTabbarOverflow).observe(tabbarTabs);
             tabbarTabs?.addEventListener('scroll', syncTabbarOverflow, { passive: true });
-            window.addEventListener('load', syncTabbarOverflow);
+
+            // On initial load (including opening a tab from a notification, which
+            // renders the tab server-side) make sure the active tab is visible.
+            const revealInitialActiveTab = () => {
+                const activeKey = tabbar?.dataset.active || '';
+                const active = (activeKey
+                    ? tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(activeKey)}"]`)
+                    : null) || tabbarTabs?.querySelector('.tab.active');
+
+                if (active) {
+                    revealTabElement(active);
+                }
+
+                syncTabbarOverflow();
+            };
+
+            requestAnimationFrame(revealInitialActiveTab);
+            window.addEventListener('load', revealInitialActiveTab);
 
             // A mouse wheel scrolls the tab strip sideways when it overflows.
             // Registered once here; the strip element itself is never replaced.
@@ -2963,22 +3006,49 @@
                         return;
                     }
 
-                    // Reload a tab's sender icon only when its photo version changed,
-                    // e.g. an LDAP or domain photo was fetched after the icon loaded.
+                    // Reload a tab's sender icon when its photo version changed, and
+                    // restore an icon that was removed after a transient load error.
                     Object.entries(data.tab_icons || {}).forEach(([key, version]) => {
                         const tab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]:not(.tab-pending)`);
-                        const icon = tab?.querySelector('.tab-sender-icon');
+
+                        if (!tab) {
+                            return;
+                        }
+
+                        const serverIcon = data.tab_icon_urls?.[key] || '';
+                        const icon = tab.querySelector('.tab-sender-icon');
 
                         if (!icon) {
+                            if (!serverIcon) {
+                                return;
+                            }
+
+                            const image = document.createElement('img');
+                            image.className = 'tab-sender-icon';
+                            image.src = serverIcon;
+                            image.alt = '';
+                            image.addEventListener('error', () => image.remove(), { once: true });
+                            const title = tab.querySelector('.tab-title');
+
+                            if (title) {
+                                tab.insertBefore(image, title);
+                            } else {
+                                tab.prepend(image);
+                            }
+
                             return;
                         }
 
                         const current = Number(new URL(icon.src, window.location.href).searchParams.get('pv') || 0);
 
                         if (Number(version) > current) {
-                            const url = new URL(icon.src, window.location.href);
-                            url.searchParams.set('pv', String(version));
-                            icon.src = url.href;
+                            if (serverIcon) {
+                                icon.src = serverIcon;
+                            } else {
+                                const url = new URL(icon.src, window.location.href);
+                                url.searchParams.set('pv', String(version));
+                                icon.src = url.href;
+                            }
                         }
                     });
 
