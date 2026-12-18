@@ -205,11 +205,23 @@ class desktop_auth extends rcube_plugin
 
             $sender = '';
             $email = '';
+            $role = 'from';
+            $recipientName = '';
+            $recipientEmail = '';
             $folder = (string) ($header->folder ?? $currentFolder);
 
-            // In Sent, label tabs with the recipient when that avatar option is on.
-            if ($this->sentRecipient && $this->isSentFolder($folder)) {
-                [$sender, $email] = $this->recipientMeta($header);
+            // In Sent, the useful party is the recipient. Use it for tabs/avatars
+            // when that option is on, and always expose it for test notifications.
+            if ($this->isSentFolder($folder)) {
+                $role = 'to';
+                [$rawRecipientName, $rawRecipientEmail] = $this->recipientMeta($header);
+                $recipientName = trim(rcube_mime::decode_header((string) $rawRecipientName, $header->charset ?? null));
+                $recipientEmail = trim($rawRecipientEmail);
+
+                if ($this->sentRecipient && $recipientEmail !== '') {
+                    $sender = $rawRecipientName;
+                    $email = $recipientEmail;
+                }
             }
 
             if ($sender === '' && $email === '') {
@@ -233,8 +245,11 @@ class desktop_auth extends rcube_plugin
 
             $meta[$uid] = [
                 'subject' => trim(rcube_mime::decode_header((string) ($header->subject ?? ''), $header->charset ?? null)),
-                'sender' => trim($sender),
+                'sender' => trim(rcube_mime::decode_header((string) $sender, $header->charset ?? null)),
                 'email' => trim($email),
+                'role' => $role,
+                'recipient' => $recipientName,
+                'recipient_email' => $recipientEmail,
             ];
         }
 

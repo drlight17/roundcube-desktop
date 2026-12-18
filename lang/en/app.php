@@ -236,6 +236,7 @@ return [
         'delete' => 'Delete',
         'label_subject' => 'subject',
         'label_from' => 'mail from',
+        'label_to' => 'mail to',
     ],
 
     'unread_places' => [
@@ -431,6 +432,7 @@ return [
         'test_notification_button' => 'Show a "Generate test notification" button (testing)',
         'test_notification_button_help' => 'Adds a message toolbar and context menu item that shows a notification for the selected message.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',
+        'run_at_startup_dev_help' => 'Disabled in development mode; available in the packaged application.',
         'start_hidden' => 'Start hidden in the tray',
         'start_hidden_help' => 'The main window stays hidden until you open it from the tray.',
         'local_data' => 'Local data',

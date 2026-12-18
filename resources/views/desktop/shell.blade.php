@@ -471,6 +471,9 @@
                             subject: data.subject,
                             sender: data.sender,
                             sender_email: data.senderEmail,
+                            role: data.role || 'from',
+                            recipient: data.recipient,
+                            recipient_email: data.recipientEmail,
                         }),
                     }).catch(() => {});
 

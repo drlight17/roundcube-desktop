@@ -1218,10 +1218,17 @@
         }
 
         html[data-theme="light"] .avatar-progress {
+            border-color: rgba(37, 99, 235, .18);
+            background: rgba(255, 255, 255, .48);
+            box-shadow: 0 8px 22px rgba(30, 64, 175, .09);
+            color: var(--text);
+        }
+
+        html[data-theme="light"] .avatar-progress:hover,
+        html[data-theme="light"] .avatar-progress.dragging {
             border-color: rgba(37, 99, 235, .35);
             background: rgba(255, 255, 255, .96);
             box-shadow: 0 12px 32px rgba(30, 64, 175, .18);
-            color: var(--text);
         }
 
         html[data-theme="light"] .avatar-progress-track {
@@ -1362,20 +1369,35 @@
             max-width: calc(100vw - 24px);
             padding: 10px 12px 11px;
             border-radius: 12px;
-            border: 1px solid rgba(96, 165, 250, .45);
-            background: rgba(16, 26, 44, .96);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+            border: 1px solid rgba(96, 165, 250, .23);
+            background: rgba(16, 26, 44, .48);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .23);
             color: var(--text);
             cursor: grab;
             user-select: none;
             touch-action: none;
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+
+        .avatar-progress > * {
             opacity: .5;
             transition: opacity .15s ease;
         }
 
         .avatar-progress[hidden] { display: none; }
+
         .avatar-progress:hover,
-        .avatar-progress.dragging { opacity: 1; cursor: grabbing; }
+        .avatar-progress.dragging {
+            cursor: grabbing;
+            border-color: rgba(96, 165, 250, .45);
+            background: rgba(16, 26, 44, .96);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+        }
+
+        .avatar-progress:hover > *,
+        .avatar-progress.dragging > * { opacity: 1; }
 
         .avatar-progress-head {
             display: flex;
@@ -1452,32 +1474,48 @@
             cursor: grab;
             user-select: none;
             touch-action: none;
-            opacity: .5;
-            transition: opacity .15s ease;
         }
 
         .app-notifications[hidden] { display: none; }
         .app-notifications:hover,
-        .app-notifications.dragging { opacity: 1; cursor: grabbing; }
+        .app-notifications.dragging { cursor: grabbing; }
 
         .app-notification {
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
             display: flex;
             align-items: flex-start;
             gap: 10px;
             padding: 10px 12px;
             border-radius: 12px;
-            border: 1px solid rgba(96, 165, 250, .45);
-            background: rgba(16, 26, 44, .96);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+            border: 1px solid rgba(96, 165, 250, .23);
+            background: rgba(16, 26, 44, .48);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .23);
             color: var(--text);
             font-size: 12px;
             line-height: 1.4;
             animation: app-notification-in .2s ease-out;
+            transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
         }
 
-        .app-notification.success { border-color: rgba(34, 197, 94, .55); }
-        .app-notification.error { border-color: rgba(239, 68, 68, .65); }
-        .app-notification.warning { border-color: rgba(245, 158, 11, .6); }
+        .app-notification > * {
+            opacity: .5;
+            transition: opacity .15s ease;
+        }
+
+        .app-notifications:hover .app-notification,
+        .app-notifications.dragging .app-notification {
+            border-color: rgba(96, 165, 250, .45);
+            background: rgba(16, 26, 44, .96);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+        }
+
+        .app-notifications:hover .app-notification > *,
+        .app-notifications.dragging .app-notification > * { opacity: 1; }
+
+        .app-notification.success { border-color: rgba(34, 197, 94, .28); }
+        .app-notification.error { border-color: rgba(239, 68, 68, .33); }
+        .app-notification.warning { border-color: rgba(245, 158, 11, .3); }
         .app-notification-message { flex: 1; white-space: pre-line; word-break: break-word; }
         .app-notification-close {
             border: 0;
@@ -1496,10 +1534,17 @@
         }
 
         html[data-theme="light"] .app-notification {
+            background: rgba(255, 255, 255, .48);
+            border-color: rgba(37, 99, 235, .18);
+            box-shadow: 0 8px 22px rgba(30, 64, 175, .09);
+            color: var(--text);
+        }
+
+        html[data-theme="light"] .app-notifications:hover .app-notification,
+        html[data-theme="light"] .app-notifications.dragging .app-notification {
             background: rgba(255, 255, 255, .97);
             border-color: rgba(37, 99, 235, .35);
             box-shadow: 0 12px 32px rgba(30, 64, 175, .18);
-            color: var(--text);
         }
         html[data-theme="light"] .app-notification.success { border-color: rgba(21, 128, 61, .5); }
         html[data-theme="light"] .app-notification.error { border-color: rgba(220, 38, 38, .55); }

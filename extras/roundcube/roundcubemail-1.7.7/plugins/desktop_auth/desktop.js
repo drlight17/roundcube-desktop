@@ -352,6 +352,9 @@ function desktopMessageDeleted(uid) {
             subject: meta.subject || undefined,
             sender: meta.sender || undefined,
             senderEmail: meta.email || undefined,
+            role: meta.role || 'from',
+            recipient: meta.recipient || undefined,
+            recipientEmail: meta.recipient_email || undefined,
         }, '*');
 
         return true;
@@ -864,6 +867,9 @@ function desktopMessageDeleted(uid) {
             subject: meta.subject || undefined,
             sender: meta.sender || undefined,
             senderEmail: meta.email || undefined,
+            role: meta.role || 'from',
+            recipient: meta.recipient || undefined,
+            recipientEmail: meta.recipient_email || undefined,
         }, '*');
     };
 

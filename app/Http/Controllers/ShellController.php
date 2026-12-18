@@ -168,6 +168,9 @@ class ShellController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'sender' => ['nullable', 'string', 'max:255'],
             'sender_email' => ['nullable', 'string', 'max:255'],
+            'role' => ['nullable', 'string', 'in:from,to'],
+            'recipient' => ['nullable', 'string', 'max:255'],
+            'recipient_email' => ['nullable', 'string', 'max:255'],
         ]);
 
         if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
@@ -712,6 +715,9 @@ class ShellController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'sender' => ['nullable', 'string', 'max:255'],
             'sender_email' => ['nullable', 'string', 'max:255'],
+            'role' => ['nullable', 'string', 'in:from,to'],
+            'recipient' => ['nullable', 'string', 'max:255'],
+            'recipient_email' => ['nullable', 'string', 'max:255'],
         ]);
 
         $account = Account::query()->find((int) session('current_account_id'));
@@ -721,6 +727,18 @@ class ShellController extends Controller
         }
 
         $data['sender_email'] = strtolower(trim((string) ($data['sender_email'] ?? '')));
+        $data['sender'] = \App\Support\MimeText::decode((string) ($data['sender'] ?? ''));
+        $data['subject'] = \App\Support\MimeText::decode((string) ($data['subject'] ?? ''));
+        $recipient = \App\Support\MimeText::decode((string) ($data['recipient'] ?? ''));
+        $recipientEmail = strtolower(trim((string) ($data['recipient_email'] ?? '')));
+
+        // A Sent message is labelled and illustrated by its recipient.
+        if (($data['role'] ?? 'from') === 'to' && ($recipient !== '' || $recipientEmail !== '')) {
+            $data['sender'] = $recipient !== '' ? $recipient : $recipientEmail;
+            $data['sender_email'] = $recipientEmail !== '' ? $recipientEmail : $data['sender_email'];
+        } else {
+            $data['role'] = 'from';
+        }
 
         // The context menu does not always know the sender; read the message so
         // the notification uses the same avatar as the list.

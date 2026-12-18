@@ -149,11 +149,14 @@
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.close_to_tray_help') }}</p>
 
-                <label class="check" style="margin-top:12px">
+                <label class="check" style="margin-top:12px" @if ($runAtStartupBlocked ?? false) title="{{ __('app.settings_page.run_at_startup_dev_help') }}" @endif>
                     <input type="hidden" name="run_at_startup" value="0">
-                    <input type="checkbox" name="run_at_startup" value="1" @checked($runAtStartup)>
+                    <input type="checkbox" name="run_at_startup" value="1" @checked($runAtStartup && !($runAtStartupBlocked ?? false)) @disabled($runAtStartupBlocked ?? false)>
                     {{ __('app.settings_page.run_at_startup') }}
                 </label>
+                @if ($runAtStartupBlocked ?? false)
+                    <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.run_at_startup_dev_help') }}</p>
+                @endif
 
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="start_hidden" value="0">

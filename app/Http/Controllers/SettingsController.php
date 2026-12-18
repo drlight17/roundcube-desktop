@@ -42,6 +42,7 @@ class SettingsController extends Controller
             'uiZoom' => $zoom->current(),
             'closeToTray' => $windows->closeToTray(),
             'runAtStartup' => $startup->runAtStartup(),
+            'runAtStartupBlocked' => $startup->devMode(),
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
             'accountColorsTabs' => app(\App\Services\Desktop\AccountColor::class)->enabled('tabs'),
             'tabSenderIcons' => \App\Models\Setting::bool('tab_sender_icons', true),
@@ -192,7 +193,7 @@ class SettingsController extends Controller
         return back()->with('status', __('app.plugins.saved'));
     }
 
-    public function update(Request $request, TrayManager $tray)
+    public function update(Request $request, TrayManager $tray, StartupPreferences $startup)
     {
         $request->validate([
             'app_locale' => ['nullable', 'string', 'in:' . implode(',', array_keys(AppLocale::options()))],
@@ -210,7 +211,7 @@ class SettingsController extends Controller
         Setting::set('notifications_enabled', $request->boolean('notifications_enabled'));
         Setting::set('mail_activity_log', $request->boolean('mail_activity_log') ? '1' : '0');
         Setting::set('close_to_tray', $request->boolean('close_to_tray') ? '1' : '0');
-        Setting::set('run_at_startup', $request->boolean('run_at_startup') ? '1' : '0');
+        Setting::set('run_at_startup', !$startup->devMode() && $request->boolean('run_at_startup') ? '1' : '0');
         Setting::set('provider_icon', $request->boolean('provider_icon') ? '1' : '0');
         Setting::set('account_colors_tabs', $request->boolean('account_colors_tabs') ? '1' : '0');
         Setting::set('account_colors_mailbox', $request->boolean('account_colors_mailbox') ? '1' : '0');

@@ -127,7 +127,7 @@ class MailNotifier
      * The account is the notification title, so it is not repeated here.
      * The body is capped at 240 characters, so the subject comes before the preview.
      */
-    protected function composeBody(string $subject, string $name, string $email, string $preview): string
+    protected function composeBody(string $subject, string $name, string $email, string $preview, string $label = 'from'): string
     {
         $lines = [
             __('app.notification.label_subject') . ': ' . $subject,
@@ -136,7 +136,7 @@ class MailNotifier
         $sender = trim($this->senderLine($name, $email));
 
         if ($sender !== '') {
-            $lines[] = __('app.notification.label_from') . ': ' . $sender;
+            $lines[] = __($label === 'to' ? 'app.notification.label_to' : 'app.notification.label_from') . ': ' . $sender;
         }
 
         if ($preview !== '') {
@@ -230,12 +230,13 @@ class MailNotifier
     {
         $uid = (int) ($data['uid'] ?? 0);
         $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
-        $subject = (string) ($data['subject'] ?? '');
-        $sender = (string) ($data['sender'] ?? '');
+        $subject = MimeText::decode((string) ($data['subject'] ?? ''));
+        $sender = MimeText::decode((string) ($data['sender'] ?? ''));
         $email = (string) ($data['sender_email'] ?? '');
 
         $title = $this->accountLabel($account);
-        $body = $this->composeBody($subject !== '' ? $subject : __('app.notification.example_body'), $sender, $email, '');
+        $role = (string) ($data['role'] ?? 'from') === 'to' ? 'to' : 'from';
+        $body = $this->composeBody($subject !== '' ? $subject : __('app.notification.example_body'), $sender, $email, '', $role);
         $reference = $this->reference($account, $uid, $mailbox, $subject, $sender, $email);
         $icon = $this->senderIconPath($account, $email, $title);
 

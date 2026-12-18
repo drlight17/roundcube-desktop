@@ -9,8 +9,21 @@ use Throwable;
 
 class StartupPreferences
 {
+    /**
+     * Development runs are launched from the terminal/project, not from an
+     * installed application, so OS login-item registration is not allowed.
+     */
+    public function devMode(): bool
+    {
+        return app()->environment('local', 'development');
+    }
+
     public function runAtStartup(): bool
     {
+        if ($this->devMode()) {
+            return false;
+        }
+
         try {
             return Setting::bool('run_at_startup', false);
         } catch (Throwable) {
@@ -41,7 +54,9 @@ class StartupPreferences
     public function applyRunAtStartup(): void
     {
         try {
-            App::openAtLogin($this->runAtStartup());
+            // Always clear the login item in dev mode, even if it was previously
+            // enabled by a packaged build.
+            App::openAtLogin($this->devMode() ? false : $this->runAtStartup());
         } catch (Throwable) {
             // OS login-item API is unavailable in the web preview.
         }
