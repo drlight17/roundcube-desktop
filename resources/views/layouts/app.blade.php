@@ -613,8 +613,13 @@
             overflow: hidden;
         }
 
-        /* The strip scrolls sideways, but its scrollbar only shows while hovered.
-           When tabs overflow, both edges fade out with a gradient mask. */
+        /* The strip scrolls sideways; a custom overlay scrollbar fades/slides in
+           on hover with an ease-out and out with an ease-in, only when tabs
+           overflow. The native scrollbar stays hidden so it cannot pop in. */
+        .tabbar {
+            position: relative;
+        }
+
         .tabbar-tabs {
             display: flex;
             flex: 1 1 0;
@@ -626,26 +631,48 @@
             overflow-y: hidden;
             scrollbar-width: none;
             padding-bottom: 2px;
-            transition: scrollbar-color 300ms ease-in-out;
         }
 
         .tabbar-tabs::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tabbar-scroll {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
             height: 6px;
-            background: transparent;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity 200ms ease-in, transform 200ms ease-in;
         }
 
-        .tabbar-tabs::-webkit-scrollbar-thumb {
-            background: transparent;
+        .tabbar[data-overflow="true"]:hover .tabbar-scroll {
+            pointer-events: auto;
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 200ms ease-out, transform 200ms ease-out;
+        }
+
+        .tabbar-scroll-thumb {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            width: 0;
             border-radius: 3px;
-            transition: background-color 300ms ease-in-out;
-        }
-
-        .tabbar-tabs:hover {
-            scrollbar-width: thin;
-        }
-
-        .tabbar-tabs:hover::-webkit-scrollbar-thumb {
             background: rgba(148, 163, 184, .45);
+            cursor: grab;
+            touch-action: none;
+            transition: background-color 150ms ease-out;
+        }
+
+        .tabbar-scroll-thumb:hover,
+        .tabbar-scroll-thumb.dragging {
+            background: rgba(148, 163, 184, .7);
+            cursor: grabbing;
         }
 
         /* Each edge fades only where more tabs are hidden beyond it: the left edge
@@ -1190,6 +1217,21 @@
             color: #1e40af;
         }
 
+        html[data-theme="light"] .avatar-progress {
+            border-color: rgba(37, 99, 235, .35);
+            background: rgba(255, 255, 255, .96);
+            box-shadow: 0 12px 32px rgba(30, 64, 175, .18);
+            color: var(--text);
+        }
+
+        html[data-theme="light"] .avatar-progress-track {
+            background: rgba(37, 99, 235, .14);
+        }
+
+        html[data-theme="light"] .avatar-progress-current {
+            color: var(--muted);
+        }
+
         html[data-theme="light"] .tag,
         html[data-theme="light"] .step-dot {
             background: #f1f5fb;
@@ -1327,7 +1369,7 @@
             cursor: grab;
             user-select: none;
             touch-action: none;
-            opacity: .3;
+            opacity: .5;
             transition: opacity .15s ease;
         }
 

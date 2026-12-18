@@ -57,6 +57,9 @@
                             </a>
                         @endforeach
                     </div>
+                    <div class="tabbar-scroll" id="tabbar-scroll" aria-hidden="true">
+                        <div class="tabbar-scroll-thumb" id="tabbar-scroll-thumb"></div>
+                    </div>
                 </nav>
 
 
@@ -575,6 +578,8 @@
 
             const tabbar = document.getElementById('tabbar');
             const tabbarTabs = document.getElementById('tabbar-tabs');
+            const tabbarScrollTrack = document.getElementById('tabbar-scroll');
+            const tabbarScrollThumb = document.getElementById('tabbar-scroll-thumb');
             let draggedKey = null;
             let draggedKeys = [];
             let dragHideTimer = null;
@@ -2703,18 +2708,94 @@
                     return;
                 }
 
-                const maxScroll = tabbarTabs.scrollWidth - tabbarTabs.clientWidth;
+                const maxScroll = Math.max(0, tabbarTabs.scrollWidth - tabbarTabs.clientWidth);
                 const overflow = maxScroll > 1;
 
                 tabbarTabs.dataset.overflow = overflow ? 'true' : 'false';
                 tabbarTabs.dataset.fadeLeft = overflow && tabbarTabs.scrollLeft > 1 ? 'true' : 'false';
                 tabbarTabs.dataset.fadeRight = overflow && tabbarTabs.scrollLeft < maxScroll - 1 ? 'true' : 'false';
+                tabbar?.setAttribute('data-overflow', overflow ? 'true' : 'false');
+
+                if (tabbarScrollTrack && tabbarScrollThumb) {
+                    const trackWidth = tabbarScrollTrack.clientWidth;
+
+                    if (!overflow || trackWidth <= 0 || tabbarTabs.scrollWidth <= 0) {
+                        tabbarScrollThumb.style.width = '0px';
+                        tabbarScrollThumb.style.transform = 'translateX(0px)';
+
+                        return;
+                    }
+
+                    const thumbWidth = Math.max(24, Math.round(trackWidth * (tabbarTabs.clientWidth / tabbarTabs.scrollWidth)));
+                    const travel = Math.max(1, trackWidth - thumbWidth);
+                    const left = Math.round((tabbarTabs.scrollLeft / maxScroll) * travel);
+
+                    tabbarScrollThumb.style.width = `${thumbWidth}px`;
+                    tabbarScrollThumb.style.transform = `translateX(${left}px)`;
+                }
             };
 
             syncTabbarOverflow();
             window.addEventListener('resize', syncTabbarOverflow);
             new ResizeObserver(syncTabbarOverflow).observe(tabbarTabs);
             tabbarTabs?.addEventListener('scroll', syncTabbarOverflow, { passive: true });
+
+            if (tabbarScrollThumb) {
+                let scrollDrag = null;
+
+                tabbarScrollThumb.addEventListener('pointerdown', (event) => {
+                    if (event.pointerType !== 'touch' && event.button !== 0) {
+                        return;
+                    }
+
+                    const trackWidth = tabbarScrollTrack?.clientWidth || 1;
+                    const travel = Math.max(1, trackWidth - tabbarScrollThumb.offsetWidth);
+
+                    scrollDrag = {
+                        pointerId: event.pointerId,
+                        startX: event.clientX,
+                        startScroll: tabbarTabs.scrollLeft,
+                        travel,
+                    };
+
+                    tabbarScrollThumb.setPointerCapture?.(event.pointerId);
+                    tabbarScrollThumb.classList.add('dragging');
+                    event.preventDefault();
+                });
+
+                tabbarScrollThumb.addEventListener('pointermove', (event) => {
+                    if (!scrollDrag) {
+                        return;
+                    }
+
+                    const maxScroll = Math.max(0, tabbarTabs.scrollWidth - tabbarTabs.clientWidth);
+
+                    if (maxScroll <= 0) {
+                        return;
+                    }
+
+                    const delta = event.clientX - scrollDrag.startX;
+                    tabbarTabs.scrollLeft = scrollDrag.startScroll + (delta / scrollDrag.travel) * maxScroll;
+                });
+
+                const finishScrollDrag = () => {
+                    if (!scrollDrag) {
+                        return;
+                    }
+
+                    try {
+                        tabbarScrollThumb.releasePointerCapture(scrollDrag.pointerId);
+                    } catch (error) {
+                        // Pointer capture is optional.
+                    }
+
+                    scrollDrag = null;
+                    tabbarScrollThumb.classList.remove('dragging');
+                };
+
+                tabbarScrollThumb.addEventListener('pointerup', finishScrollDrag);
+                tabbarScrollThumb.addEventListener('pointercancel', finishScrollDrag);
+            }
 
             // On initial load (including opening a tab from a notification, which
             // renders the tab server-side) make sure the active tab is visible.
