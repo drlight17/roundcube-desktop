@@ -78,6 +78,13 @@ class BuildDesktop extends Command
             return self::FAILURE;
         }
 
+        if ($this->devAppRunning()) {
+            $this->error('The development app is still running. Close it (run-native) before building so it cannot overwrite the production Electron bundle.');
+            $this->line('Stop the dev app/watcher and run the build again.');
+
+            return self::FAILURE;
+        }
+
         $this->applyElectronPatch();
 
         $skipped = [];
@@ -169,6 +176,11 @@ class BuildDesktop extends Command
             $this->components->task('Electron dependencies already installed', fn () => null);
         }
 
+        $this->components->task('Building production Electron bundle', function () use ($environment) {
+            $this->runProcess([$this->npm(), 'run', 'build'], $environment);
+            $this->assertProductionBundle();
+        });
+
         $this->components->task('Copying application into the Electron build', function () use ($builder) {
             if ($builder->hasBundled()) {
                 $builder->copyBundleToBuildDirectory();
@@ -237,9 +249,52 @@ class BuildDesktop extends Command
 
             return $method->invoke($command) + [
                 'NATIVEPHP_BUILDING' => true,
+                'NODE_ENV' => 'production',
             ];
         } catch (Throwable $e) {
             throw new \RuntimeException('Unable to resolve the NativePHP build environment: ' . $e->getMessage(), previous: $e);
+        }
+    }
+
+    /**
+     * The production bundle must resolve resources/build relative to the app
+     * archive, never to the developer's project path.
+     */
+    protected function assertProductionBundle(): void
+    {
+        $file = ElectronServiceProvider::electronPath('out/main/index.js');
+        $contents = is_file($file) ? (string) file_get_contents($file) : '';
+
+        if ($contents === '' || !str_contains($contents, '/build') && !str_contains($contents, '\\\\build')) {
+            throw new \RuntimeException('The production Electron bundle was not generated.');
+        }
+
+        $normalized = str_replace('\\', '/', $contents);
+        $source = rtrim(str_replace('\\', '/', base_path()), '/');
+
+        if ($source !== '' && str_contains($normalized, $source . '/')) {
+            throw new \RuntimeException('The Electron bundle still contains development paths; the production build did not replace the dev bundle.');
+        }
+    }
+
+    protected function devAppRunning(): bool
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return false;
+        }
+
+        try {
+            $result = Process::run(['pgrep', '-f', 'node_modules/electron/dist/electron \.$']);
+
+            if ($result->successful() && trim($result->output()) !== '') {
+                return true;
+            }
+
+            $watcher = Process::run(['pgrep', '-f', 'electron-vite dev']);
+
+            return $watcher->successful() && trim($watcher->output()) !== '';
+        } catch (Throwable) {
+            return false;
         }
     }
 
