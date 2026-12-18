@@ -2173,3 +2173,137 @@ function desktopMessageDeleted(uid) {
     window.addEventListener('blur', closeMenu, true);
     document.addEventListener('scroll', closeMenu, true);
 })();
+
+/* Keep the Roundcube session alive while the desktop app stays open, including
+   hidden tabs and after system sleep. A lightweight request touches the session
+   (and lets Roundcube refresh its auth cookie); after a sleep/resume jump or
+   when the shell asks, it pings immediately. If the session was lost, the frame
+   reloads once so desktop_auth can restore it from the desktop token. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.framed || rcmail.task === 'login' || rcmail.env?.task === 'login' || typeof rcmail.url !== 'function') {
+        return;
+    }
+
+    const INTERVAL_MS = 4 * 60 * 1000;
+    const EVENT_MIN_GAP_MS = 60 * 1000;
+    const TICK_MS = 30 * 1000;
+    const SLEEP_JUMP_MS = 2 * 60 * 1000;
+    const RELOAD_GUARD_KEY = 'desktop_session_recovery';
+    const RELOAD_GUARD_MS = 5 * 60 * 1000;
+    let lastPing = 0;
+    let lastTick = Date.now();
+    let inFlight = false;
+    let lastRecovery = 0;
+
+    const recoverSession = () => {
+        const now = Date.now();
+
+        if (now - lastRecovery < 60 * 1000) {
+            return;
+        }
+
+        lastRecovery = now;
+
+        try {
+            const lastReload = Number(window.sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
+
+            if (now - lastReload < RELOAD_GUARD_MS) {
+                return;
+            }
+
+            window.sessionStorage.setItem(RELOAD_GUARD_KEY, String(now));
+        } catch (error) {
+            // Storage unavailable; the in-memory guard still applies.
+        }
+
+        try {
+            window.location.reload();
+        } catch (error) {
+            // Ignore a detached frame.
+        }
+    };
+
+    const ping = (force) => {
+        const now = Date.now();
+
+        if (inFlight || (!force && now - lastPing < EVENT_MIN_GAP_MS)) {
+            return;
+        }
+
+        lastPing = now;
+        inFlight = true;
+
+        let url;
+
+        try {
+            url = rcmail.url('plugin.desktop_keepalive');
+        } catch (error) {
+            inFlight = false;
+
+            return;
+        }
+
+        fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+        })
+            .then(async (response) => {
+                const type = response.headers.get('content-type') || '';
+
+                if (!response.ok || !type.includes('json')) {
+                    recoverSession();
+
+                    return;
+                }
+
+                const data = await response.json().catch(() => null);
+
+                if (data && data.ok === false) {
+                    recoverSession();
+                }
+            })
+            .catch(() => {
+                // Offline or server restarting: try again later.
+            })
+            .finally(() => {
+                inFlight = false;
+            });
+    };
+
+    setInterval(() => {
+        const now = Date.now();
+
+        if (now - lastTick > SLEEP_JUMP_MS) {
+            lastTick = now;
+            ping(true);
+
+            return;
+        }
+
+        lastTick = now;
+
+        if (now - lastPing >= INTERVAL_MS) {
+            ping(false);
+        }
+    }, TICK_MS);
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            ping(true);
+        }
+    });
+
+    window.addEventListener('focus', () => ping(false));
+    window.addEventListener('pageshow', () => ping(true));
+    window.addEventListener('online', () => ping(true));
+    window.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'desktop-keepalive') {
+            ping(true);
+        }
+    });
+})();

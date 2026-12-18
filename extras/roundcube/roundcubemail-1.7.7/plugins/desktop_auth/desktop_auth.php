@@ -83,7 +83,29 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
+        $this->register_action('plugin.desktop_keepalive', [$this, 'keepalive_action']);
+    }
 
+    /**
+     * Touch the Roundcube session so it stays alive while the desktop app is
+     * open (foreground, hidden tabs, or after system sleep). Reopens it from the
+     * desktop token when it was already lost.
+     */
+    public function keepalive_action(): void
+    {
+        $rcmail = rcmail::get_instance();
+
+        if (empty($_SESSION['user_id']) && $this->isAuthorizedRequest()) {
+            $this->openDesktopSession();
+        }
+
+        $_SESSION['desktop_keepalive'] = time();
+        $ok = !empty($_SESSION['user_id']);
+
+        $rcmail->output->sendExit(json_encode(['ok' => $ok, 'time' => time()]), [
+            'Content-Type: application/json; charset=UTF-8',
+            'Cache-Control: no-store',
+        ]);
     }
 
     /**
@@ -673,8 +695,11 @@ class desktop_auth extends rcube_plugin
     private function requestTarget(): ?string
     {
         $requested = null;
+        $action = (string) ($_GET['_action'] ?? $_POST['_action'] ?? '');
 
-        if (!empty($_GET['_desktop_target']) && is_string($_GET['_desktop_target'])) {
+        if ($action === 'plugin.desktop_keepalive') {
+            $requested = null;
+        } elseif (!empty($_GET['_desktop_target']) && is_string($_GET['_desktop_target'])) {
             $requested = $_GET['_desktop_target'];
         } elseif (!empty($_GET['_extwin'])) {
             $requested = http_build_query([

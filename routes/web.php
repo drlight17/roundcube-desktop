@@ -83,5 +83,6 @@ Route::get('/settings/transfer', [\App\Http\Controllers\SettingsTransferControll
 Route::post('/settings/transfer/export', [\App\Http\Controllers\SettingsTransferController::class, 'export'])->name('desktop.transfer.export');
 Route::post('/settings/transfer/import', [\App\Http\Controllers\SettingsTransferController::class, 'preview'])->name('desktop.transfer.preview');
 Route::post('/settings/transfer/apply', [\App\Http\Controllers\SettingsTransferController::class, 'apply'])->name('desktop.transfer.apply');
+Route::post('/settings/transfer/password-warning/ack', [\App\Http\Controllers\SettingsTransferController::class, 'acknowledgePasswordWarning'])->name('desktop.transfer.password_warning_ack');
 
 Route::view('/about', 'desktop.about')->name('desktop.about');

@@ -1373,6 +1373,31 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
+        .app-dialog {
+            position: fixed;
+            inset: 0;
+            z-index: 30000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(2, 6, 23, .68);
+        }
+
+        .app-dialog-panel {
+            width: min(480px, 100%);
+            padding: 20px 22px;
+            border-radius: 14px;
+            border: 1px solid rgba(245, 158, 11, .45);
+            background: rgba(16, 26, 44, .98);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+            color: var(--text);
+        }
+
+        .app-dialog-panel h2 { margin: 0 0 8px; font-size: 18px; }
+        .app-dialog-panel p { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
+        .app-dialog-panel .actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>
 </head>
 <body>
@@ -1382,6 +1407,54 @@
             <span>{{ __('app.loading') }}</span>
         </div>
     </div>
+
+
+    @php
+        $pwWarningRaw = \App\Models\Setting::get('import_password_warning');
+        $pwWarning = is_string($pwWarningRaw) && $pwWarningRaw !== '' ? json_decode($pwWarningRaw, true) : null;
+        $pwAccounts = is_array($pwWarning) && !empty($pwWarning['accounts']);
+        $pwLdap = is_array($pwWarning) && !empty($pwWarning['ldap']);
+    @endphp
+    @if ($pwAccounts || $pwLdap)
+        <div class="app-dialog" id="import-password-warning" role="dialog" aria-modal="true" aria-labelledby="import-password-warning-title">
+            <div class="app-dialog-panel">
+                <h2 id="import-password-warning-title">{{ __('app.transfer.password_warning_title') }}</h2>
+                <p>
+                    @if ($pwAccounts && $pwLdap)
+                        {{ __('app.transfer.password_warning_both') }}
+                    @elseif ($pwAccounts)
+                        {{ __('app.transfer.password_warning_accounts') }}
+                    @else
+                        {{ __('app.transfer.password_warning_ldap') }}
+                    @endif
+                </p>
+                <div class="actions">
+                    <button type="button" class="btn primary" id="import-password-warning-ok">{{ __('app.transfer.password_warning_ok') }}</button>
+                </div>
+            </div>
+        </div>
+        <script>
+            (() => {
+                const dialog = document.getElementById('import-password-warning');
+                const button = document.getElementById('import-password-warning-ok');
+
+                button?.addEventListener('click', async () => {
+                    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                    try {
+                        await fetch('{{ route('desktop.transfer.password_warning_ack') }}', {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': token || '', 'Accept': 'application/json' },
+                        });
+                    } catch (error) {
+                        // The dialog is dismissed regardless.
+                    }
+
+                    dialog?.remove();
+                });
+            })();
+        </script>
+    @endif
 
     @yield('content')
     @stack('scripts')

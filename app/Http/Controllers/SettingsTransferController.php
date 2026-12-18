@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Setting;
 use App\Services\Desktop\LdapSettings;
 use App\Services\Desktop\SettingsTransfer;
 use Illuminate\Http\Request;
@@ -89,6 +90,39 @@ class SettingsTransferController extends Controller
         $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
         $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
 
+        $summary = $this->transfer->summarize($payload);
+        $importedAccounts = false;
+        $importedLdap = false;
+
+        if (in_array('accounts', $categories, true) && !empty($summary['accounts'])) {
+            $rows = array_values(array_filter($summary['accounts'], 'is_array'));
+
+            if ($accountKeys !== []) {
+                $rows = array_values(array_filter($rows, fn ($row) => in_array(SettingsTransfer::accountKey($row), $accountKeys, true)));
+            }
+
+            $importedAccounts = $rows !== [];
+        }
+
+        if (in_array('ldap', $categories, true) && !empty($summary['ldap_books'])) {
+            $books = array_values(array_filter($summary['ldap_books'], 'is_array'));
+
+            if ($ldapIds !== []) {
+                $books = array_values(array_filter($books, fn ($book) => in_array($book['id'] ?? '', $ldapIds, true)));
+            }
+
+            $importedLdap = $books !== [];
+        }
+
+        if ($importedAccounts || $importedLdap) {
+            Setting::set('import_password_warning', json_encode([
+                'accounts' => $importedAccounts,
+                'ldap' => $importedLdap,
+            ]));
+        } else {
+            Setting::query()->where('key', 'import_password_warning')->delete();
+        }
+
         $this->transfer->import($payload, $categories, $ldapIds, $accountKeys);
         session()->forget('transfer_import_payload');
 
@@ -104,5 +138,12 @@ class SettingsTransferController extends Controller
             : route('desktop.settings');
 
         return redirect($target)->with('status', __('app.transfer.imported'));
+    }
+
+    public function acknowledgePasswordWarning()
+    {
+        Setting::query()->where('key', 'import_password_warning')->delete();
+
+        return response()->noContent();
     }
 }

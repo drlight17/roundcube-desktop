@@ -962,6 +962,18 @@
             // whose server goes away keeps its last rendered interface.
             const webmailContainer = document.querySelector('.webmail');
             const panels = new Map();
+
+            // Keep every open account iframe's Roundcube session alive even when
+            // hidden and its timers are throttled.
+            setInterval(() => {
+                Array.from(webmailContainer?.querySelectorAll('iframe') || []).forEach((frame) => {
+                    try {
+                        frame.contentWindow?.postMessage({ type: 'desktop-keepalive' }, '*');
+                    } catch (error) {
+                        // Detached or loading frame.
+                    }
+                });
+            }, 4 * 60 * 1000);
             let activePanelKey = webmailFrame?.dataset?.panelKey || '';
 
             Array.from(webmailContainer?.querySelectorAll('iframe') || []).forEach((frame) => {

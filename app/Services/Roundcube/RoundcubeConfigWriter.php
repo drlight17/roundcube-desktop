@@ -46,7 +46,7 @@ class RoundcubeConfigWriter
             // Native PHP file sessions: with several iframes loading at once,
             // SQLite session writes lose to locks and the session never persists.
             'session_storage' => 'php',
-            'session_lifetime' => 86400,
+            'session_lifetime' => 43200,
             // Every account runs on 127.0.0.1 with a different port, but cookies are
             // not port-scoped. Per-account cookie names stop one account's iframe
             // from overwriting another account's session cookie.
@@ -72,7 +72,6 @@ class RoundcubeConfigWriter
             'smtp_user' => $account->smtp_username,
             'username_domain' => '',
             'plugins' => $this->enabledPlugins($preferences),
-            'session_lifetime' => 60,
             'refresh_interval' => 60,
             'min_refresh_interval' => 30,
             'compose_extwin' => true,
