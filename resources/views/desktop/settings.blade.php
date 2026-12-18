@@ -246,6 +246,15 @@
 
 
         <div class="panel">
+            <h2>{{ __('app.settings_page.avatars_cache_title') }}</h2>
+            <p>{{ __('app.settings_page.avatars_cache_help') }}</p>
+            <form method="POST" action="{{ route('desktop.settings.avatars.clear') }}">
+                @csrf
+                <button type="submit" class="btn">{{ __('app.settings_page.avatars_cache_clear') }}</button>
+            </form>
+        </div>
+
+        <div class="panel">
             <h2>{{ __('app.transfer.title') }}</h2>
             <p>{{ __('app.transfer.panel_help') }}</p>
             <a class="btn" href="{{ route('desktop.transfer.index') }}">{{ __('app.transfer.open_button') }}</a>

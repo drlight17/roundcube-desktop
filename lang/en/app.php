@@ -182,6 +182,16 @@ return [
         'delete_permanent_confirm' => 'Delete the selected emails permanently? This cannot be undone.',
     ],
 
+    'avatar_progress' => [
+        'title' => 'Caching avatars',
+        'preparing' => 'Preparing avatar cache…',
+        'ldap' => 'LDAP photo: %s',
+        'avatar' => 'Fetching avatar: %s',
+        'domain' => 'Site icon: %s',
+        'idle' => 'Fetching avatars…',
+        'none' => 'No pending avatar operations',
+    ],
+
     'menu' => [
         'label' => 'Main menu',
         'about' => 'About',
@@ -196,6 +206,8 @@ return [
         'account_updated' => 'Account updated.',
         'account_removed' => 'Account removed.',
         'settings_saved' => 'Settings saved.',
+        'avatars_cache_cleared' => 'Avatar cache cleared. Rebuilding avatars in the background (:count tabs queued).',
+        'avatars_cache_failed' => 'Could not clear the avatar cache.',
         'mail_check_queued' => 'Mail check queued.',
     ],
 
@@ -402,6 +414,11 @@ return [
         'account_colors_mailbox_help' => 'Adds a semi-transparent account color layer over the mail area. Applies after the account restarts.',
         'tab_sender_icons' => 'Show the sender icon on message tabs',
         'tab_sender_icons_help' => 'The icon comes from the sender photo, with a letter fallback.',
+        'show_avatar_progress' => 'Show avatar caching progress bar',
+        'show_avatar_progress_help' => 'Shows a draggable progress bar (bottom centre by default) with the current avatar lookup and percentage.',
+        'avatars_cache_title' => 'Avatar cache',
+        'avatars_cache_help' => 'Remove all cached sender avatars (LDAP photos, Gravatar/custom photos, domain icons, generated letters and their lookup markers) and rebuild them in the background.',
+        'avatars_cache_clear' => 'Clear avatar cache and rebuild',
         'test_notification_button' => 'Show a "Generate test notification" button (testing)',
         'test_notification_button_help' => 'Adds a message toolbar and context menu item that shows a notification for the selected message.',
         'run_at_startup' => 'Start Roundcube Desktop when I log in',

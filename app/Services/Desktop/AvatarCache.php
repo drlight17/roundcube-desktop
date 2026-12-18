@@ -51,6 +51,33 @@ class AvatarCache
     }
 
     /**
+     * Queue every avatar source for an address for the background worker: LDAP
+     * photo, configured Gravatar/custom photo and the domain icon. Used after
+     * clearing caches so known tabs rebuild immediately.
+     */
+    public function queueRefresh(Account $account, string $email): void
+    {
+        $email = strtolower(trim($email));
+
+        if ($email === '') {
+            return;
+        }
+
+        $tempDir = $this->paths->accountTempDir($account);
+        $ldapDir = $tempDir . '/ldap-photos';
+
+        @mkdir($ldapDir . '/wanted', 0700, true);
+        @file_put_contents($ldapDir . '/wanted/' . sha1($email), $email . "\n", LOCK_EX);
+
+        if (!$this->preferences->get('avatars.enabled', true)) {
+            return;
+        }
+
+        $this->gravatarPhoto($tempDir, $email, false);
+        $this->domainIcon($tempDir, $email, false);
+    }
+
+    /**
      * Avatar for an email from the caches only. Never touches the network, so it
      * is safe on a request path: a miss returns null (the caller shows the letter
      * avatar) and the remote photo is queued for the background worker.

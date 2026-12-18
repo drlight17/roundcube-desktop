@@ -131,12 +131,6 @@ class RoundcubeServer
                 // Ignore a missing process.
             }
 
-            try {
-                ChildProcess::stop('mail-watch');
-            } catch (\Throwable) {
-                // The watcher may not be running yet.
-            }
-
             ChildProcess::start(
                 cmd: $command,
                 alias: $this->alias($account),
@@ -145,9 +139,15 @@ class RoundcubeServer
             );
 
             try {
-                // NativePHP stops session child processes when the request that
-                // spawned them finishes, which killed Roundcube mid-session.
-                ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
+                // Keep the persistent watchers running; never stop them here
+                // (stopping and immediately restarting the same alias leaves it dead).
+                if (ChildProcess::get('mail-watch') === null) {
+                    ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
+                }
+
+                if (ChildProcess::get('avatars-watch') === null) {
+                    ChildProcess::artisan(['avatars:watch', '--interval=2'], 'avatars-watch', persistent: true);
+                }
             } catch (\Throwable $e) {
                 report($e);
             }

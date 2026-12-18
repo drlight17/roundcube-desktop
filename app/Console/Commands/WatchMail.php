@@ -30,9 +30,12 @@ class WatchMail extends Command
                 try {
                     $accounts = Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
                     $activity->log('watcher.cycle', ['account_ids' => $accounts->pluck('id')->all()]);
-                    $accounts->each(fn (Account $account) => $poller->poll($account));
-                    // Fetch the avatars the mailbox views asked for, off the request path.
+
+                    // Fetch the avatars the mailbox views asked for, off the request
+                    // path, before the (possibly slow) IMAP polls.
                     \App\Jobs\WarmAvatarCacheJob::dispatch();
+
+                    $accounts->each(fn (Account $account) => $poller->poll($account));
                 } catch (Throwable $e) {
                     $activity->log('watcher.error', ['error' => $e->getMessage()]);
                     report($e);

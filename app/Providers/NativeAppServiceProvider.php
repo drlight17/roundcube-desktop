@@ -65,6 +65,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         try {
             // Keep unread counts and tray badges current between UI refreshes.
             ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
+            // Drain avatar cache markers independently of slow IMAP polls.
+            ChildProcess::artisan(['avatars:watch', '--interval=2'], 'avatars-watch', persistent: true);
         } catch (Throwable $e) {
             report($e);
         }

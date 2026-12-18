@@ -676,10 +676,31 @@ function desktopMessageDeleted(uid) {
             ? String(previewEnv.uid)
             : '';
 
+        // Sender emails currently shown in this mailbox view: used to fetch
+        // their avatars before older background markers.
+        const emailSet = {};
+
+        Object.values(env.desktop_tab_meta || {}).forEach((meta) => {
+            const email = String(meta && meta.email || '').trim().toLowerCase();
+
+            if (email) {
+                emailSet[email] = true;
+            }
+        });
+
+        if (previewEnv && previewEnv.sender) {
+            const match = String(previewEnv.sender).match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i);
+
+            if (match) {
+                emailSet[match[0].toLowerCase()] = true;
+            }
+        }
+
         const state = {
             mailbox: env.mailbox,
             action: previewUid ? 'show' : '',
             uid: previewUid,
+            emails: Object.keys(emailSet).slice(0, 100),
         };
         const key = JSON.stringify(state);
 

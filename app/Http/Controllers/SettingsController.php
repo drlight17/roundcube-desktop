@@ -19,6 +19,7 @@ use Native\Desktop\Enums\SystemThemesEnum;
 use Native\Desktop\Facades\System;
 use Native\Desktop\Facades\Window;
 use Illuminate\Http\Request;
+use Throwable;
 
 class SettingsController extends Controller
 {
@@ -74,6 +75,7 @@ class SettingsController extends Controller
     {
         return view('desktop.plugins', [
             'settings' => $plugins->all(),
+            'showAvatarProgress' => Setting::bool('show_avatar_progress', false),
             'pluginOrder' => PluginSettings::ORDER,
             'uiPlugins' => PluginSettings::UI_PLUGINS,
             'swipeActions' => PluginSettings::SWIPE_ACTIONS,
@@ -167,6 +169,8 @@ class SettingsController extends Controller
                 'sent_recipient' => $request->boolean('avatars_sent_recipient'),
             ],
         ];
+
+        Setting::set('show_avatar_progress', $request->boolean('show_avatar_progress') ? '1' : '0');
 
         app(PluginSettings::class)->save($settings);
 
@@ -376,6 +380,19 @@ class SettingsController extends Controller
         }
 
         return redirect()->route('desktop.setup')->with('status', __('app.flash.app_reset'));
+    }
+
+    public function clearAvatarCache(\App\Services\Desktop\AvatarCacheManager $avatars)
+    {
+        try {
+            $result = $avatars->clearAndRebuild();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('status', __('app.flash.avatars_cache_failed'));
+        }
+
+        return back()->with('status', __('app.flash.avatars_cache_cleared', ['count' => (int) ($result['tabs'] ?? 0)]));
     }
 
     public function poll()

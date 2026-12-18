@@ -1311,7 +1311,69 @@
                 animation-duration: 2s;
             }
         }
-    </style>
+    
+        /* Draggable avatar cache/fetch progress bar (bottom centre by default). */
+        .avatar-progress {
+            position: fixed;
+            z-index: 10020;
+            width: 300px;
+            max-width: calc(100vw - 24px);
+            padding: 10px 12px 11px;
+            border-radius: 12px;
+            border: 1px solid rgba(96, 165, 250, .45);
+            background: rgba(16, 26, 44, .96);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+            color: var(--text);
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            opacity: .3;
+            transition: opacity .15s ease;
+        }
+
+        .avatar-progress[hidden] { display: none; }
+        .avatar-progress:hover,
+        .avatar-progress.dragging { opacity: 1; cursor: grabbing; }
+
+        .avatar-progress-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .avatar-progress-percent {
+            font-variant-numeric: tabular-nums;
+            color: var(--accent-2);
+        }
+
+        .avatar-progress-track {
+            margin-top: 7px;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, .22);
+            overflow: hidden;
+        }
+
+        .avatar-progress-fill {
+            height: 100%;
+            width: 0;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent), var(--accent-2));
+            transition: width .25s ease-out;
+        }
+
+        .avatar-progress-current {
+            margin-top: 6px;
+            font-size: 11px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+</style>
 </head>
 <body>
     <div id="page-loader" class="page-loader is-visible" role="status" aria-live="polite">

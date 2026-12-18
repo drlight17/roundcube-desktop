@@ -83,6 +83,15 @@
                     </label>
                 </div>
                 <p class="small muted">{{ __('app.plugins.avatars.custom_source_help') }}</p>
+
+                <label class="check" style="margin-top:14px">
+                    <input type="hidden" name="show_avatar_progress" value="0">
+                    <input type="checkbox" name="show_avatar_progress" value="1" @checked((bool) old('show_avatar_progress', $showAvatarProgress ?? false))>
+                    {{ __('app.settings_page.show_avatar_progress') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.show_avatar_progress_help') }}</p>
+
+                <button type="submit" class="btn small" formaction="{{ route('desktop.settings.avatars.clear') }}" formnovalidate style="margin-top:10px">{{ __('app.settings_page.avatars_cache_clear') }}</button>
             </div>
 
             <div class="panel" data-plugin-panel="desktop_banner">

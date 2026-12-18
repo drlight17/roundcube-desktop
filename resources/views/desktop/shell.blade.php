@@ -98,6 +98,17 @@
                     data-panel-key="{{ ($activeTabKey ?? '') !== '' ? $activeTabKey : 'account:' . $currentAccount->getKey() }}"
                 ></iframe>
             </div>
+
+            <div id="avatar-progress" class="avatar-progress" hidden aria-live="polite">
+                <div class="avatar-progress-head">
+                    <span class="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
+                    <span class="avatar-progress-percent" id="avatar-progress-percent">0%</span>
+                </div>
+                <div class="avatar-progress-track">
+                    <div class="avatar-progress-fill" id="avatar-progress-fill"></div>
+                </div>
+                <div class="avatar-progress-current" id="avatar-progress-current"></div>
+            </div>
         </div>
     </div>
 
@@ -108,6 +119,17 @@
             const appMenu = document.getElementById('app-menu');
             const webmailFrame = document.getElementById('webmail');
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
+            const avatarProgressLabels = {
+                preparing: @json(__('app.avatar_progress.preparing')),
+                ldap: @json(__('app.avatar_progress.ldap')),
+                avatar: @json(__('app.avatar_progress.avatar')),
+                domain: @json(__('app.avatar_progress.domain')),
+                idle: @json(__('app.avatar_progress.idle')),
+                none: @json(__('app.avatar_progress.none')),
+            };
+            const avatarProgressSaveUrl = @json(route('desktop.avatar_progress.position'));
+            let avatarProgressEnabled = @json($showAvatarProgress ?? false);
+            let avatarProgressPosition = @json($avatarProgressPosition ?? null);
             const accountUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account', ['account' => $a])]));
             const homeUrl = @json(route('desktop.home'));
             const setupUrl = @json(route('desktop.setup'));
@@ -486,7 +508,7 @@
                         fetch('/accounts/' + encodeURIComponent(accountId) + '/mailbox-state', {
                             method: 'POST',
                             headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                            body: JSON.stringify({ mailbox: data.mailbox, action: data.action || '', uid: data.uid || '' }),
+                            body: JSON.stringify({ mailbox: data.mailbox, action: data.action || '', uid: data.uid || '', emails: Array.isArray(data.emails) ? data.emails : [] }),
                         }).catch(() => {});
                     }
 
@@ -2741,9 +2763,184 @@
                 }
             });
 
+                        const avatarProgressEl = document.getElementById('avatar-progress');
+                        const avatarProgressPercent = document.getElementById('avatar-progress-percent');
+                        const avatarProgressFill = document.getElementById('avatar-progress-fill');
+                        const avatarProgressCurrent = document.getElementById('avatar-progress-current');
+                        let avatarProgressPos = null;
+                        let avatarProgressDrag = null;
+
+                        const clampAvatarProgressPosition = (left, top) => {
+                            const width = avatarProgressEl?.offsetWidth || 300;
+                            const height = avatarProgressEl?.offsetHeight || 76;
+
+                            return {
+                                left: Math.max(4, Math.min(left, Math.max(4, window.innerWidth - width - 4))),
+                                top: Math.max(4, Math.min(top, Math.max(4, window.innerHeight - height - 4))),
+                            };
+                        };
+
+                        const applyAvatarProgressPosition = (position) => {
+                            if (!avatarProgressEl) {
+                                return;
+                            }
+
+                            const saved = position || avatarProgressPos || avatarProgressPosition;
+                            let next;
+
+                            if (saved && Number.isFinite(Number(saved.left)) && Number.isFinite(Number(saved.top))) {
+                                next = clampAvatarProgressPosition(Number(saved.left), Number(saved.top));
+                            } else {
+                                const width = avatarProgressEl.offsetWidth || 300;
+                                const height = avatarProgressEl.offsetHeight || 76;
+                                next = clampAvatarProgressPosition((window.innerWidth - width) / 2, window.innerHeight - height - 16);
+                            }
+
+                            avatarProgressEl.style.left = `${next.left}px`;
+                            avatarProgressEl.style.top = `${next.top}px`;
+                            avatarProgressPos = next;
+                        };
+
+                        const updateAvatarProgress = (enabled, progress) => {
+                            avatarProgressEnabled = Boolean(enabled);
+
+                            if (!avatarProgressEl) {
+                                return;
+                            }
+
+                            if (!avatarProgressEnabled || !avatarProgressEl || !progress || !progress.active) {
+                                if (avatarProgressEl) {
+                                    avatarProgressEl.hidden = true;
+                                }
+
+                                return;
+                            }
+
+                            const wasHidden = avatarProgressEl.hidden;
+                            avatarProgressEl.hidden = false;
+
+                            if (wasHidden) {
+                                applyAvatarProgressPosition(avatarProgressPosition);
+                            }
+
+                            const percent = Math.max(0, Math.min(100, Math.round(Number(progress.percent) || 0)));
+                            const type = String(progress.type || '');
+                            const value = String(progress.value || '');
+                            let text = avatarProgressLabels[type] || '';
+
+                            if (text.includes('%s')) {
+                                text = text.replace('%s', value);
+                            }
+
+                            if (!text) {
+                                text = avatarProgressLabels.idle;
+                            }
+
+                            avatarProgressCurrent.textContent = text;
+                            avatarProgressPercent.textContent = `${percent}%`;
+                            avatarProgressFill.style.width = `${percent}%`;
+                        };
+
+                        if (avatarProgressEl) {
+                            avatarProgressEl.addEventListener('pointerdown', (event) => {
+                                if (event.pointerType !== 'touch' && event.button !== 0) {
+                                    return;
+                                }
+
+                                const rect = avatarProgressEl.getBoundingClientRect();
+                                avatarProgressDrag = {
+                                    pointerId: event.pointerId,
+                                    startX: event.clientX,
+                                    startY: event.clientY,
+                                    left: rect.left,
+                                    top: rect.top,
+                                };
+                                avatarProgressEl.classList.add('dragging');
+
+                                try {
+                                    avatarProgressEl.setPointerCapture(event.pointerId);
+                                } catch (error) {
+                                    // Pointer capture is optional.
+                                }
+
+                                event.preventDefault();
+                            });
+
+                            avatarProgressEl.addEventListener('pointermove', (event) => {
+                                if (!avatarProgressDrag) {
+                                    return;
+                                }
+
+                                const pos = clampAvatarProgressPosition(
+                                    avatarProgressDrag.left + (event.clientX - avatarProgressDrag.startX),
+                                    avatarProgressDrag.top + (event.clientY - avatarProgressDrag.startY),
+                                );
+
+                                avatarProgressEl.style.left = `${pos.left}px`;
+                                avatarProgressEl.style.top = `${pos.top}px`;
+                                avatarProgressPos = pos;
+                            });
+
+                            const finishAvatarProgressDrag = () => {
+                                if (!avatarProgressDrag) {
+                                    return;
+                                }
+
+                                const drag = avatarProgressDrag;
+                                avatarProgressDrag = null;
+                                avatarProgressEl.classList.remove('dragging');
+
+                                try {
+                                    avatarProgressEl.releasePointerCapture(drag.pointerId);
+                                } catch (error) {
+                                    // Pointer capture is optional.
+                                }
+
+                                const rect = avatarProgressEl.getBoundingClientRect();
+                                const pos = { left: Math.round(rect.left), top: Math.round(rect.top) };
+                                avatarProgressPosition = pos;
+                                avatarProgressPos = pos;
+
+                                fetch(avatarProgressSaveUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': csrf,
+                                    },
+                                    body: JSON.stringify(pos),
+                                }).catch(() => {});
+                            };
+
+                            avatarProgressEl.addEventListener('pointerup', finishAvatarProgressDrag);
+                            avatarProgressEl.addEventListener('pointercancel', finishAvatarProgressDrag);
+
+                            window.addEventListener('resize', () => {
+                                if (avatarProgressEl.hidden) {
+                                    return;
+                                }
+
+                                const rect = avatarProgressEl.getBoundingClientRect();
+                                const pos = clampAvatarProgressPosition(rect.left, rect.top);
+                                avatarProgressEl.style.left = `${pos.left}px`;
+                                avatarProgressEl.style.top = `${pos.top}px`;
+                                avatarProgressPos = pos;
+                            });
+                        }
+
                         const refreshStatus = async () => {
                 try {
-                    const response = await fetch('{{ route('desktop.status') }}', {
+                    const statusUrl = new URL('{{ route('desktop.status') }}', window.location.href);
+
+                    if (currentAccountId) {
+                        statusUrl.searchParams.set('account', String(currentAccountId));
+                    }
+
+                    if (typeof activePanelKey === 'string' && activePanelKey) {
+                        statusUrl.searchParams.set('panel', activePanelKey);
+                    }
+
+                    const response = await fetch(statusUrl.toString(), {
                         headers: { 'Accept': 'application/json' },
                         cache: 'no-store',
                     });
@@ -2784,6 +2981,8 @@
                             icon.src = url.href;
                         }
                     });
+
+                    updateAvatarProgress(data.avatar_progress_enabled, data.avatar_progress);
 
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;

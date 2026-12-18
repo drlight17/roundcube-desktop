@@ -7,6 +7,8 @@ use App\Models\Setting;
 use App\Models\WindowTab;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\AvatarPriority;
+use App\Services\Desktop\AvatarProgress;
 use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\TabManager;
 use App\Services\Desktop\UnreadPreferences;
@@ -88,12 +90,18 @@ class ShellController extends Controller
             'mailbox' => ['required', 'string', 'max:190'],
             'action' => ['nullable', 'string', 'max:40'],
             'uid' => ['nullable', 'string', 'max:20'],
+            'emails' => ['nullable', 'array'],
+            'emails.*' => ['string', 'max:320'],
         ]);
+
+        $emails = array_values(array_unique(array_filter(array_map('strtolower', array_map('trim', (array) ($data['emails'] ?? []))))));
+        $emails = array_slice($emails, 0, 150);
 
         Setting::set('mailbox_state.' . $account->getKey(), json_encode([
             'mailbox' => $data['mailbox'],
             'action' => $data['action'] ?? '',
             'uid' => $data['uid'] ?? '',
+            'emails' => $emails,
         ]));
 
         return response()->noContent();
@@ -744,9 +752,10 @@ class ShellController extends Controller
         return response()->noContent();
     }
 
-    public function status(UnreadPreferences $preferences, ProviderIcon $icons)
+    public function status(Request $request, UnreadPreferences $preferences, ProviderIcon $icons)
     {
         $accounts = $this->accounts();
+        $this->rememberAvatarPriority($request);
 
         return response()->json([
             'total' => (int) $accounts->where('exclude_from_unread', false)->sum('unread_count'),
@@ -762,6 +771,8 @@ class ShellController extends Controller
             // Photo version per open message tab: the shell reloads a tab icon only
             // when its sender's photo arrived since the icon was loaded.
             'tab_icons' => $this->tabIconVersions(),
+            'avatar_progress_enabled' => $showAvatarProgress = Setting::bool('show_avatar_progress', false),
+            'avatar_progress' => $showAvatarProgress ? app(AvatarProgress::class)->snapshot() : null,
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,
@@ -769,6 +780,80 @@ class ShellController extends Controller
                 'icon_ready' => $icons->hasRemoteIcon($account),
             ])->values(),
         ]);
+    }
+
+    /**
+     * Store the active mailbox/tab context for the avatar worker: the active
+     * account, the sender of the active message tab, and the sender emails
+     * visible in the account's current mailbox list.
+     */
+    protected function rememberAvatarPriority(Request $request): void
+    {
+        $panelKey = (string) $request->query('panel', '');
+        $accountId = (int) $request->query('account', 0);
+        $tabEmail = '';
+
+        if (str_starts_with($panelKey, 'message:')) {
+            $tab = WindowTab::query()->where('key', $panelKey)->first();
+
+            if ($tab) {
+                $accountId = (int) $tab->account_id;
+                $tabEmail = (string) ($tab->params['sender_email'] ?? '');
+            }
+        }
+
+        if ($accountId <= 0) {
+            $accountId = (int) session('current_account_id', 0);
+        }
+
+        $emails = [];
+
+        if ($accountId > 0) {
+            $raw = Setting::get('mailbox_state.' . $accountId, '');
+            $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+
+            if (is_array($state) && is_array($state['emails'] ?? null)) {
+                $emails = $state['emails'];
+            }
+        }
+
+        try {
+            app(AvatarPriority::class)->setContext($accountId, $emails, $tabEmail);
+        } catch (Throwable) {
+            // Best effort.
+        }
+    }
+
+    /**
+     * Saved shell position of the avatar progress bar, if any.
+     *
+     * @return array{left: float, top: float}|null
+     */
+    protected function avatarProgressPosition(): ?array
+    {
+        $raw = Setting::get('avatar_progress_position', '');
+        $data = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+
+        if (!is_array($data) || !isset($data['left'], $data['top']) || !is_numeric($data['left']) || !is_numeric($data['top'])) {
+            return null;
+        }
+
+        return ['left' => (float) $data['left'], 'top' => (float) $data['top']];
+    }
+
+    public function saveAvatarProgressPosition(Request $request)
+    {
+        $data = $request->validate([
+            'left' => ['required', 'numeric'],
+            'top' => ['required', 'numeric'],
+        ]);
+
+        Setting::set('avatar_progress_position', json_encode([
+            'left' => round((float) $data['left'], 1),
+            'top' => round((float) $data['top'], 1),
+        ]));
+
+        return response()->noContent();
     }
 
     /**
@@ -904,6 +989,8 @@ class ShellController extends Controller
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
             'activeTabKey' => $activeTab?->key,
             'closedTabs' => $this->closedPayload(),
+            'showAvatarProgress' => Setting::bool('show_avatar_progress', false),
+            'avatarProgressPosition' => $this->avatarProgressPosition(),
         ]);
     }
 

@@ -59,6 +59,8 @@ class ResolveTabSenderJob implements ShouldQueue
                 'params' => $params,
                 'subtitle' => $tab->subtitle ?: ($name === '' ? null : Str::limit(\App\Support\MimeText::decode($name), 80, '…')),
             ])->save();
+
+            app(\App\Services\Desktop\AvatarCache::class)->queueRefresh($tab->account, $email);
         } catch (Throwable) {
             // Retried after the back-off recorded below, on the next icon request.
             $params['sender_checked_at'] = time();
