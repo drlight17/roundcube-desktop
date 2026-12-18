@@ -90,13 +90,40 @@
                     <div class="alert warning">{{ __('app.settings_page.no_accounts') }}</div>
                 @endforelse
             </div>
+
+            <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border)">
+                <label class="check">
+                    <input form="settings-form" type="hidden" name="provider_icon" value="0">
+                    <input form="settings-form" type="checkbox" name="provider_icon" value="1" @checked($providerIcon)>
+                    {{ __('app.settings_page.provider_icon') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.provider_icon_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
+                    <input form="settings-form" type="hidden" name="account_colors_tabs" value="0">
+                    <input form="settings-form" type="checkbox" name="account_colors_tabs" value="1" @checked($accountColorsTabs)>
+                    {{ __('app.settings_page.account_colors_tabs') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_tabs_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
+                    <input form="settings-form" type="hidden" name="account_colors_mailbox" value="0">
+                    <input form="settings-form" type="checkbox" name="account_colors_mailbox" value="1" @checked($accountColorsMailbox)>
+                    {{ __('app.settings_page.account_colors_mailbox') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_mailbox_help') }}</p>
+
+                <div class="actions" style="margin-top:12px">
+                    <button type="submit" form="settings-form" class="btn small">{{ __('app.save_preferences') }}</button>
+                </div>
+            </div>
         </div>
 
-        <div class="panel">
-            <h2>{{ __('app.settings_page.preferences') }}</h2>
+        <form method="POST" action="{{ route('desktop.settings.update') }}" id="settings-form">
+            @csrf
 
-            <form method="POST" action="{{ route('desktop.settings.update') }}">
-                @csrf
+            <div class="panel">
+                <h2>{{ __('app.settings_page.appearance') }}</h2>
 
                 <div class="grid two" style="max-width:660px; margin-bottom:18px">
                     <label class="field">
@@ -127,33 +154,13 @@
                         @endfor
                     </select>
                 </label>
-                <p class="small muted" style="margin:0 0 18px">{{ __('app.default_zoom_help') }}</p>
+                <p class="small muted" style="margin:0">{{ __('app.default_zoom_help') }}</p>
+            </div>
 
-                <div class="check-row">
-                    <label class="check">
-                        <input type="hidden" name="notifications_enabled" value="0">
-                        <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
-                        {{ __('app.settings_page.notifications') }}
-                    </label>
+            <div class="panel">
+                <h2>{{ __('app.settings_page.behaviour') }}</h2>
 
-                <label class="field" style="margin-top:10px">
-                    <span>{{ __('app.settings_page.notification_account_label') }}</span>
-                    <select name="notification_account_label">
-                        <option value="name" @selected($notificationAccountLabel !== 'email')>{{ __('app.settings_page.notification_label_name') }}</option>
-                        <option value="email" @selected($notificationAccountLabel === 'email')>{{ __('app.settings_page.notification_label_email') }}</option>
-                    </select>
-                </label>
-                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.notification_example') }}" formnovalidate>{{ __('app.settings_page.notification_example') }}</button>
-                </div>
-
-                <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="mail_activity_log" value="0">
-                    <input type="checkbox" name="mail_activity_log" value="1" @checked($mailActivityLog)>
-                    {{ __('app.settings_page.mail_activity_log') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.mail_activity_log_help', ['path' => $mailActivityLogPath]) }}</p>
-
-                <label class="check" style="margin-top:12px">
+                <label class="check">
                     <input type="hidden" name="close_to_tray" value="0">
                     <input type="checkbox" name="close_to_tray" value="1" @checked($closeToTray)>
                     {{ __('app.settings_page.close_to_tray') }}
@@ -174,20 +181,6 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.start_hidden_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="provider_icon" value="0">
-                    <input type="checkbox" name="provider_icon" value="1" @checked($providerIcon)>
-                    {{ __('app.settings_page.provider_icon') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.provider_icon_help') }}</p>
-
-                <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="account_colors_tabs" value="0">
-                    <input type="checkbox" name="account_colors_tabs" value="1" @checked($accountColorsTabs)>
-                    {{ __('app.settings_page.account_colors_tabs') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_tabs_help') }}</p>
-
-                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="tab_sender_icons" value="0">
                     <input type="checkbox" name="tab_sender_icons" value="1" @checked($tabSenderIcons)>
                     {{ __('app.settings_page.tab_sender_icons') }}
@@ -195,27 +188,11 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_sender_icons_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="test_notification_button" value="0">
-                    <input type="checkbox" name="test_notification_button" value="1" @checked($testNotificationButton)>
-                    {{ __('app.settings_page.test_notification_button') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.test_notification_button_help') }}</p>
-
-                <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="account_colors_mailbox" value="0">
-                    <input type="checkbox" name="account_colors_mailbox" value="1" @checked($accountColorsMailbox)>
-                    {{ __('app.settings_page.account_colors_mailbox') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.account_colors_mailbox_help') }}</p>
-
-                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}
                 </label>
-                <p class="small muted" style="margin:6px 0 18px">
-                    {{ __('app.settings_page.unread_scope_help') }}
-                </p>
+                <p class="small muted" style="margin:6px 0 18px">{{ __('app.settings_page.unread_scope_help') }}</p>
 
                 <div class="field">
                     <span>{{ __('app.settings_page.show_counter') }}</span>
@@ -233,17 +210,55 @@
                     <p class="small muted">{{ __('app.settings_page.display_help') }}</p>
                 </div>
 
-                <div class="actions">
-                    <button type="submit" class="btn primary">{{ __('app.save_preferences') }}</button>
+                <div class="actions" style="margin-top:12px">
+                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.poll') }}" formnovalidate data-no-loader>{{ __('app.check_all_now') }}</button>
                 </div>
-            </form>
+            </div>
 
-            <form method="POST" action="{{ route('desktop.settings.poll') }}" style="margin-top:12px" data-no-loader>
-                @csrf
-                <button type="submit" class="btn">{{ __('app.check_all_now') }}</button>
-            </form>
-        </div>
+            <div class="panel">
+                <h2>{{ __('app.settings_page.notifications_title') }}</h2>
 
+                <label class="check">
+                    <input type="hidden" name="notifications_enabled" value="0">
+                    <input type="checkbox" name="notifications_enabled" value="1" @checked($notificationsEnabled)>
+                    {{ __('app.settings_page.notifications') }}
+                </label>
+
+                <label class="field" style="margin-top:10px; max-width:320px">
+                    <span>{{ __('app.settings_page.notification_account_label') }}</span>
+                    <select name="notification_account_label">
+                        <option value="name" @selected($notificationAccountLabel !== 'email')>{{ __('app.settings_page.notification_label_name') }}</option>
+                        <option value="email" @selected($notificationAccountLabel === 'email')>{{ __('app.settings_page.notification_label_email') }}</option>
+                    </select>
+                </label>
+
+                <div class="actions" style="margin-top:10px">
+                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.notification_example') }}" formnovalidate>{{ __('app.settings_page.notification_example') }}</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>{{ __('app.settings_page.debug') }}</h2>
+
+                <label class="check">
+                    <input type="hidden" name="mail_activity_log" value="0">
+                    <input type="checkbox" name="mail_activity_log" value="1" @checked($mailActivityLog)>
+                    {{ __('app.settings_page.mail_activity_log') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.mail_activity_log_help', ['path' => $mailActivityLogPath]) }}</p>
+
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="test_notification_button" value="0">
+                    <input type="checkbox" name="test_notification_button" value="1" @checked($testNotificationButton)>
+                    {{ __('app.settings_page.test_notification_button') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.test_notification_button_help') }}</p>
+            </div>
+
+            <div class="actions">
+                <button type="submit" class="btn primary">{{ __('app.save_preferences') }}</button>
+            </div>
+        </form>
 
         <div class="panel">
             <h2>{{ __('app.transfer.title') }}</h2>
