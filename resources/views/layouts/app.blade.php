@@ -1218,10 +1218,15 @@
         }
 
         html[data-theme="light"] .avatar-progress {
-            border-color: rgba(37, 99, 235, .18);
-            background: rgba(255, 255, 255, .48);
-            box-shadow: 0 8px 22px rgba(30, 64, 175, .09);
-            color: var(--text);
+            border-color: rgba(37, 99, 235, .45);
+            background: rgba(255, 255, 255, .88);
+            box-shadow: 0 10px 26px rgba(30, 64, 175, .25);
+            color: #0f172a;
+        }
+
+        html[data-theme="light"] .avatar-progress > * {
+            opacity: .95;
+            text-shadow: none;
         }
 
         html[data-theme="light"] .avatar-progress:hover,
@@ -1232,7 +1237,7 @@
         }
 
         html[data-theme="light"] .avatar-progress-track {
-            background: rgba(37, 99, 235, .14);
+            background: rgba(37, 99, 235, .2);
         }
 
         html[data-theme="light"] .avatar-progress-current {
@@ -1369,10 +1374,10 @@
             max-width: calc(100vw - 24px);
             padding: 10px 12px 11px;
             border-radius: 12px;
-            border: 1px solid rgba(96, 165, 250, .23);
-            background: rgba(16, 26, 44, .48);
-            box-shadow: 0 8px 22px rgba(0, 0, 0, .23);
-            color: var(--text);
+            border: 1px solid rgba(96, 165, 250, .38);
+            background: rgba(16, 26, 44, .74);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
+            color: #f1f5f9;
             cursor: grab;
             user-select: none;
             touch-action: none;
@@ -1382,7 +1387,8 @@
         }
 
         .avatar-progress > * {
-            opacity: .5;
+            opacity: .85;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
             transition: opacity .15s ease;
         }
 

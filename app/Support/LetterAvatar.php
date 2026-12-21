@@ -74,7 +74,20 @@ class LetterAvatar
 
     protected static function fontPath(): string
     {
-        return base_path('extras/roundcube/roundcubemail-1.7.7/plugins/desktop_avatars/fonts/DejaVuSans-Bold.ttf');
+        $relative = 'roundcube/roundcubemail-' . \App\Services\Roundcube\RoundcubeInstaller::VERSION . '/plugins/desktop_avatars/fonts/DejaVuSans-Bold.ttf';
+
+        try {
+            $extras = app(\App\Services\Roundcube\AppPaths::class)->extrasRoot();
+            $packaged = $extras . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+
+            if (is_file($packaged)) {
+                return $packaged;
+            }
+        } catch (\Throwable) {
+            // Fall through to the project-tree path used in development.
+        }
+
+        return base_path('extras/' . $relative);
     }
 
     protected static function renderPng(int $size, int $r, int $g, int $b, string $letter): ?string

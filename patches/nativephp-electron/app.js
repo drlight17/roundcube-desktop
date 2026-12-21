@@ -112,6 +112,49 @@ router.post('/quit', (req, res) => {
     app.quit();
     res.sendStatus(200);
 });
+function appWindowForDevTools(preferred) {
+    const isAppWindow = (window) => window
+        && !window.isDestroyed()
+        && !String(window.webContents?.getURL?.() || '').startsWith('devtools://');
+    if (isAppWindow(preferred)) {
+        return preferred;
+    }
+    const focused = BrowserWindow.getFocusedWindow();
+    if (isAppWindow(focused)) {
+        return focused;
+    }
+    return BrowserWindow.getAllWindows().find((window) => isAppWindow(window)) || null;
+}
+function toggleWindowDevTools(window) {
+    if (!window || window.isDestroyed()) {
+        return;
+    }
+    if (window.webContents.isDevToolsOpened()) {
+        window.webContents.closeDevTools();
+        window.focus();
+    }
+    else {
+        window.webContents.openDevTools({ mode: 'detach' });
+    }
+}
+router.post('/toggle-devtools', (req, res) => {
+    toggleWindowDevTools(appWindowForDevTools(BrowserWindow.getFocusedWindow()));
+    res.sendStatus(200);
+});
+// F12 toggles DevTools from the app window and also from the detached DevTools
+// window, so a second press closes it regardless of which window has focus.
+app.on('web-contents-created', (_event, contents) => {
+    contents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || input.isAutoRepeat) {
+            return;
+        }
+        if (input.key === 'F12' || input.code === 'F12') {
+            event.preventDefault();
+            toggleWindowDevTools(appWindowForDevTools(BrowserWindow.fromWebContents(contents)));
+        }
+    });
+});
+
 router.post('/relaunch', (req, res) => {
     const appImage = process.env.APPIMAGE;
     if (appImage) {
@@ -361,6 +404,33 @@ function ensureDesktopEntry() {
     }
 }
 app.whenReady().then(() => {
+    // NativePHP sets the _php_native cookie for localhost only, while the app
+    // window loads 127.0.0.1. Mirror the cookie for both hosts once the PHP
+    // server is ready, so requests bypassing the header filter still pass.
+    const ensureAccessCookie = (attempts = 0) => {
+        try {
+            if (state.randomSecret && state.phpPort) {
+                ['127.0.0.1', 'localhost'].forEach((host) => {
+                    session.defaultSession.cookies.set({
+                        url: `http://${host}:${state.phpPort}`,
+                        name: '_php_native',
+                        value: state.randomSecret,
+                    }).catch(() => {});
+                });
+
+                return;
+            }
+        } catch (error) {
+            // Cookie setup is best effort.
+        }
+
+        if (attempts < 120) {
+            setTimeout(() => ensureAccessCookie(attempts + 1), 250);
+        }
+    };
+
+    ensureAccessCookie();
+
     // NativePHP sets the icon during bootstrap; retry until it is available.
     let tries = 0;
     const tick = () => {

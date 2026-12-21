@@ -420,6 +420,23 @@ class SettingsController extends Controller
         return response()->noContent();
     }
 
+    public function toggleDevTools()
+    {
+        try {
+            app(\Native\Desktop\Client\Client::class)->post('app/toggle-devtools');
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => __('app.settings_page.devtools_failed')], 500);
+        }
+
+        if (request()->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.settings_page.devtools_toggled')]);
+        }
+
+        return back()->with('status', __('app.settings_page.devtools_toggled'));
+    }
+
     public function openLog()
     {
         $path = storage_path('logs/laravel.log');

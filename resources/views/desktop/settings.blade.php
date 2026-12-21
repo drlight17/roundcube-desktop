@@ -244,6 +244,11 @@
                     {{ __('app.settings_page.test_notification_button') }}
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.test_notification_button_help') }}</p>
+
+                <div class="actions" style="margin-top:12px">
+                    <button type="button" class="btn small" id="devtools-toggle">{{ __('app.settings_page.devtools_toggle') }}</button>
+                </div>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.devtools_help') }}</p>
             </div>
 
         </form>
@@ -367,6 +372,32 @@
 
             refreshUnread();
             setInterval(refreshUnread, 3000);
+
+            document.getElementById('devtools-toggle')?.addEventListener('click', async (event) => {
+                const button = event.currentTarget;
+                button.disabled = true;
+
+                try {
+                    const response = await fetch(@json(route('desktop.settings.devtools')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (response.ok && data?.ok) {
+                        window.AppNotify?.(data.message || @json(__('app.settings_page.devtools_toggled')), 'success');
+                    } else {
+                        window.AppNotify?.(data?.message || @json(__('app.settings_page.devtools_failed')), 'error');
+                    }
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.settings_page.devtools_failed')), 'error');
+                } finally {
+                    button.disabled = false;
+                }
+            });
         </script>
     @endpush
     @push('styles')

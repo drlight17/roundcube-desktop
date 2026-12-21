@@ -104,7 +104,7 @@ class AvatarCache
         // prefer the photo the background worker stored for this account.
         $ldapDir = $this->paths->accountTempDir($account) . '/ldap-photos';
         $ldapFile = $ldapDir . '/' . sha1($email);
-        $ldapCached = $this->readImage($ldapFile);
+        $ldapCached = $this->readImage($ldapFile, null);
 
         if ($ldapCached !== null) {
             return $ldapCached;
@@ -300,9 +300,9 @@ class AvatarCache
         return null;
     }
 
-    protected function readImage(string $file): ?array
+    protected function readImage(string $file, ?int $maxAge = 86400): ?array
     {
-        if (!is_file($file) || filemtime($file) <= time() - 86400) {
+        if (!is_file($file) || ($maxAge !== null && filemtime($file) <= time() - $maxAge)) {
             return null;
         }
 

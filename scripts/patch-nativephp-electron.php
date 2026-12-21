@@ -52,7 +52,45 @@ foreach ($sources as $name => $source) {
     echo "Patched {$name}.\n";
 }
 
+patchNativeShortcutHandler($base);
+
 signDevelopmentElectron($base);
+
+/**
+ * NativePHP's electron-toolkit optimizer handles F12 in development, which
+ * conflicts with our own F12/devtools toggle (it toggles twice). Disable that
+ * handler; app.ts handles F12 in both development and packaged builds.
+ */
+function patchNativeShortcutHandler(string $base): void
+{
+    $files = [
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/index.ts',
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/index.js',
+    ];
+
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+
+        $contents = (string) file_get_contents($file);
+
+        if (!str_contains($contents, 'optimizer.watchWindowShortcuts(window);')) {
+            continue;
+        }
+
+        $updated = str_replace(
+            'optimizer.watchWindowShortcuts(window);',
+            '/* F12/devtools is handled by the Roundcube Desktop app patch. */',
+            $contents,
+        );
+
+        if ($updated !== $contents) {
+            file_put_contents($file, $updated);
+            echo 'Patched ' . basename(dirname($file)) . '/index.' . (str_ends_with($file, '.ts') ? 'ts' : 'js') . " (shortcut handler).\n";
+        }
+    }
+}
 
 /**
  * macOS 26 only delivers notifications when the app's code signing identifier
