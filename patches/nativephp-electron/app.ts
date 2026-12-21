@@ -394,7 +394,7 @@ function ensureDesktopEntry() {
             'Icon=roundcube-desktop',
             'Terminal=false',
             'Categories=Network;Email;',
-            'StartupWMClass=Roundcube Desktop',
+            'StartupWMClass=roundcube-desktop',
             'StartupNotify=true',
             '',
         ].join('\n');
