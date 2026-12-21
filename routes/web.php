@@ -81,6 +81,7 @@ Route::post('/settings/ldap/test', [\App\Http\Controllers\LdapController::class,
 Route::get('/settings/ldap/{id}/edit', [\App\Http\Controllers\LdapController::class, 'edit'])->name('desktop.ldap.edit');
 Route::post('/settings/ldap/{id}', [\App\Http\Controllers\LdapController::class, 'update'])->name('desktop.ldap.update');
 Route::post('/settings/ldap/{id}/delete', [\App\Http\Controllers\LdapController::class, 'destroy'])->name('desktop.ldap.destroy');
+Route::post('/settings/ldap/{id}/toggle', [\App\Http\Controllers\LdapController::class, 'toggle'])->name('desktop.ldap.toggle');
 
 Route::get('/settings/transfer', [\App\Http\Controllers\SettingsTransferController::class, 'index'])->name('desktop.transfer.index');
 Route::post('/settings/transfer/export', [\App\Http\Controllers\SettingsTransferController::class, 'export'])->name('desktop.transfer.export');

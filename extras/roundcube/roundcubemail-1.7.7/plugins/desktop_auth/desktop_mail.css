@@ -1,0 +1,28 @@
+/* Respect the desktop app dark theme for formatted message bodies (message
+   preview and opened message view). Scoped to .message-htmlpart so the compose
+   editor is never affected.
+
+   Email HTML carries inline colors and !important <style> rules, so a simple
+   color/background override cannot reliably win. Instead the formatted body is
+   visually inverted + hue-rotated (white backgrounds become dark, dark text
+   becomes light) and media elements are double-inverted to keep their colors. */
+html.dark-mode .message-htmlpart {
+    background-color: transparent !important;
+    color-scheme: dark;
+    filter: invert(1) hue-rotate(180deg);
+}
+
+html.dark-mode .message-htmlpart img,
+html.dark-mode .message-htmlpart picture,
+html.dark-mode .message-htmlpart video,
+html.dark-mode .message-htmlpart canvas,
+html.dark-mode .message-htmlpart svg,
+html.dark-mode .message-htmlpart iframe {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+/* Elements whose background-image comes from inline styles (e.g. tracking
+   pixels / hero images) keep their original colors too. */
+html.dark-mode .message-htmlpart [style*="background-image"] {
+    filter: invert(1) hue-rotate(180deg);
+}

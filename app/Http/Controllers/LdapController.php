@@ -17,8 +17,13 @@ class LdapController extends Controller
     {
         $this->ldap->all(); // triggers legacy migration if needed
 
+        $books = array_map(
+            fn (array $book) => $book + ['status' => $this->ldap->status((string) ($book['id'] ?? ''))],
+            $this->ldap->all(),
+        );
+
         return view('desktop.ldap', [
-            'books' => $this->ldap->all(),
+            'books' => $books,
             'available' => $this->ldap->available(),
             'ignoreSsl' => $this->ldap->ignoreSsl(),
             'caFiles' => $this->ldap->caFiles(),
@@ -113,12 +118,36 @@ class LdapController extends Controller
             'photo_attr' => (string) ($data['photo_attr'] ?? $saved['photo_attr'] ?? 'jpegPhoto'),
         ];
 
-        return response()->json($directory->testBook($book));
+        $result = $directory->testBook($book);
+        $savedId = (string) ($data['id'] ?? '');
+
+        if ($savedId !== '' && $this->ldap->find($savedId) !== null) {
+            $this->ldap->setStatus($savedId, !empty($result['ok']), (string) ($result['message'] ?? ''));
+        }
+
+        return response()->json($result);
+    }
+
+    public function toggle(Request $request, string $id)
+    {
+        if (!$this->ldap->find($id)) {
+            abort(404);
+        }
+
+        $this->ldap->setEnabled($id, $request->boolean('enabled'));
+        $this->applyToAccounts();
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.ldap.saved')]);
+        }
+
+        return back()->with('status', __('app.ldap.saved'));
     }
 
     public function destroy(string $id)
     {
         $this->ldap->delete($id);
+        $this->ldap->clearStatus($id);
         $this->applyToAccounts();
 
         return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.deleted'));
@@ -153,7 +182,10 @@ class LdapController extends Controller
             'photo_attr' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $data['enabled'] = $request->boolean('enabled');
+        $existing = $id !== null ? $this->ldap->find($id) : null;
+        $data['enabled'] = $request->has('enabled')
+            ? $request->boolean('enabled')
+            : (bool) ($existing['enabled'] ?? true);
         $data['clear_pass'] = $request->boolean('clear_pass');
 
         $savedId = $this->ldap->saveBook($id, $data);

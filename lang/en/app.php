@@ -283,6 +283,11 @@ return [
 
     'ldap' => [
         'test_button' => 'Test connection',
+        'status_ok' => 'OK',
+        'status_error' => 'ERROR',
+        'status_unknown' => 'Not checked',
+        'check_button' => 'Check connection',
+
         'truststore_title' => 'Trusted CA certificates (LDAPS / STARTTLS)',
         'truststore_help' => 'Upload one or more PEM/CRT CA certificates. They are trusted together with the system store for all LDAP address books.',
         'truststore_empty' => 'No CA certificates uploaded.',

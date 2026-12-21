@@ -78,6 +78,7 @@ class desktop_auth extends rcube_plugin
 
         // Hide the in-iframe logo; the desktop shell owns the branding.
         $this->include_stylesheet('desktop.css');
+        $this->include_stylesheet('desktop_mail.css');
         $this->include_script('desktop.js');
 
         $this->add_hook('messages_list', [$this, 'on_messages_list']);

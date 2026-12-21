@@ -17,11 +17,6 @@
         <div class="panel">
             <form method="POST" enctype="multipart/form-data" class="ldap-form" action="{{ $book['id'] ? route('desktop.ldap.update', ['id' => $book['id']]) : route('desktop.ldap.store') }}"@if (! empty($book['id'])) data-autosave @endif>
                 @csrf
-                <label class="check">
-                    <input type="hidden" name="enabled" value="0">
-                    <input type="checkbox" name="enabled" value="1" @checked(old('enabled', $book['enabled'] ?? true))>
-                    {{ __('app.settings_page.ldap_enabled') }}
-                </label>
                 <div class="field">
                     <span>{{ __('app.settings_page.ldap_name') }}</span>
                     <input type="text" name="name" value="{{ old('name', $book['name'] ?? 'LDAP') }}">
@@ -38,7 +33,6 @@
                     <span>{{ __('app.settings_page.ldap_encryption') }}</span>
                     <select name="encryption">
                         <option value="none" @selected(old('encryption', $book['encryption'] ?? 'none') === 'none')>{{ __('app.settings_page.ldap_enc_none') }}</option>
-                        <option value="tls" @selected(old('encryption', $book['encryption'] ?? '') === 'tls')>TLS (STARTTLS)</option>
                         <option value="ssl" @selected(old('encryption', $book['encryption'] ?? '') === 'ssl')>SSL / LDAPS</option>
                     </select>
                 </div>
@@ -98,6 +92,20 @@
                 const csrf = @json(csrf_token());
                 const url = @json(route('desktop.ldap.test'));
                 const bookId = @json($book['id'] ?? '');
+                const encryption = form?.querySelector('select[name="encryption"]');
+                const port = form?.querySelector('input[name="port"]');
+
+                const syncPort = () => {
+                    if (!encryption || !port) {
+                        return;
+                    }
+
+                    port.value = encryption.value === 'ssl' ? '636' : '389';
+                };
+
+                if (encryption && port) {
+                    encryption.addEventListener('change', syncPort);
+                }
 
                 if (!button || !form) {
                     return;

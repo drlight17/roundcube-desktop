@@ -207,13 +207,22 @@ class LdapSettings
         $port = (int) ($book['port'] ?? 389);
         $encryption = (string) ($book['encryption'] ?? 'none');
 
+        // STARTTLS (tls) is no longer offered; treat legacy books as LDAPS.
+        if ($encryption === 'tls') {
+            $encryption = 'ssl';
+
+            if ($port === 389) {
+                $port = 636;
+            }
+        }
+
         return [
             'id' => $id,
             'enabled' => (bool) ($book['enabled'] ?? true),
             'name' => trim((string) ($book['name'] ?? 'LDAP')) ?: 'LDAP',
             'host' => trim((string) ($book['host'] ?? '')),
             'port' => max(1, min(65535, $port ?: 389)),
-            'encryption' => in_array($encryption, ['none', 'tls', 'ssl'], true) ? $encryption : 'none',
+            'encryption' => in_array($encryption, ['none', 'ssl'], true) ? $encryption : 'none',
             'base_dn' => trim((string) ($book['base_dn'] ?? '')),
             'bind_dn' => trim((string) ($book['bind_dn'] ?? '')),
             'bind_pass' => (string) ($book['bind_pass'] ?? ''),
@@ -293,8 +302,90 @@ class LdapSettings
         }
 
         $this->storeRaw($raw);
+        $this->clearStatus($newId);
 
         return $newId;
+    }
+
+    public function setEnabled(string $id, bool $enabled): void
+    {
+        $raw = $this->rawBooks();
+
+        foreach ($raw as $i => $book) {
+            if (($book['id'] ?? '') === $id) {
+                $raw[$i]['enabled'] = $enabled;
+                $this->storeRaw($raw);
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string, at: int}|null
+     */
+    public function status(string $id): ?array
+    {
+        try {
+            $raw = Setting::get('ldap_statuses', '[]');
+            $map = is_string($raw) ? json_decode($raw, true) : null;
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (!is_array($map) || !isset($map[$id]) || !is_array($map[$id])) {
+            return null;
+        }
+
+        return [
+            'ok' => !empty($map[$id]['ok']),
+            'message' => (string) ($map[$id]['message'] ?? ''),
+            'at' => (int) ($map[$id]['at'] ?? 0),
+        ];
+    }
+
+    public function setStatus(string $id, bool $ok, string $message = ''): void
+    {
+        $map = $this->allStatuses();
+        $map[$id] = ['ok' => $ok, 'message' => Str::limit($message, 300), 'at' => time()];
+
+        try {
+            Setting::set('ldap_statuses', json_encode($map));
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
+    }
+
+    public function clearStatus(string $id): void
+    {
+        $map = $this->allStatuses();
+
+        if (!array_key_exists($id, $map)) {
+            return;
+        }
+
+        unset($map[$id]);
+
+        try {
+            Setting::set('ldap_statuses', json_encode($map));
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
+    }
+
+    /**
+     * @return array<string, array{ok: bool, message: string, at: int}>
+     */
+    protected function allStatuses(): array
+    {
+        try {
+            $raw = Setting::get('ldap_statuses', '[]');
+            $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        } catch (Throwable) {
+            $decoded = null;
+        }
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     /**

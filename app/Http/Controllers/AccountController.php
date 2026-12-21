@@ -75,6 +75,11 @@ class AccountController extends Controller
 
         $this->storePasswords($account, $imapPassword, $smtpPassword);
 
+        // Password change: drop the old check error and refresh status right away.
+        if ((is_string($imapPassword) && $imapPassword !== '') || (is_string($smtpPassword) && $smtpPassword !== '')) {
+            $account->forceFill(['last_poll_error' => null])->save();
+        }
+
         // Restart so new credentials and server settings are used immediately.
         $server->stop($account);
 

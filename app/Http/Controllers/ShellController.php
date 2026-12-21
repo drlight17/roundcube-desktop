@@ -797,6 +797,7 @@ class ShellController extends Controller
                 'name' => $account->name,
                 'unread' => (int) $account->unread_count,
                 'icon_ready' => $icons->hasRemoteIcon($account),
+                'last_poll_error' => $account->last_poll_error,
             ])->values(),
         ]);
     }

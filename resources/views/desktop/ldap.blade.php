@@ -75,7 +75,13 @@
                                 <strong>{{ $book['name'] }}</strong>
                                 <span class="small muted">{{ $book['host'] }}:{{ $book['port'] }} · {{ $book['base_dn'] }}</span>
                             </div>
-                            <span class="ldap-book-state {{ $book['enabled'] ? 'on' : 'off' }}">{{ $book['enabled'] ? __('app.ldap.enabled_badge') : __('app.ldap.disabled_badge') }}</span>
+                            <label class="check ldap-book-toggle" title="{{ __('app.settings_page.ldap_enabled') }}">
+                                <input type="checkbox" data-ldap-toggle="{{ $book['id'] }}" @checked($book['enabled'])>
+                                {{ __('app.settings_page.ldap_enabled') }}
+                            </label>
+                            @php($status = $book['status'] ?? null)
+                            <span class="ldap-book-status {{ $status ? ($status['ok'] ? 'ok' : 'error') : 'unknown' }}" data-book-status="{{ $book['id'] }}" title="{{ $status['message'] ?? '' }}">{{ $status ? ($status['ok'] ? __('app.ldap.status_ok') : __('app.ldap.status_error')) : __('app.ldap.status_unknown') }}</span>
+                            <button type="button" class="btn small ldap-check-button" data-book-id="{{ $book['id'] }}">{{ __('app.ldap.check_button') }}</button>
                             <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
                             <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.ldap.confirm_delete') }}">
                                 @csrf
@@ -98,9 +104,11 @@
             .ldap-drag { color: var(--muted); font-size: 16px; user-select: none; }
             .ldap-book-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
             .ldap-book-info strong, .ldap-book-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ldap-book-state { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); }
-            .ldap-book-state.on { color: #86efac; border-color: rgba(134, 239, 172, .4); }
-            .ldap-book-state.off { color: var(--muted); }
+            .ldap-book-toggle { margin: 0; white-space: nowrap; }
+            .ldap-book-status { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+            .ldap-book-status.ok { color: #86efac; border-color: rgba(134, 239, 172, .4); }
+            .ldap-book-status.error { color: #fca5a5; border-color: rgba(252, 165, 165, .45); }
+            .ldap-book-status.unknown { color: var(--muted); }
         </style>
     @endpush
 
@@ -125,7 +133,81 @@
                 const list = document.getElementById('ldap-books');
                 const csrf = @json(csrf_token());
                 const reorderUrl = @json(route('desktop.ldap.reorder'));
+                const testUrl = @json(route('desktop.ldap.test'));
+                const toggleUrlTemplate = @json(route('desktop.ldap.toggle', ['id' => '__ID__']));
+                const labels = {
+                    ok: @json(__('app.ldap.status_ok')),
+                    error: @json(__('app.ldap.status_error')),
+                    failed: @json(__('app.ldap.test_failed')),
+                };
                 let dragged = null;
+
+                document.querySelectorAll('[data-ldap-toggle]').forEach((checkbox) => {
+                    checkbox.addEventListener('change', async () => {
+                        const id = checkbox.dataset.ldapToggle;
+                        const url = toggleUrlTemplate.replace('__ID__', encodeURIComponent(id));
+
+                        try {
+                            const response = await fetch(url, {
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                                body: JSON.stringify({ enabled: checkbox.checked }),
+                            });
+                            const data = await response.json().catch(() => null);
+
+                            if (!response.ok) {
+                                checkbox.checked = !checkbox.checked;
+                                window.AppNotify?.(data?.message || @json(__('app.flash.save_failed')), 'error');
+                            } else if (data?.message) {
+                                window.AppNotify?.(data.message, 'success');
+                            }
+                        } catch (error) {
+                            checkbox.checked = !checkbox.checked;
+                            window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.ldap-check-button').forEach((button) => {
+                    button.addEventListener('click', async () => {
+                        const id = button.dataset.bookId;
+                        const status = document.querySelector(`[data-book-status="${CSS.escape(id)}"]`);
+                        button.disabled = true;
+                        status?.classList.remove('ok', 'error', 'unknown');
+                        status?.classList.add('unknown');
+                        if (status) status.textContent = @json(__('app.ldap.testing'));
+
+                        try {
+                            const response = await fetch(testUrl, {
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                                body: JSON.stringify({ id }),
+                            });
+                            const data = await response.json().catch(() => null);
+                            const ok = Boolean(response.ok && data?.ok);
+
+                            if (status) {
+                                status.classList.remove('unknown', 'ok', 'error');
+                                status.classList.add(ok ? 'ok' : 'error');
+                                status.textContent = ok ? labels.ok : labels.error;
+                                status.title = data?.message || '';
+                            }
+
+                            if (!ok) {
+                                window.AppNotify?.(data?.message || labels.failed, 'error');
+                            }
+                        } catch (error) {
+                            if (status) {
+                                status.classList.remove('unknown', 'ok', 'error');
+                                status.classList.add('error');
+                                status.textContent = labels.error;
+                            }
+                            window.AppNotify?.(labels.failed, 'error');
+                        } finally {
+                            button.disabled = false;
+                        }
+                    });
+                });
 
                 const saveOrder = () => {
                     if (!list) {

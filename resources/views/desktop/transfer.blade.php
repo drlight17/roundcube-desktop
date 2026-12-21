@@ -21,14 +21,14 @@
                 <label class="check"><input type="checkbox" name="categories[]" value="notifications" checked> {{ __('app.transfer.category_notifications') }}</label>
                 <label class="check"><input type="checkbox" name="categories[]" value="unread" checked> {{ __('app.transfer.category_unread') }}</label>
                 <label class="check"><input type="checkbox" name="categories[]" value="plugins" checked> {{ __('app.transfer.category_plugins') }}</label>
-                <label class="check"><input type="checkbox" name="categories[]" value="ldap" checked> {{ __('app.transfer.category_ldap') }}</label>
-                <label class="check"><input type="checkbox" name="categories[]" value="accounts" checked> {{ __('app.transfer.category_accounts') }}</label>
+                <label class="check"><input type="checkbox" name="categories[]" value="ldap" checked data-toggle-group="ldap"> {{ __('app.transfer.category_ldap') }}</label>
+                <label class="check"><input type="checkbox" name="categories[]" value="accounts" checked data-toggle-group="accounts"> {{ __('app.transfer.category_accounts') }}</label>
 
                 @if (!empty($books))
                     <div style="margin:10px 0 4px 22px">
                         <div class="small muted">{{ __('app.transfer.ldap_select') }}</div>
                         @foreach ($books as $book)
-                            <label class="check"><input type="checkbox" name="ldap_books[]" value="{{ $book['id'] }}" checked> {{ $book['name'] }} ({{ $book['host'] }})</label>
+                            <label class="check"><input type="checkbox" name="ldap_books[]" value="{{ $book['id'] }}" checked data-toggle-child="ldap"> {{ $book['name'] }} ({{ $book['host'] }})</label>
                         @endforeach
                     </div>
                 @endif
@@ -37,7 +37,7 @@
                     <div style="margin:10px 0 4px 22px">
                         <div class="small muted">{{ __('app.transfer.accounts_select') }}</div>
                         @foreach ($accounts as $account)
-                            <label class="check"><input type="checkbox" name="accounts[]" value="{{ $account['key'] }}" checked> {{ $account['name'] }} ({{ $account['email'] }})</label>
+                            <label class="check"><input type="checkbox" name="accounts[]" value="{{ $account['key'] }}" checked data-toggle-child="accounts"> {{ $account['name'] }} ({{ $account['email'] }})</label>
                         @endforeach
                     </div>
                 @endif
@@ -72,7 +72,7 @@
                         <p class="small muted">{{ __('app.transfer.select_categories') }}</p>
                         @foreach ($summary['groups'] as $category => $keys)
                             <label class="check">
-                                <input type="checkbox" name="categories[]" value="{{ $category }}" checked>
+                                <input type="checkbox" name="categories[]" value="{{ $category }}" checked @if ($category === 'accounts' || $category === 'ldap') data-toggle-group="{{ $category }}" @endif>
                                 {{ __('app.transfer.category_' . $category) }} <span class="small muted">({{ implode(', ', $keys) }})</span>
                             </label>
                         @endforeach
@@ -88,12 +88,12 @@
                     @if (!empty($summary['accounts']))
                         <p class="small muted" style="margin-top:10px">{{ __('app.transfer.accounts_select') }}</p>
                         <label class="check">
-                            <input type="checkbox" name="categories[]" value="accounts" checked>
+                            <input type="checkbox" name="categories[]" value="accounts" checked data-toggle-group="accounts">
                             {{ __('app.transfer.category_accounts') }}
                         </label>
                         @foreach ($summary['accounts'] as $account)
                             <label class="check" style="margin-left:22px">
-                                <input type="checkbox" name="accounts[]" value="{{ \App\Services\Desktop\SettingsTransfer::accountKey($account) }}" checked>
+                                <input type="checkbox" name="accounts[]" value="{{ \App\Services\Desktop\SettingsTransfer::accountKey($account) }}" checked data-toggle-child="accounts">
                                 {{ $account['name'] ?? '' }} ({{ $account['email'] ?? '' }})
                             </label>
                         @endforeach
@@ -102,12 +102,12 @@
                     @if (!empty($summary['ldap_books']))
                         <p class="small muted" style="margin-top:10px">{{ __('app.transfer.ldap_select') }}</p>
                         <label class="check">
-                            <input type="checkbox" name="categories[]" value="ldap" checked>
+                            <input type="checkbox" name="categories[]" value="ldap" checked data-toggle-group="ldap">
                             {{ __('app.transfer.category_ldap') }}
                         </label>
                         @foreach ($summary['ldap_books'] as $book)
                             <label class="check" style="margin-left:22px">
-                                <input type="checkbox" name="ldap_books[]" value="{{ $book['id'] ?? '' }}" checked>
+                                <input type="checkbox" name="ldap_books[]" value="{{ $book['id'] ?? '' }}" checked data-toggle-child="ldap">
                                 {{ $book['name'] ?? 'LDAP' }} ({{ $book['host'] ?? '' }})
                             </label>
                         @endforeach
@@ -122,4 +122,32 @@
             </div>
         @endif
     </div>
+
+    @push('scripts')
+        <script>
+            (() => {
+                document.querySelectorAll('[data-toggle-group]').forEach((master) => {
+                    const form = master.closest('form');
+                    if (!form) return;
+                    const group = master.dataset.toggleGroup;
+                    const children = () => Array.from(form.querySelectorAll(`[data-toggle-child="${CSS.escape(group)}"]`));
+
+                    const syncMaster = () => {
+                        const list = children();
+                        if (!list.length) return;
+                        master.checked = list.every((item) => item.checked);
+                        master.indeterminate = !master.checked && list.some((item) => item.checked);
+                    };
+
+                    master.addEventListener('change', () => {
+                        children().forEach((item) => { item.checked = master.checked; });
+                        master.indeterminate = false;
+                    });
+
+                    children().forEach((item) => item.addEventListener('change', syncMaster));
+                    syncMaster();
+                });
+            })();
+        </script>
+    @endpush
 @endsection

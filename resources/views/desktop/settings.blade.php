@@ -39,11 +39,13 @@
                                 {{ $account->imap_host }}:{{ $account->imap_port }} · SMTP
                                 {{ $account->smtp_host }}:{{ $account->smtp_port }}
                             </div>
-                            @if ($account->last_poll_error)
-                                <div class="meta" style="color:#fca5a5; white-space:normal">
-                                    {{ __('app.settings_page.last_check') }} {{ $account->last_poll_error }}
-                                </div>
-                            @endif
+                            <div
+                                class="meta"
+                                data-account-status="{{ $account->getKey() }}"
+                                data-account-status-label="{{ __('app.settings_page.last_check') }}"
+                                style="color:#fca5a5; white-space:normal"
+                                @if (! $account->last_poll_error) hidden @endif
+                            >{{ $account->last_poll_error ? __('app.settings_page.last_check') . ' ' . $account->last_poll_error : '' }}</div>
                         </div>
 
                         <span
@@ -350,6 +352,14 @@
                     });
 
                     data.accounts.forEach((account) => {
+                        const status = document.querySelector(`[data-account-status="${account.id}"]`);
+
+                        if (status) {
+                            const error = String(account.last_poll_error || '');
+                            status.hidden = error === '';
+                            status.textContent = error ? `${status.dataset.accountStatusLabel} ${error}` : '';
+                        }
+
                         if (!account.icon_ready) {
                             return;
                         }

@@ -283,6 +283,11 @@ return [
 
     'ldap' => [
         'test_button' => 'Проверить подключение',
+        'status_ok' => 'OK',
+        'status_error' => 'ОШИБКА',
+        'status_unknown' => 'Не проверено',
+        'check_button' => 'Проверить подключение',
+
         'truststore_title' => 'Доверенные сертификаты CA (LDAPS / STARTTLS)',
         'truststore_help' => 'Загрузите один или несколько сертификатов CA в формате PEM/CRT. Они доверяются вместе с системным хранилищем для всех адресных книг LDAP.',
         'truststore_empty' => 'Сертификаты CA не загружены.',
