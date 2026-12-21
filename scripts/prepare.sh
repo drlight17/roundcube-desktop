@@ -132,17 +132,19 @@ if ! ldap_ext_ok || ! gd_ext_ok; then
         fi
 
         if [ -n "$SUDO" ] || [ "$(id -u)" = "0" ]; then
+            # Roundcube needs a system PHP with the full extension set (not only
+            # ldap/gd), because the bundled NativePHP PHP cannot load ldap.
             if have apt-get; then
-                $SUDO apt-get install -y "php${PHP_VER}-ldap" || $SUDO apt-get install -y php-ldap || true
-                $SUDO apt-get install -y "php${PHP_VER}-gd" || $SUDO apt-get install -y php-gd || true
+                $SUDO apt-get update -y >/dev/null 2>&1 || true
+                $SUDO apt-get install -y php-cli php-ldap php-gd php-mbstring php-xml php-zip php-intl php-sqlite3 php-curl || true
             elif have dnf; then
-                $SUDO dnf install -y "php-ldap" || true
+                $SUDO dnf install -y php-cli php-ldap php-gd php-mbstring php-xml php-zip php-intl php-pdo php-curl || true
             elif have yum; then
-                $SUDO yum install -y "php-ldap" || true
+                $SUDO yum install -y php-cli php-ldap php-gd php-mbstring php-xml php-zip php-intl php-pdo php-curl || true
             elif have apk; then
-                $SUDO apk add --no-cache "php${PHP_VER//./}-ldap" || $SUDO apk add --no-cache php-ldap || true
+                $SUDO apk add --no-cache "php${PHP_VER//./}-cli" "php${PHP_VER//./}-ldap" "php${PHP_VER//./}-gd" "php${PHP_VER//./}-mbstring" "php${PHP_VER//./}-xml" "php${PHP_VER//./}-zip" "php${PHP_VER//./}-intl" "php${PHP_VER//./}-sqlite3" "php${PHP_VER//./}-session" "php${PHP_VER//./}-dom" "php${PHP_VER//./}-curl" || $SUDO apk add --no-cache php-ldap php-gd php-mbstring php-xml php-zip php-intl php-sqlite3 || true
             elif have pacman; then
-                $SUDO pacman -S --noconfirm php-ldap || true
+                $SUDO pacman -S --noconfirm php php-gd || true
             fi
         else
             warn "Run one of these as root to install the LDAP/GD extensions, then rerun this script:"
@@ -152,9 +154,18 @@ if ! ldap_ext_ok || ! gd_ext_ok; then
             warn "  Arch:          pacman -S php-ldap"
         fi
 
-        # Some installs ship ldap.so but leave the ini line commented out.
-        if { ! ldap_ext_ok || ! gd_ext_ok; } && ls /usr/lib/php/*/ldap.so /usr/lib64/php*/ldap.so >/dev/null 2>&1; then
-            php scripts/enable-php-extensions.php || true
+        # Verify that some PHP binary has every extension Roundcube needs; show
+        # which one the app will pick (PhpRuntime scans these candidates).
+        found_rc_php=""
+        for candidate in /usr/bin/php /usr/bin/php[0-9]* /usr/local/bin/php; do
+            [ -x "$candidate" ] || continue
+            if "$candidate" -r 'foreach (["ldap","gd","zip","mbstring","openssl","pdo_sqlite","fileinfo","intl","xml","dom","json","iconv","ctype","session"] as $e) { if (!extension_loaded($e)) { exit(1); } } exit(0);' >/dev/null 2>&1; then
+                found_rc_php="$candidate"
+                break
+            fi
+        done
+        if [ -n "$found_rc_php" ]; then
+            info "Roundcube will use system PHP: $found_rc_php"
         fi
     elif [ "$OS" = "mac" ]; then
         if have brew; then
@@ -171,7 +182,7 @@ if ! ldap_ext_ok || ! gd_ext_ok; then
     else
         warn "PHP LDAP extension is still not loaded; the LDAP address book will stay disabled."
         case "$OS" in
-            linux) warn "Install the ldap and gd extensions for PHP $(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;') and rerun this script." ;;
+            linux) warn "Install a system PHP with ldap, gd and the other Roundcube extensions (e.g. apt-get install php-cli php-ldap php-gd php-mbstring php-xml php-zip php-intl php-sqlite3) and rerun this script." ;;
             mac) warn "Use a PHP build with the ldap and gd extensions (e.g. Homebrew PHP) and rerun this script." ;;
         esac
     fi

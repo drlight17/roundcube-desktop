@@ -29,7 +29,7 @@
                 <div class="step-dot" data-dot="3">{{ __('app.setup.step_review') }}</div>
             </div>
 
-            <form id="account-form" method="POST" action="{{ $action }}"@if ($isEdit) data-autosave @endif>
+            <form id="account-form" method="POST" action="{{ $action }}">
                 @csrf
                 @if ($method !== 'POST')
                     @method($method)
@@ -172,9 +172,7 @@
                 <div class="actions">
                     <button type="button" class="btn ghost" data-back hidden>{{ __('app.setup.back') }}</button>
                     <button type="button" class="btn primary" data-next>{{ __('app.setup.next') }}</button>
-                    @if (! $isEdit)
-                        <button type="submit" class="btn primary" data-save hidden>{{ __('app.add_account') }}</button>
-                    @endif
+                    <button type="submit" class="btn primary" data-save hidden>{{ __('app.finish') }}</button>
                 </div>
             </form>
         </div>
@@ -284,10 +282,6 @@
             });
 
             form.addEventListener('submit', (event) => {
-                if (form.hasAttribute('data-autosave')) {
-                    return;
-                }
-
                 if (!tested.imap || !tested.smtp) {
                     event.preventDefault();
                     showStep(!tested.imap ? 1 : 2);

@@ -18,6 +18,18 @@ class PhpRuntime
 
     protected static ?string $resolved = null;
 
+    /**
+     * Extra CLI args needed to load a bundled runtime's php.ini (Windows PHP).
+     *
+     * @return array<int, string>
+     */
+    public static function iniArgs(string $binary): array
+    {
+        $ini = dirname($binary) . DIRECTORY_SEPARATOR . 'php.ini';
+
+        return is_file($ini) ? ['-c', $ini] : [];
+    }
+
     protected static function supports(string $binary, array $extensions): bool
     {
         if ($binary === '') {
@@ -27,7 +39,7 @@ class PhpRuntime
         $code = 'foreach (' . var_export($extensions, true) . ' as $e) { if (!extension_loaded($e)) { exit(1); } } exit(0);';
 
         try {
-            $process = @proc_open([$binary, '-r', $code], [
+            $process = @proc_open(array_merge([$binary], self::iniArgs($binary), ['-r', $code]), [
                 0 => ['pipe', 'r'],
                 1 => ['pipe', 'w'],
                 2 => ['pipe', 'w'],

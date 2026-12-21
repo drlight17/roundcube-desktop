@@ -141,6 +141,40 @@ class BuildDesktop extends Command
         return self::SUCCESS;
     }
 
+    protected function ensurePhpRuntime(string $os, string $arch): void
+    {
+        $result = Process::path(base_path())
+            ->forever()
+            ->run([
+                PHP_BINARY,
+                base_path('scripts/build-php-runtime.php'),
+                '--os=' . $os,
+                '--arch=' . $arch,
+                '--version=8.3',
+            ], function (string $type, string $output) {
+                $this->output->write($output);
+            });
+
+        if ($result->failed()) {
+            throw new \RuntimeException(trim($result->errorOutput()) ?: 'Could not build the self-contained PHP runtime.');
+        }
+    }
+
+    /**
+     * Point NativePHP's local PHP binary resolver at our ldap-enabled runtime.
+     */
+    protected function useLocalPhpRuntime(): void
+    {
+        $runtime = base_path('nativephp/php-runtime');
+
+        putenv('NATIVEPHP_BIN_SOURCE=local');
+        putenv('NATIVEPHP_PHP_BINARY_PATH=' . $runtime);
+        $_ENV['NATIVEPHP_BIN_SOURCE'] = 'local';
+        $_ENV['NATIVEPHP_PHP_BINARY_PATH'] = $runtime;
+        $_SERVER['NATIVEPHP_BIN_SOURCE'] = 'local';
+        $_SERVER['NATIVEPHP_PHP_BINARY_PATH'] = $runtime;
+    }
+
     protected function applyElectronPatch(): void
     {
         $keytar = Process::path(base_path())->run([PHP_BINARY, base_path('scripts/ensure-keytar.php')]);
@@ -159,7 +193,20 @@ class BuildDesktop extends Command
     protected function buildFor(string $os, string $arch, array $targets): bool
     {
         $builder = app(Builder::class);
+
+        foreach (explode(',', $arch) as $architecture) {
+            $architecture = trim($architecture);
+
+            $this->components->task("Preparing self-contained PHP runtime with LDAP ({$os}/{$architecture})", function () use ($os, $architecture) {
+                $this->ensurePhpRuntime($os, $architecture);
+            });
+        }
+
+        $this->useLocalPhpRuntime();
+
         $environment = $this->buildEnvironment();
+        $environment['NATIVEPHP_PHP_BINARY_PATH'] = base_path('nativephp/php-runtime/bin');
+        $environment['NATIVEPHP_BIN_SOURCE'] = 'local';
 
         $this->components->task('Preparing PHP and application bundle', function () use ($builder) {
             $builder->preProcess();

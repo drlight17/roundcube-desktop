@@ -107,7 +107,7 @@ class LdapDirectory
         $script = resource_path('ldap/test.php');
 
         try {
-            $process = @proc_open([$binary, '-d', 'display_errors=0', $script], [
+            $process = @proc_open(array_merge([$binary], PhpRuntime::iniArgs($binary), ['-d', 'display_errors=0', $script]), [
                 0 => ['pipe', 'r'],
                 1 => ['pipe', 'w'],
                 2 => ['pipe', 'w'],
@@ -154,7 +154,7 @@ class LdapDirectory
         }
 
         try {
-            $process = @proc_open([$binary, '-d', 'display_errors=0', $script], [
+            $process = @proc_open(array_merge([$binary], PhpRuntime::iniArgs($binary), ['-d', 'display_errors=0', $script]), [
                 0 => ['pipe', 'r'],
                 1 => ['pipe', 'w'],
                 2 => ['pipe', 'w'],

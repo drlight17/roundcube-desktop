@@ -15,6 +15,7 @@ return [
     'remove' => 'Remove',
     'cancel' => 'Cancel',
     'save' => 'Save',
+    'finish' => 'Finish',
     'save_changes' => 'Save changes',
     'save_preferences' => 'Save preferences',
     'check_all_now' => 'Check all accounts now',

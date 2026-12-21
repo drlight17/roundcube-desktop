@@ -92,8 +92,11 @@ class RoundcubeServer
         $uploadLimit = max(256 * 1024 * 1024, (int) $account->smtp_max_message_size);
         $uploadLimit = min($uploadLimit, 1024 * 1024 * 1024);
 
+        $php = \App\Services\Desktop\PhpRuntime::forRoundcube();
+
         $command = [
-            \App\Services\Desktop\PhpRuntime::forRoundcube(),
+            $php,
+            ...\App\Services\Desktop\PhpRuntime::iniArgs($php),
             '-d', 'variables_order=EGPCS',
             '-d', 'upload_max_filesize=' . $uploadLimit,
             '-d', 'post_max_size=' . $uploadLimit,

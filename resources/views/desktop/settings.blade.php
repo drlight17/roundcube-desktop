@@ -18,7 +18,6 @@
                     <h1>{{ __('app.accounts') }}</h1>
                     <p>{{ __('app.settings_page.accounts_intro') }}</p>
                 </div>
-                <a class="btn primary" href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
             </div>
 
             <div class="list">
@@ -75,6 +74,10 @@
                 @empty
                     <script>window.AppNotify?.(@json(__('app.settings_page.no_accounts')), 'warning');</script>
                 @endforelse
+                <a class="account-add-placeholder" href="{{ route('desktop.setup') }}" title="{{ __('app.add_account') }}" aria-label="{{ __('app.add_account') }}">
+                    <span class="account-add-plus" aria-hidden="true">+</span>
+                    <span>{{ __('app.add_account') }}</span>
+                </a>
             </div>
 
             <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border)">
@@ -377,6 +380,32 @@
             .list-item.account-sortable .account-exclude { min-width: 0; max-width: 100%; }
             .list-item.account-sortable .account-exclude .check { margin: 0; white-space: normal; }
             .list-item.account-sortable form { margin: 0; }
+            .account-add-placeholder {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                min-height: 52px;
+                padding: 12px 14px;
+                border-radius: 12px;
+                border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+                background: rgba(59, 130, 246, .08);
+                color: var(--muted);
+                font-weight: 600;
+                text-decoration: none;
+                transition: background .12s ease, border-color .12s ease, color .12s ease;
+            }
+            .account-add-placeholder:hover {
+                background: rgba(59, 130, 246, .14);
+                border-color: var(--accent-2);
+                color: var(--text);
+                text-decoration: none;
+            }
+            .account-add-placeholder .account-add-plus {
+                font-size: 20px;
+                line-height: 1;
+                color: var(--accent-2);
+            }
             @media (max-width: 900px) {
                 .list-item.account-sortable .grow { flex-basis: 100%; order: 3; }
                 .list-item.account-sortable .unread-pill { order: 2; margin-left: auto; }
