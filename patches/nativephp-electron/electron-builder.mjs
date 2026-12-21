@@ -184,7 +184,7 @@ export default {
     linux: {
         target: ['AppImage', 'deb'],
         maintainer: appUrl,
-        category: 'Network;Email',
+        category: 'Network',
         syncDesktopName: true,
     },
     appImage: {

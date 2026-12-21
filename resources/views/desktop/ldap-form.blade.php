@@ -71,10 +71,13 @@
                     <input type="text" name="photo_attr" value="{{ old('photo_attr', $book['photo_attr'] ?? 'jpegPhoto') }}">
                 </div>
                 <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
+                @if (empty($book['id']))
+                    <input type="hidden" name="test_token" value="">
+                @endif
                 <div id="ldap-test-result" class="small" style="margin-top:10px"></div>
                 <div class="actions">
                     @if (empty($book['id']))
-                        <button type="submit" class="btn primary">{{ __('app.ldap.add') }}</button>
+                        <button type="submit" class="btn primary" id="ldap-add-button" disabled>{{ __('app.ldap.add') }}</button>
                     @endif
                     <button type="button" class="btn" id="ldap-test-button">{{ __('app.ldap.test_button') }}</button>
                     <a class="btn" href="{{ route('desktop.ldap.index') }}">{{ __('app.cancel') }}</a>
@@ -94,6 +97,37 @@
                 const bookId = @json($book['id'] ?? '');
                 const encryption = form?.querySelector('select[name="encryption"]');
                 const port = form?.querySelector('input[name="port"]');
+                const addButton = document.getElementById('ldap-add-button');
+                const tokenInput = form?.querySelector('input[name="test_token"]');
+                const createMode = @json(empty($book['id']));
+
+                const setTested = (tested, token = '') => {
+                    if (!createMode) {
+                        return;
+                    }
+
+                    if (tokenInput) {
+                        tokenInput.value = tested ? token : '';
+                    }
+
+                    if (addButton) {
+                        addButton.disabled = !tested;
+                    }
+                };
+
+                const invalidateTest = () => {
+                    if (!createMode) {
+                        return;
+                    }
+
+                    const hadToken = tokenInput && tokenInput.value !== '';
+                    setTested(false);
+
+                    if (hadToken && result) {
+                        result.style.color = '';
+                        result.textContent = @json(__('app.ldap.test_again'));
+                    }
+                };
 
                 const syncPort = () => {
                     if (!encryption || !port) {
@@ -105,6 +139,18 @@
 
                 if (encryption && port) {
                     encryption.addEventListener('change', syncPort);
+                }
+
+                if (form) {
+                    form.addEventListener('input', invalidateTest);
+                    form.addEventListener('change', invalidateTest);
+                    form.addEventListener('submit', (event) => {
+                        if (createMode && !(tokenInput && tokenInput.value !== '')) {
+                            event.preventDefault();
+                            result.style.color = '#fca5a5';
+                            result.textContent = @json(__('app.ldap.test_required'));
+                        }
+                    });
                 }
 
                 if (!button || !form) {
@@ -139,7 +185,10 @@
                         result.textContent = data.ok
                             ? `${data.message || ''} — ${@json(__('app.ldap.test_count'))}: ${data.count}`
                             : (data.message || @json(__('app.ldap.test_failed')));
+
+                        setTested(Boolean(data.ok), data.test_token || '');
                     } catch (error) {
+                        setTested(false);
                         result.style.color = '#fca5a5';
                         result.textContent = @json(__('app.ldap.test_failed'));
                     } finally {

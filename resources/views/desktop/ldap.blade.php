@@ -60,37 +60,42 @@
                     <h1>{{ __('app.ldap.title') }}</h1>
                     <p>{{ __('app.ldap.priority_hint') }}</p>
                 </div>
-                <a class="btn primary" href="{{ route('desktop.ldap.create') }}">{{ __('app.ldap.add') }}</a>
             </div>
 
             @if (empty($books))
                 <p class="small muted">{{ __('app.ldap.no_books') }}</p>
             @else
                 <p class="small muted">{{ __('app.ldap.drag_hint') }}</p>
-                <div class="ldap-books" id="ldap-books">
-                    @foreach ($books as $book)
-                        <div class="ldap-book" draggable="true" data-book-id="{{ $book['id'] }}">
-                            <span class="ldap-drag" title="{{ __('app.ldap.drag_hint') }}">☰</span>
-                            <div class="ldap-book-info">
-                                <strong>{{ $book['name'] }}</strong>
-                                <span class="small muted">{{ $book['host'] }}:{{ $book['port'] }} · {{ $book['base_dn'] }}</span>
-                            </div>
-                            <label class="check ldap-book-toggle" title="{{ __('app.settings_page.ldap_enabled') }}">
-                                <input type="checkbox" data-ldap-toggle="{{ $book['id'] }}" @checked($book['enabled'])>
-                                {{ __('app.settings_page.ldap_enabled') }}
-                            </label>
-                            @php($status = $book['status'] ?? null)
-                            <span class="ldap-book-status {{ $status ? ($status['ok'] ? 'ok' : 'error') : 'unknown' }}" data-book-status="{{ $book['id'] }}" title="{{ $status['message'] ?? '' }}">{{ $status ? ($status['ok'] ? __('app.ldap.status_ok') : __('app.ldap.status_error')) : __('app.ldap.status_unknown') }}</span>
-                            <button type="button" class="btn small ldap-check-button" data-book-id="{{ $book['id'] }}">{{ __('app.ldap.check_button') }}</button>
-                            <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
-                            <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.ldap.confirm_delete') }}">
-                                @csrf
-                                <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
-                            </form>
-                        </div>
-                    @endforeach
-                </div>
             @endif
+
+            <div class="ldap-books" id="ldap-books">
+                @foreach ($books as $book)
+                    <div class="ldap-book" draggable="true" data-book-id="{{ $book['id'] }}">
+                        <span class="ldap-drag" title="{{ __('app.ldap.drag_hint') }}">☰</span>
+                        <div class="ldap-book-info">
+                            <strong>{{ $book['name'] }}</strong>
+                            <span class="small muted">{{ $book['host'] }}:{{ $book['port'] }} · {{ $book['base_dn'] }}</span>
+                        </div>
+                        <label class="check ldap-book-toggle" title="{{ __('app.settings_page.ldap_enabled') }}">
+                            <input type="checkbox" data-ldap-toggle="{{ $book['id'] }}" @checked($book['enabled'])>
+                            {{ __('app.settings_page.ldap_enabled') }}
+                        </label>
+                        @php($status = $book['status'] ?? null)
+                        <span class="ldap-book-status {{ $status ? ($status['ok'] ? 'ok' : 'error') : 'unknown' }}" data-book-status="{{ $book['id'] }}" title="{{ $status['message'] ?? '' }}">{{ $status ? ($status['ok'] ? __('app.ldap.status_ok') : __('app.ldap.status_error')) : __('app.ldap.status_unknown') }}</span>
+                        <button type="button" class="btn small ldap-check-button" data-book-id="{{ $book['id'] }}">{{ __('app.ldap.check_button') }}</button>
+                        <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
+                        <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.ldap.confirm_delete') }}">
+                            @csrf
+                            <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
+                        </form>
+                    </div>
+                @endforeach
+
+                <a class="account-add-placeholder" href="{{ route('desktop.ldap.create') }}" title="{{ __('app.ldap.add') }}" aria-label="{{ __('app.ldap.add') }}">
+                    <span class="account-add-plus" aria-hidden="true">+</span>
+                    <span>{{ __('app.ldap.add') }}</span>
+                </a>
+            </div>
         </div>
     </div>
 

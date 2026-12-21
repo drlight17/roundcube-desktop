@@ -3,6 +3,8 @@
 namespace App\Services\Desktop;
 
 use App\Models\Account;
+use App\Services\Desktop\CredentialStore;
+use Illuminate\Support\Facades\Crypt;
 use App\Models\Setting;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
@@ -59,12 +61,13 @@ class SettingsTransfer
      * @param  array<int, string>  $ldapBookIds
      * @param  array<int, string>  $accountKeys
      */
-    public function export(array $categories, array $ldapBookIds, array $accountKeys = []): array
+    public function export(array $categories, array $ldapBookIds, array $accountKeys = [], bool $includePasswords = false): array
     {
         $payload = [
             'app' => 'roundcube-desktop',
             'version' => 1,
             'exported_at' => now()->toIso8601String(),
+            'passwords_exported' => $includePasswords && (in_array('accounts', $categories, true) || in_array('ldap', $categories, true)),
             'settings' => [],
         ];
 
@@ -104,6 +107,19 @@ class SettingsTransfer
                     continue;
                 }
 
+                if ($includePasswords) {
+                    $imapPassword = $account->imap_password;
+                    $smtpPassword = $account->smtp_password;
+
+                    if (is_string($imapPassword) && $imapPassword !== '') {
+                        $row['imap_password_enc'] = Crypt::encryptString($imapPassword);
+                    }
+
+                    if (is_string($smtpPassword) && $smtpPassword !== '') {
+                        $row['smtp_password_enc'] = Crypt::encryptString($smtpPassword);
+                    }
+                }
+
                 $accounts[] = $row;
             }
 
@@ -135,8 +151,11 @@ class SettingsTransfer
                 'encryption' => $book['encryption'],
                 'base_dn' => $book['base_dn'],
                 'bind_dn' => $book['bind_dn'],
-                // Passwords are never exported.
+                // Plaintext is never exported; encrypted only when requested.
                 'bind_pass' => '',
+                'bind_pass_enc' => $includePasswords && (string) ($book['bind_pass'] ?? '') !== ''
+                    ? Crypt::encryptString((string) $book['bind_pass'])
+                    : '',
                 'filter' => $book['filter'],
                 'email_attr' => $book['email_attr'],
                 'name_attr' => $book['name_attr'],
@@ -215,7 +234,8 @@ class SettingsTransfer
                 }
             }
 
-            // Never import credentials or tokens.
+            // Never import plaintext credentials or tokens; encrypted fields are
+            // handled explicitly below.
             unset($fields['imap_password'], $fields['smtp_password'], $fields['desktop_token']);
 
             if ($account) {
@@ -232,7 +252,29 @@ class SettingsTransfer
 
                 $fields['is_active'] = array_key_exists('is_active', $fields) ? (bool) $fields['is_active'] : true;
 
-                Account::query()->create($fields);
+                $account = Account::query()->create($fields);
+            }
+
+            if ($account) {
+                $credentials = app(CredentialStore::class);
+
+                foreach (['imap', 'smtp'] as $type) {
+                    $encrypted = (string) ($row[$type . '_password_enc'] ?? '');
+
+                    if ($encrypted === '') {
+                        continue;
+                    }
+
+                    try {
+                        $plain = Crypt::decryptString($encrypted);
+                    } catch (Throwable) {
+                        continue;
+                    }
+
+                    if ($plain !== '') {
+                        $credentials->put($account, $type, $plain);
+                    }
+                }
             }
         }
     }
@@ -285,6 +327,24 @@ class SettingsTransfer
             if ($ldapBookIds !== []) {
                 $books = array_values(array_filter($books, fn ($book) => in_array($book['id'] ?? '', $ldapBookIds, true)));
             }
+
+            $books = array_map(function ($book) {
+                if (!is_array($book)) {
+                    return $book;
+                }
+
+                $encrypted = (string) ($book['bind_pass_enc'] ?? '');
+
+                if ($encrypted !== '') {
+                    try {
+                        $book['bind_pass'] = Crypt::decryptString($encrypted);
+                    } catch (Throwable) {
+                        // Keep empty password when the export cannot be decrypted.
+                    }
+                }
+
+                return $book;
+            }, $books);
 
             $this->ldap->importBooks($books);
         }

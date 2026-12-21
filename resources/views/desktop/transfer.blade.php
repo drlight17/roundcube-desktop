@@ -42,6 +42,12 @@
                     </div>
                 @endif
 
+                <label class="check" style="margin-top:10px">
+                    <input type="checkbox" name="include_passwords" value="1">
+                    {{ __('app.transfer.include_passwords') }}
+                </label>
+                <p class="small muted">{{ __('app.transfer.include_passwords_help') }}</p>
+
                 <div class="actions">
                     <button type="submit" class="btn primary">{{ __('app.transfer.export_button') }}</button>
                 </div>

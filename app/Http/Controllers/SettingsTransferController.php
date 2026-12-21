@@ -48,7 +48,8 @@ class SettingsTransferController extends Controller
         $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
         $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
 
-        $payload = $this->transfer->export($categories, $ldapIds, $accountKeys);
+        $includePasswords = $request->boolean('include_passwords');
+        $payload = $this->transfer->export($categories, $ldapIds, $accountKeys, $includePasswords);
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $filename = 'roundcube-desktop-settings-' . date('Ymd-His') . '.json';
 
@@ -93,6 +94,8 @@ class SettingsTransferController extends Controller
         $summary = $this->transfer->summarize($payload);
         $importedAccounts = false;
         $importedLdap = false;
+        $accountsMissingPasswords = false;
+        $ldapMissingPasswords = false;
 
         if (in_array('accounts', $categories, true) && !empty($summary['accounts'])) {
             $rows = array_values(array_filter($summary['accounts'], 'is_array'));
@@ -102,6 +105,13 @@ class SettingsTransferController extends Controller
             }
 
             $importedAccounts = $rows !== [];
+
+            foreach ($rows as $row) {
+                if (empty($row['imap_password_enc']) && empty($row['smtp_password_enc'])) {
+                    $accountsMissingPasswords = true;
+                    break;
+                }
+            }
         }
 
         if (in_array('ldap', $categories, true) && !empty($summary['ldap_books'])) {
@@ -112,12 +122,22 @@ class SettingsTransferController extends Controller
             }
 
             $importedLdap = $books !== [];
+
+            foreach ($books as $book) {
+                if (empty($book['bind_pass_enc'])) {
+                    $ldapMissingPasswords = true;
+                    break;
+                }
+            }
         }
 
-        if ($importedAccounts || $importedLdap) {
+        $warnAccounts = $importedAccounts && $accountsMissingPasswords;
+        $warnLdap = $importedLdap && $ldapMissingPasswords;
+
+        if ($warnAccounts || $warnLdap) {
             Setting::set('import_password_warning', json_encode([
-                'accounts' => $importedAccounts,
-                'ldap' => $importedLdap,
+                'accounts' => $warnAccounts,
+                'ldap' => $warnLdap,
             ]));
         } else {
             Setting::query()->where('key', 'import_password_warning')->delete();

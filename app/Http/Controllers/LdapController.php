@@ -8,6 +8,7 @@ use App\Services\Desktop\LdapSettings;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class LdapController extends Controller
 {
@@ -125,6 +126,8 @@ class LdapController extends Controller
             $this->ldap->setStatus($savedId, !empty($result['ok']), (string) ($result['message'] ?? ''));
         }
 
+        $result['test_token'] = !empty($result['ok']) ? $this->connectionFingerprint($book) : '';
+
         return response()->json($result);
     }
 
@@ -166,6 +169,34 @@ class LdapController extends Controller
         return response()->json(['ok' => true, 'message' => __('app.ldap.saved')]);
     }
 
+    /**
+     * Signed token binding a successful connection test to the tested settings,
+     * so a new address book cannot be created without testing it first.
+     */
+    protected function connectionFingerprint(array $values): string
+    {
+        $encryption = (string) ($values['encryption'] ?? 'none');
+
+        if ($encryption === 'tls') {
+            $encryption = 'ssl';
+        }
+
+        $payload = [
+            'host' => trim((string) ($values['host'] ?? '')),
+            'port' => (int) ($values['port'] ?? 389) ?: 389,
+            'encryption' => in_array($encryption, ['none', 'ssl'], true) ? $encryption : 'none',
+            'base_dn' => trim((string) ($values['base_dn'] ?? '')),
+            'bind_dn' => trim((string) ($values['bind_dn'] ?? '')),
+            'bind_pass' => (string) ($values['bind_pass'] ?? ''),
+            'filter' => trim((string) ($values['filter'] ?? '')) ?: '(objectClass=*)',
+            'email_attr' => trim((string) ($values['email_attr'] ?? '')) ?: 'mail',
+            'name_attr' => trim((string) ($values['name_attr'] ?? '')) ?: 'cn',
+            'photo_attr' => trim((string) ($values['photo_attr'] ?? '')) ?: 'jpegPhoto',
+        ];
+
+        return hash_hmac('sha256', json_encode($payload), (string) config('app.key'));
+    }
+
     protected function saveFromRequest(Request $request, ?string $id): string
     {
         $data = $request->validate([
@@ -180,7 +211,19 @@ class LdapController extends Controller
             'email_attr' => ['nullable', 'string', 'max:64'],
             'name_attr' => ['nullable', 'string', 'max:64'],
             'photo_attr' => ['nullable', 'string', 'max:64'],
+            'test_token' => ['nullable', 'string', 'max:255'],
         ]);
+
+        if ($id === null) {
+            $token = (string) ($data['test_token'] ?? '');
+            $expected = $this->connectionFingerprint($data);
+
+            if ($token === '' || !hash_equals($expected, $token)) {
+                throw ValidationException::withMessages([
+                    'test_token' => __('app.ldap.test_required'),
+                ]);
+            }
+        }
 
         $existing = $id !== null ? $this->ldap->find($id) : null;
         $data['enabled'] = $request->has('enabled')

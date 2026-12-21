@@ -369,11 +369,39 @@ class ShellController extends Controller
         if ($sameMessage) {
             $email = strtolower(trim((string) ($data['sender_email'] ?? '')));
             $current = strtolower(trim((string) ($params['sender_email'] ?? '')));
+            $changed = false;
 
             if ($email !== '' && $email !== $current) {
                 $params['sender_email'] = $email;
                 unset($params['sender_checked_at']);
-                $tab->forceFill(['params' => $params])->save();
+                $changed = true;
+            }
+
+            $subject = \App\Support\MimeText::decode($data['subject'] ?? '');
+
+            if (str_starts_with($subject, 'Roundcube Desktop :: ')) {
+                $subject = trim(substr($subject, strlen('Roundcube Desktop :: ')));
+            }
+
+            $sender = \App\Support\MimeText::decode($data['sender'] ?? '');
+            $title = $subject !== '' ? mb_substr($subject, 0, 80) : null;
+            $subtitle = $sender !== '' ? mb_substr($sender, 0, 80) : null;
+
+            // The frame has the real subject/sender even when the list metadata
+            // was missing when the tab was first created (fresh installs).
+            if ($title !== null && $title !== $tab->title) {
+                $tab->title = $title;
+                $changed = true;
+            }
+
+            if ($subtitle !== null && $subtitle !== $tab->subtitle) {
+                $tab->subtitle = $subtitle;
+                $changed = true;
+            }
+
+            if ($changed) {
+                $tab->params = $params;
+                $tab->save();
             }
 
             return response()->json([

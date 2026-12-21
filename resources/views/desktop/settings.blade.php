@@ -421,32 +421,6 @@
             .list-item.account-sortable .account-exclude { min-width: 0; max-width: 100%; }
             .list-item.account-sortable .account-exclude .check { margin: 0; white-space: normal; }
             .list-item.account-sortable form { margin: 0; }
-            .account-add-placeholder {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-                min-height: 52px;
-                padding: 12px 14px;
-                border-radius: 12px;
-                border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
-                background: rgba(59, 130, 246, .08);
-                color: var(--muted);
-                font-weight: 600;
-                text-decoration: none;
-                transition: background .12s ease, border-color .12s ease, color .12s ease;
-            }
-            .account-add-placeholder:hover {
-                background: rgba(59, 130, 246, .14);
-                border-color: var(--accent-2);
-                color: var(--text);
-                text-decoration: none;
-            }
-            .account-add-placeholder .account-add-plus {
-                font-size: 20px;
-                line-height: 1;
-                color: var(--accent-2);
-            }
             @media (max-width: 900px) {
                 .list-item.account-sortable .grow { flex-basis: 100%; order: 3; }
                 .list-item.account-sortable .unread-pill { order: 2; margin-left: auto; }
