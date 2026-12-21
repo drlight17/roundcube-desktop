@@ -126,6 +126,10 @@ function buildStaticUnixRuntime(
     $extensionsFile = $root . '/vendor/nativephp/php-bin/php-extensions.txt';
     $extensions = array_values(array_filter(array_map('trim', explode(',', (string) @file_get_contents($extensionsFile)))));
 
+    // bz2 is not needed by Roundcube/the app and its upstream source host is
+    // frequently slow or blocked; skipping it removes a common build failure.
+    $extensions = array_values(array_filter($extensions, fn (string $ext) => !in_array($ext, ['bz2'], true)));
+
     if (!in_array('ldap', $extensions, true)) {
         $extensions[] = 'ldap';
     }
@@ -134,14 +138,94 @@ function buildStaticUnixRuntime(
     $libraries = trim((string) @file_get_contents($root . '/vendor/nativephp/php-bin/php-libraries.txt'));
 
     echo "Building static PHP {$version} with extensions: {$extensionList}\n";
-    runCommand([$spc, 'download', '--with-php=' . $version, '--for-extensions=' . $extensionList, '--prefer-pre-built'], $toolsDir);
+
+    // static-php-cli expects its own pkg-config and (on Linux) Zig toolchain
+    // inside its working directory. Install them with retries; fall back to the
+    // native GCC toolchain if Zig cannot be downloaded.
+    $pkgArch = str_replace('aarch64', 'arm64', strtolower((string) php_uname('m'))) === 'arm64' ? 'aarch64-linux' : 'x86_64-linux';
+
+    $installSpawns = [
+        ['pkg-config'],
+    ];
+
+    foreach ($installSpawns as $packages) {
+        $install = array_merge([$spc, 'install-pkg', implode(',', $packages), '--no-interaction']);
+        runWithRetries($install, $toolsDir, 2, 60, 'SPC package ' . implode(',', $packages));
+    }
+
+    $toolchainEnv = [];
+    $zigInstalled = false;
+
+    if ($os === 'linux') {
+        $zigPath = $toolsDir . '/pkgroot/' . $pkgArch . '/zig/zig';
+        $zigInstalled = is_file($zigPath);
+
+        if (!$zigInstalled) {
+            try {
+                runWithRetries([$spc, 'install-pkg', 'zig-' . $pkgArch, '--no-interaction'], $toolsDir, 1, 60, 'Zig toolchain');
+                $zigInstalled = is_file($zigPath);
+            } catch (Throwable $e) {
+                echo 'Zig toolchain unavailable (' . $e->getMessage() . "); falling back to native GCC toolchain.\n";
+            }
+        }
+
+        if ($zigInstalled) {
+            // SPC's embedded env.ini defaults SPC_LIBC=musl, which selects the
+            // musl-toolchain path. Setting SPC_TARGET selects the Zig toolchain
+            // and builds a static musl PHP binary.
+            $toolchainEnv['SPC_TARGET'] = 'native-native-musl';
+        } else {
+            // SPC_LIBC=glibc selects GccNativeToolchain and avoids the Zig/musl download.
+            $toolchainEnv['SPC_LIBC'] = 'glibc';
+            $toolchainEnv['SPC_TARGET'] = '';
+        }
+    }
+
+    // Retry the source download step: static-php-cli occasionally hits transient
+    // TLS/connection timeouts from upstream mirrors.
+    $download = [
+        $spc,
+        'download',
+        '--with-php=' . $version,
+        '--for-extensions=' . $extensionList,
+        '--prefer-pre-built',
+        '--without-suggestions',
+        '--retry=3',
+        '--no-interaction',
+    ];
+
+    if ($libraries !== '') {
+        // Build passes these extra libs via --with-libs; download must fetch
+        // them too (--without-suggestions otherwise skips them).
+        $download[] = '--for-libs=' . $libraries;
+    }
+
+    runWithRetries($download, $toolsDir, 3, 600, 'PHP source download');
+
     $build = [$spc, 'build', '--build-cli', $extensionList];
 
     if ($libraries !== '') {
         $build[] = '--with-libs=' . $libraries;
     }
 
-    runCommand($build, $toolsDir);
+    // Libraries in buildroot are toolchain-specific (glibc vs musl). If the
+    // selected toolchain changed, or an old buildroot has no marker, rebuild
+    // cleanly instead of linking incompatible objects.
+    $selectedToolchain = $zigInstalled ? 'zig-native-native-musl' : 'gcc-glibc';
+    $toolchainMarker = $toolsDir . '/.roundcube-toolchain';
+    $previousToolchain = is_file($toolchainMarker) ? trim((string) file_get_contents($toolchainMarker)) : '';
+    $needsClean = is_dir($toolsDir . '/buildroot') && $previousToolchain !== $selectedToolchain;
+
+    if ($needsClean) {
+        echo "Toolchain changed ({$previousToolchain} -> {$selectedToolchain}); cleaning SPC buildroot/source...\n";
+        // Clean manually: SPC's --with-clean removes sources after extracting
+        // them, leaving php-src missing for the patch step.
+        deleteDirectory($toolsDir . '/buildroot');
+        deleteDirectory($toolsDir . '/source');
+    }
+
+    runCommand($build, $toolsDir, 0, $toolchainEnv);
+    file_put_contents($toolchainMarker, $selectedToolchain . PHP_EOL);
 
     $binary = $toolsDir . '/buildroot/bin/php';
 
@@ -167,7 +251,7 @@ function buildWindowsRuntime(string $root, string $version, string $arch, string
     $url = 'https://windows.php.net/downloads/releases/latest/php-' . $version . '-nts-Win32-vs16-x64-latest.zip';
     $download = $tmpDir . '/php-windows.zip';
     echo "Downloading Windows PHP {$version}...\n";
-    downloadFile($url, $download);
+    downloadFileWithRetry($url, $download);
 
     $extractDir = $tmpDir . '/php';
 
@@ -292,6 +376,50 @@ function createZip(string $zipPath, array $files): void
     }
 }
 
+/**
+ * @param  array<int, string>  $command
+ * @param  array<string, string>  $env
+ */
+function runWithRetries(array $command, ?string $cwd, int $attempts, int $timeout, string $label, array $env = []): string
+{
+    for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+        try {
+            return runCommand($command, $cwd, $timeout, $env);
+        } catch (RuntimeException $e) {
+            if ($attempt >= $attempts) {
+                throw new RuntimeException($label . ' failed after ' . $attempts . ' attempt(s): ' . $e->getMessage(), 0, $e);
+            }
+
+            $wait = 5 * $attempt;
+            echo "{$label} attempt {$attempt} failed; retrying in {$wait}s...\n";
+            sleep($wait);
+        }
+    }
+
+    throw new RuntimeException($label . ' failed.');
+}
+
+function downloadFileWithRetry(string $url, string $destination, int $attempts = 3): void
+{
+    for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+        try {
+            downloadFile($url, $destination);
+
+            return;
+        } catch (Throwable $e) {
+            @unlink($destination);
+
+            if ($attempt >= $attempts) {
+                throw $e;
+            }
+
+            $wait = 3 * $attempt;
+            echo "Download attempt {$attempt} failed ({$e->getMessage()}); retrying in {$wait}s...\n";
+            sleep($wait);
+        }
+    }
+}
+
 function downloadFile(string $url, string $destination): void
 {
     $dir = dirname($destination);
@@ -339,29 +467,69 @@ function downloadFile(string $url, string $destination): void
 /**
  * @param  array<int, string>  $command
  */
-function runCommand(array $command, ?string $cwd = null): string
+function runCommand(array $command, ?string $cwd = null, int $timeout = 0, array $env = []): string
 {
     $descriptors = [
         0 => ['pipe', 'r'],
         1 => ['pipe', 'w'],
         2 => ['pipe', 'w'],
     ];
-    $process = proc_open($command, $descriptors, $pipes, $cwd);
+    $processEnv = null;
+
+    if ($env !== []) {
+        $baseEnv = getenv();
+        $processEnv = is_array($baseEnv) ? array_merge($baseEnv, $env) : $env;
+    }
+
+    $process = proc_open($command, $descriptors, $pipes, $cwd, $processEnv);
 
     if (!is_resource($process)) {
         throw new RuntimeException('Could not start: ' . implode(' ', $command));
     }
 
     fclose($pipes[0]);
-    $stdout = stream_get_contents($pipes[1]);
-    $stderr = stream_get_contents($pipes[2]);
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
+
+    $stdout = '';
+    $stderr = '';
+    $started = microtime(true);
+    $exitCode = null;
+
+    while (true) {
+        $status = proc_get_status($process);
+        $stdout .= (string) stream_get_contents($pipes[1]);
+        $stderr .= (string) stream_get_contents($pipes[2]);
+
+        if (!$status['running']) {
+            $exitCode = $status['exitcode'];
+            break;
+        }
+
+        if ($timeout > 0 && (microtime(true) - $started) > $timeout) {
+            proc_terminate($process, 9);
+            usleep(100000);
+            $exitCode = 124;
+            $stderr .= "\nTimed out after {$timeout}s.";
+            break;
+        }
+
+        usleep(50000);
+    }
+
+    $stdout .= (string) stream_get_contents($pipes[1]);
+    $stderr .= (string) stream_get_contents($pipes[2]);
     fclose($pipes[1]);
     fclose($pipes[2]);
-    $code = proc_close($process);
+    $closeCode = proc_close($process);
 
-    if ($code !== 0) {
+    if ($exitCode === null || $exitCode === -1) {
+        $exitCode = $closeCode;
+    }
+
+    if ($exitCode !== 0) {
         throw new RuntimeException(
-            'Command failed (' . $code . '): ' . implode(' ', $command) . PHP_EOL . trim($stdout . PHP_EOL . $stderr)
+            'Command failed (' . ($exitCode === 124 ? 'timeout' : $exitCode) . '): ' . implode(' ', $command) . PHP_EOL . trim($stdout . PHP_EOL . $stderr)
         );
     }
 
