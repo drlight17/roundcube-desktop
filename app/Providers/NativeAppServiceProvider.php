@@ -16,12 +16,15 @@ use Native\Desktop\Facades\System;
 use Native\Desktop\Facades\ChildProcess;
 use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\Window;
+use Illuminate\Support\Facades\Artisan;
 use Throwable;
 
 class NativeAppServiceProvider implements ProvidesPhpIni
 {
     public function boot(): void
     {
+        $this->ensureDatabaseMigrated();
+
         // Remove the standard Electron application menu; navigation lives in
         // the in-window toolbar and the tray menu.
         Menu::create();
@@ -81,6 +84,19 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         try {
             // Move legacy encrypted database passwords into the OS keychain.
             MigrateCredentialsToKeytarJob::dispatch();
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Upgrade old config directories even when the application version did not
+     * change (NativePHP only migrates when the version changes).
+     */
+    protected function ensureDatabaseMigrated(): void
+    {
+        try {
+            Artisan::call('migrate', ['--force' => true]);
         } catch (Throwable $e) {
             report($e);
         }

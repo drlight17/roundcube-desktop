@@ -53,8 +53,47 @@ foreach ($sources as $name => $source) {
 }
 
 patchNativeShortcutHandler($base);
+patchNativePhpRuntime($base);
 
 signDevelopmentElectron($base);
+
+/**
+ * Ensure production source builds use writable user-data cache paths, and run
+ * pending migrations on every launch so old config directories are upgraded
+ * even when the application version did not change.
+ */
+function patchNativePhpRuntime(string $base): void
+{
+    $files = [
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/php.ts',
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/php.js',
+    ];
+
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+
+        $contents = (string) file_get_contents($file);
+        $updated = str_replace(
+            "return store.get('migrated_version') !== app.getVersion() && process.env.NODE_ENV !== 'development';",
+            "return process.env.NODE_ENV !== 'development';",
+            $contents,
+        );
+        $updated = str_replace(
+            "if (runningSecureBuild()) {
+        variables.APP_SERVICES_CACHE",
+            "if (process.env.NODE_ENV !== 'development') {
+        variables.APP_SERVICES_CACHE",
+            $updated,
+        );
+
+        if ($updated !== $contents) {
+            file_put_contents($file, $updated);
+            echo 'Patched ' . basename($file) . " (runtime env/migrations).\n";
+        }
+    }
+}
 
 /**
  * NativePHP's electron-toolkit optimizer handles F12 in development, which
