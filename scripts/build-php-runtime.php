@@ -139,6 +139,8 @@ function buildStaticUnixRuntime(
 
     echo "Building static PHP {$version} with extensions: {$extensionList}\n";
 
+    $macEnv = $os === 'mac' ? ensureMacBuildTools() : [];
+
     // static-php-cli expects its own pkg-config and (on Linux) Zig toolchain
     // inside its working directory. Install them with retries; fall back to the
     // native GCC toolchain if Zig cannot be downloaded.
@@ -153,7 +155,7 @@ function buildStaticUnixRuntime(
         runWithRetries($install, $toolsDir, 2, 60, 'SPC package ' . implode(',', $packages));
     }
 
-    $toolchainEnv = [];
+    $toolchainEnv = $macEnv;
     $zigInstalled = false;
 
     if ($os === 'linux') {
@@ -211,7 +213,9 @@ function buildStaticUnixRuntime(
     // Libraries in buildroot are toolchain-specific (glibc vs musl). If the
     // selected toolchain changed, or an old buildroot has no marker, rebuild
     // cleanly instead of linking incompatible objects.
-    $selectedToolchain = $zigInstalled ? 'zig-native-native-musl' : 'gcc-glibc';
+    $selectedToolchain = $os === 'mac'
+        ? 'clang-native-macos'
+        : ($zigInstalled ? 'zig-native-native-musl' : 'gcc-glibc');
     $toolchainMarker = $toolsDir . '/.roundcube-toolchain';
     $previousToolchain = is_file($toolchainMarker) ? trim((string) file_get_contents($toolchainMarker)) : '';
     $needsClean = is_dir($toolsDir . '/buildroot') && $previousToolchain !== $selectedToolchain;
@@ -240,6 +244,116 @@ function buildStaticUnixRuntime(
     }
 
     createZip($zipPath, [$binary => 'php']);
+}
+
+/**
+ * Ensure the macOS command-line build tools required by static-php-cli are
+ * installed. Homebrew is used when available; missing Xcode CLT tools are
+ * reported with the command needed to install them.
+ *
+ * @return array<string, string> extra environment (PATH) for the build
+ */
+function ensureMacBuildTools(): array
+{
+    $required = [
+        'curl', 'make', 'bison', 're2c', 'flex', 'git',
+        'autoconf', 'automake', 'tar', 'libtool', 'unzip', 'xz', 'gzip',
+        'bzip2', 'cmake', 'glibtoolize',
+    ];
+    $systemTools = ['curl', 'make', 'tar', 'unzip', 'gzip', 'bzip2', 'git', 'libtool'];
+
+    $missing = array_values(array_filter($required, fn (string $cmd) => !commandExists($cmd)));
+    $needsBison = !macBisonVersionOk();
+
+    if ($needsBison && !in_array('bison', $missing, true)) {
+        $missing[] = 'bison';
+    }
+
+    $hardMissing = array_values(array_intersect($missing, $systemTools));
+
+    if ($hardMissing !== []) {
+        throw new RuntimeException('Install the Xcode Command Line Tools first (missing: ' . implode(', ', $hardMissing) . '): xcode-select --install');
+    }
+
+    if ($missing !== []) {
+        if (!commandExists('brew')) {
+            throw new RuntimeException('Missing macOS build tools (' . implode(', ', $missing) . '). Install Homebrew and run: brew install ' . implode(' ', $missing));
+        }
+
+        $formulas = [
+            'glibtoolize' => 'libtool',
+        ];
+        $install = [];
+
+        foreach ($missing as $cmd) {
+            $install[] = $formulas[$cmd] ?? $cmd;
+        }
+
+        $install = array_values(array_unique($install));
+        echo 'Installing missing macOS build tools with Homebrew: ' . implode(', ', $install) . "\n";
+
+        runCommand(
+            array_merge(['brew', 'install', '--formula'], $install),
+            null,
+            1800,
+            [
+                'HOMEBREW_NO_AUTO_UPDATE' => '1',
+                'HOMEBREW_NO_INSTALL_CLEANUP' => '1',
+                'HOMEBREW_NO_ENV_HINTS' => '1',
+            ],
+        );
+    }
+
+    $path = (string) getenv('PATH');
+    $brewPrefix = commandExists('brew') ? trim(runCommand(['brew', '--prefix'])) : '';
+    $extraDirs = [];
+
+    if ($brewPrefix !== '') {
+        foreach ([
+            $brewPrefix . '/opt/bison/bin',
+            $brewPrefix . '/opt/libtool/libexec/gnubin',
+            $brewPrefix . '/opt/libtool/bin',
+            $brewPrefix . '/bin',
+            $brewPrefix . '/sbin',
+        ] as $dir) {
+            if (is_dir($dir)) {
+                $extraDirs[] = $dir;
+            }
+        }
+    }
+
+    $env = [];
+
+    if ($extraDirs !== []) {
+        $env['PATH'] = implode(':', array_merge($extraDirs, [$path]));
+        putenv('PATH=' . $env['PATH']);
+    }
+
+    $stillMissing = array_values(array_filter($required, fn (string $cmd) => !commandExists($cmd)));
+
+    if ($stillMissing !== [] || !macBisonVersionOk()) {
+        throw new RuntimeException('macOS build tools are still missing after installation: ' . implode(', ', $stillMissing));
+    }
+
+    return $env;
+}
+
+function commandExists(string $command): bool
+{
+    $output = @shell_exec('command -v ' . escapeshellarg($command) . ' 2>/dev/null');
+
+    return is_string($output) && trim($output) !== '';
+}
+
+function macBisonVersionOk(): bool
+{
+    $output = @shell_exec('bison --version 2>/dev/null');
+
+    if (!is_string($output) || !preg_match('/bison \(GNU Bison\) (\d+)\./', $output, $matches)) {
+        return false;
+    }
+
+    return (int) $matches[1] >= 3;
 }
 
 function buildWindowsRuntime(string $root, string $version, string $arch, string $tmpDir, string $zipPath): void

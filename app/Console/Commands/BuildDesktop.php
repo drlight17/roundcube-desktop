@@ -194,9 +194,28 @@ class BuildDesktop extends Command
     {
         $builder = app(Builder::class);
 
-        foreach (explode(',', $arch) as $architecture) {
-            $architecture = trim($architecture);
+        $architectures = array_values(array_filter(array_map('trim', explode(',', $arch))));
 
+        if ($os === 'mac') {
+            $machine = strtolower((string) php_uname('m'));
+            $hostArch = (str_contains($machine, 'arm') || str_contains($machine, 'aarch64')) ? 'arm64' : 'x64';
+            $supported = [];
+
+            foreach ($architectures as $architecture) {
+                $runtimeZip = base_path("nativephp/php-runtime/bin/mac/{$architecture}/php-8.3.zip");
+
+                if ($architecture === $hostArch || is_file($runtimeZip)) {
+                    $supported[] = $architecture;
+                } else {
+                    $this->warn("Skipping mac/{$architecture}: static PHP runtime must be built on a {$architecture} host (building {$hostArch} only).");
+                }
+            }
+
+            $architectures = $supported !== [] ? $supported : [$hostArch];
+            $arch = implode(',', $architectures);
+        }
+
+        foreach ($architectures as $architecture) {
             $this->components->task("Preparing self-contained PHP runtime with LDAP ({$os}/{$architecture})", function () use ($os, $architecture) {
                 $this->ensurePhpRuntime($os, $architecture);
             });
@@ -255,7 +274,7 @@ class BuildDesktop extends Command
             $command[] = $format;
         }
 
-        foreach (explode(',', $arch) as $architecture) {
+        foreach ($architectures as $architecture) {
             $command[] = '--' . $architecture;
         }
 

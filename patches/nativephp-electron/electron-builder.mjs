@@ -1,5 +1,7 @@
 import { execSync, spawn } from 'child_process';
-import { join } from 'path';
+import { existsSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 
 const appUrl = process.env.APP_URL;
 const appId = process.env.NATIVEPHP_APP_ID;
@@ -38,6 +40,13 @@ const azurePublisherName = process.env.NATIVEPHP_AZURE_PUBLISHER_NAME;
 const isWindows = process.argv.includes('--win');
 const isLinux = process.argv.includes('--linux');
 const isDarwin = process.argv.includes('--mac');
+
+// Use the locally installed Electron distribution when packaging for the
+// current host platform/architecture instead of downloading it from GitHub.
+const projectDir = dirname(fileURLToPath(import.meta.url));
+const localElectronDist = join(projectDir, 'node_modules', 'electron', 'dist');
+const hostElectronPlatform = process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'linux';
+const hostElectronArch = process.arch === 'arm64' ? 'arm64' : 'x64';
 
 let targetOs;
 
@@ -98,6 +107,17 @@ export default {
     directories: {
         buildResources: 'build',
         output: isBuilding ? join(process.env.APP_PATH, 'nativephp', 'electron', 'dist') : undefined,
+    },
+    electronDist: (context) => {
+        if (
+            context?.platformName === hostElectronPlatform &&
+            context?.arch === hostElectronArch &&
+            existsSync(localElectronDist)
+        ) {
+            return localElectronDist;
+        }
+
+        return null;
     },
     files: [
         '!**/.vscode/*',
