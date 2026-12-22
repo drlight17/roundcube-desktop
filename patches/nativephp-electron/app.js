@@ -157,6 +157,25 @@ app.on('web-contents-created', (_event, contents) => {
 
 router.post('/relaunch', (req, res) => {
     const appImage = process.env.APPIMAGE;
+    if (process.platform === 'win32') {
+        // Wait until this process has fully exited so its single-instance lock is
+        // released before starting the new Windows instance.
+        const args = process.argv.slice(1).filter((arg) => !arg.startsWith('--appimage'));
+        const psQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
+        const argumentList = args.length > 0
+            ? ` -ArgumentList @(${args.map((arg) => psQuote(/\s|"/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)).join(', ')})`
+            : '';
+        const command = `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue; Start-Process -FilePath ${psQuote(process.execPath)}${argumentList} -WorkingDirectory ${psQuote(process.cwd())}`;
+        try {
+            spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        }
+        catch (error) {
+            app.relaunch();
+        }
+        res.sendStatus(200);
+        setTimeout(() => app.quit(), 150);
+        return;
+    }
     if (appImage) {
         // Wait until this process has fully exited so its single-instance lock is
         // released before starting the new AppImage instance.

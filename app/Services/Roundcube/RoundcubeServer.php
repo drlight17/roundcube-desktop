@@ -171,14 +171,35 @@ class RoundcubeServer
     protected function quietCommand(array $command, string $logFile): array
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            $line = implode(' ', array_map(fn ($part) => '"' . str_replace('"', '""', $part) . '"', $command));
-
-            return ['cmd', '/c', $line . ' 2>>"' . $logFile . '"'];
+            return $this->windowsQuietCommand($command, $logFile);
         }
 
         $line = implode(' ', array_map('escapeshellarg', $command));
 
         return ['/bin/sh', '-c', 'exec ' . $line . ' 2>>' . escapeshellarg($logFile)];
+    }
+
+    /**
+     * Windows cannot pass a quoted command line through `cmd /c` as a spawn
+     * argument (Node escapes the quotes for the C runtime, not for cmd), so the
+     * server runs from a small batch file in the account log directory instead.
+     *
+     * @param  array<int, string>  $command
+     * @return array<int, string>
+     */
+    protected function windowsQuietCommand(array $command, string $logFile): array
+    {
+        $batch = dirname($logFile) . DIRECTORY_SEPARATOR . 'roundcube-server.cmd';
+        $quote = fn (string $part): string => '"' . str_replace(['%', '"'], ['%%', '""'], $part) . '"';
+        $line = implode(' ', array_map($quote, $command));
+
+        $contents = "@echo off\r\n" . $line . ' 2>>' . $quote($logFile) . "\r\n";
+
+        if (file_put_contents($batch, $contents) === false) {
+            throw new RuntimeException("Unable to write the Roundcube launcher to [{$batch}].");
+        }
+
+        return ['cmd.exe', '/d', '/c', $batch];
     }
 
     protected function startDetached(Account $account, array $command, string $cwd, array $environment): void
@@ -206,11 +227,16 @@ class RoundcubeServer
 
     protected function waitUntilReady(int $port): bool
     {
-        for ($attempt = 0; $attempt < 100; $attempt++) {
+        // Keep the total wait short: the desktop shell request stays blocked
+        // until Roundcube answers, and NativePHP's watchdog restarts the main
+        // PHP server after a few missed health checks.
+        $deadline = microtime(true) + 20;
+
+        while (microtime(true) < $deadline) {
             // Do not consider the server ready until it answers an HTTP request;
             // a bare TCP connect can succeed while the first request hangs.
             $context = stream_context_create([
-                'http' => ['timeout' => 2, 'ignore_errors' => true, 'follow_location' => 0],
+                'http' => ['timeout' => 1.5, 'ignore_errors' => true, 'follow_location' => 0],
             ]);
 
             $response = @file_get_contents('http://127.0.0.1:' . $port . '/?_task=login', false, $context);
