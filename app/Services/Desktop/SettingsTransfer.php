@@ -4,7 +4,6 @@ namespace App\Services\Desktop;
 
 use App\Models\Account;
 use App\Services\Desktop\CredentialStore;
-use Illuminate\Support\Facades\Crypt;
 use App\Models\Setting;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
@@ -112,11 +111,11 @@ class SettingsTransfer
                     $smtpPassword = $account->smtp_password;
 
                     if (is_string($imapPassword) && $imapPassword !== '') {
-                        $row['imap_password_enc'] = Crypt::encryptString($imapPassword);
+                        $row['imap_password_enc'] = TransferCipher::encrypt($imapPassword);
                     }
 
                     if (is_string($smtpPassword) && $smtpPassword !== '') {
-                        $row['smtp_password_enc'] = Crypt::encryptString($smtpPassword);
+                        $row['smtp_password_enc'] = TransferCipher::encrypt($smtpPassword);
                     }
                 }
 
@@ -154,7 +153,7 @@ class SettingsTransfer
                 // Plaintext is never exported; encrypted only when requested.
                 'bind_pass' => '',
                 'bind_pass_enc' => $includePasswords && (string) ($book['bind_pass'] ?? '') !== ''
-                    ? Crypt::encryptString((string) $book['bind_pass'])
+                    ? TransferCipher::encrypt((string) $book['bind_pass'])
                     : '',
                 'filter' => $book['filter'],
                 'email_attr' => $book['email_attr'],
@@ -265,13 +264,9 @@ class SettingsTransfer
                         continue;
                     }
 
-                    try {
-                        $plain = Crypt::decryptString($encrypted);
-                    } catch (Throwable) {
-                        continue;
-                    }
+                    $plain = TransferCipher::decrypt($encrypted);
 
-                    if ($plain !== '') {
+                    if ($plain !== null && $plain !== '') {
                         $credentials->put($account, $type, $plain);
                     }
                 }
@@ -336,10 +331,10 @@ class SettingsTransfer
                 $encrypted = (string) ($book['bind_pass_enc'] ?? '');
 
                 if ($encrypted !== '') {
-                    try {
-                        $book['bind_pass'] = Crypt::decryptString($encrypted);
-                    } catch (Throwable) {
-                        // Keep empty password when the export cannot be decrypted.
+                    $plain = TransferCipher::decrypt($encrypted);
+
+                    if ($plain !== null) {
+                        $book['bind_pass'] = $plain;
                     }
                 }
 

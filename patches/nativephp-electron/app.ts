@@ -1,5 +1,4 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
-import { spawn } from 'child_process';
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
@@ -12,7 +11,37 @@ if (process.platform === 'win32') {
 
 
 // A second launch switches to the existing instance instead of starting another
-// copy of the app and its background workers.
+// copy of the app and its background workers. A relaunched instance is spawned
+// before the old process has finished quitting, so wait for it to exit first.
+const relaunchParent = (() => {
+    const arg = process.argv.find((value) => value.startsWith('--relaunch-parent='));
+    const pid = arg ? Number(arg.slice('--relaunch-parent='.length)) : NaN;
+
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+})();
+
+if (relaunchParent !== null) {
+    const deadline = Date.now() + 20000;
+    const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+    while (Date.now() < deadline) {
+        let alive = false;
+
+        try {
+            process.kill(relaunchParent, 0);
+            alive = true;
+        } catch (error) {
+            alive = (error as NodeJS.ErrnoException).code === 'EPERM';
+        }
+
+        if (!alive) {
+            break;
+        }
+
+        Atomics.wait(sleepCell, 0, 0, 100);
+    }
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -170,54 +199,21 @@ router.post('/toggle-devtools', (req, res) => {
 
 router.post('/relaunch', (req, res) => {
     const appImage = process.env.APPIMAGE;
+    const args = process.argv.slice(1).filter((arg) =>
+        !arg.startsWith('--appimage')
+        && !arg.startsWith('--relaunch-parent=')
+        && (!appImage || arg !== '.'),
+    );
+    const relaunchArgs = [...args, `--relaunch-parent=${process.pid}`];
 
-    if (process.platform === 'win32') {
-        // Wait until this process has fully exited so its single-instance lock is
-        // released before starting the new Windows instance.
-        const args = process.argv.slice(1).filter((arg) => !arg.startsWith('--appimage'));
-        const psQuote = (value: string) => `'${String(value).replace(/'/g, "''")}'`;
-        const argumentList = args.length > 0
-            ? ` -ArgumentList @(${args.map((arg) => psQuote(/\s|"/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)).join(', ')})`
-            : '';
-        const command = `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue; Start-Process -FilePath ${psQuote(process.execPath)}${argumentList} -WorkingDirectory ${psQuote(process.cwd())}`;
-
-        try {
-            spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        } catch (error) {
-            app.relaunch();
-        }
-
-        res.sendStatus(200);
-        setTimeout(() => app.quit(), 150);
-
-        return;
-    }
-
-    if (appImage) {
-        // Wait until this process has fully exited so its single-instance lock is
-        // released before starting the new AppImage instance.
-        const args = process.argv.slice(1).filter((arg) => !arg.startsWith('--appimage') && arg !== '.');
-        const quote = (value: string) => `'${String(value).replace(/'/g, `'\\''`)}'`;
-        const command = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.1; done; exec ${[appImage, ...args].map(quote).join(' ')}`;
-
-        try {
-            spawn('/bin/sh', ['-c', command], { detached: true, stdio: 'ignore' }).unref();
-        } catch (error) {
-            app.relaunch({ execPath: appImage, args });
-        }
-
-        res.sendStatus(200);
-        setTimeout(() => app.quit(), 150);
-
-        return;
+    try {
+        app.relaunch(appImage ? { execPath: appImage, args: relaunchArgs } : { args: relaunchArgs });
+    } catch (error) {
+        app.relaunch();
     }
 
     res.sendStatus(200);
-
-    setTimeout(() => {
-        app.relaunch();
-        app.quit();
-    }, 50);
+    setTimeout(() => app.quit(), 150);
 });
 
 router.post('/show', (req, res) => {
