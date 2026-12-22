@@ -307,6 +307,10 @@ class rcube_ldap extends rcube_addressbook
 
         $caCert = (string) ($this->prop['desktop_ca_cert'] ?? '');
 
+        if ($caCert !== '') {
+            $caCert = str_replace('\\', '/', $caCert);
+        }
+
         if ($caCert !== '' && is_file($caCert)) {
             @ldap_set_option(null, $caFileOpt, $caCert);
         }

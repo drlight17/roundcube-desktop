@@ -585,23 +585,15 @@ class LdapSettings
      */
     public function rebuildCombinedBundle(): ?string
     {
-        $system = null;
-
-        foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/cert.pem', '/usr/lib/ssl/cert.pem'] as $candidate) {
-            if (is_file($candidate)) {
-                $system = $candidate;
-                break;
-            }
-        }
-
-        if ($system === null) {
-            return null;
-        }
-
-        $pem = (string) @file_get_contents($system) . "\n";
+        $system = $this->systemCaBundlePath();
+        $pem = $system !== null ? ((string) @file_get_contents($system) . "\n") : '';
 
         foreach ($this->caFiles() as $entry) {
             $pem .= (string) @file_get_contents($this->certDir() . DIRECTORY_SEPARATOR . $entry['file']) . "\n";
+        }
+
+        if (trim($pem) === '') {
+            return null;
         }
 
         try {
@@ -612,7 +604,45 @@ class LdapSettings
 
         $target = $this->combinedBundlePath();
 
-        return @file_put_contents($target, $pem) === false ? null : $target;
+        if (@file_put_contents($target, $pem) === false) {
+            return null;
+        }
+
+        return str_replace(DIRECTORY_SEPARATOR, '/', $target);
+    }
+
+    /**
+     * System CA bundle path, falling back to NativePHP's bundled CA file on
+     * Windows where the Unix system bundle paths do not exist.
+     */
+    protected function systemCaBundlePath(): ?string
+    {
+        $candidates = [
+            '/etc/ssl/certs/ca-certificates.crt',
+            '/etc/pki/tls/certs/ca-bundle.crt',
+            '/etc/ssl/cert.pem',
+            '/usr/lib/ssl/cert.pem',
+        ];
+
+        foreach (['curl.cainfo', 'openssl.cafile'] as $ini) {
+            $value = ini_get($ini);
+
+            if (is_string($value) && $value !== '') {
+                $candidates[] = $value;
+            }
+        }
+
+        $candidates[] = dirname(base_path()) . DIRECTORY_SEPARATOR . 'cacert.pem';
+        $candidates[] = base_path('vendor/nativephp/desktop/resources/cacert.pem');
+        $candidates[] = base_path('vendor/nativephp/php-bin/cacert.pem');
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     public function combinedBundlePath(): string

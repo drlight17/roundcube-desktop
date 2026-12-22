@@ -18,6 +18,10 @@ function desktop_ldap_tls_apply(array $payload): void
 
     $caCert = (string) ($payload['ca_cert'] ?? '');
 
+    if ($caCert !== '') {
+        $caCert = str_replace('\\', '/', $caCert);
+    }
+
     if ($caCert !== '' && is_file($caCert)) {
         @ldap_set_option(null, $caFileOpt, $caCert);
     }

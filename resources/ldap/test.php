@@ -18,6 +18,10 @@ function desktop_ldap_tls_apply(array $payload): void
 
     $caCert = (string) ($payload['ca_cert'] ?? '');
 
+    if ($caCert !== '') {
+        $caCert = str_replace('\\', '/', $caCert);
+    }
+
     if ($caCert !== '' && is_file($caCert)) {
         @ldap_set_option(null, $caFileOpt, $caCert);
     }
@@ -47,14 +51,14 @@ $uri = match ($encryption) {
     default => 'ldap://' . $host . ':' . $port,
 };
 
+desktop_ldap_tls_apply($book);
+
 $conn = @ldap_connect($uri);
 
 if (!$conn) {
     echo json_encode(['ok' => false, 'count' => 0, 'message' => 'Could not initialize LDAP connection to ' . $uri]);
     exit;
 }
-
-desktop_ldap_tls_apply($book);
 
 @ldap_set_option($conn, LDAP_OPT_PROTOCOL_VERSION, 3);
 @ldap_set_option($conn, LDAP_OPT_NETWORK_TIMEOUT, 5);
