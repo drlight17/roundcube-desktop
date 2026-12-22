@@ -23,7 +23,12 @@ $versions = array_map(fn ($file) => preg_replace('/^php-|\.zip$/', '', basename(
 usort($versions, 'version_compare');
 
 $installed = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
-$chosen = in_array($installed, $versions, true) ? $installed : end($versions);
+// The self-contained runtime built by build-php-runtime.php targets 8.3, so
+// prefer it when NativePHP bundles it.
+$preferred = '8.3';
+$chosen = in_array($preferred, $versions, true)
+    ? $preferred
+    : (in_array($installed, $versions, true) ? $installed : end($versions));
 
 if ($chosen === false || $chosen === '') {
     fwrite(STDERR, "No bundled PHP binary found under {$binRoot}/{$os}/{$arch}.\n");
@@ -42,14 +47,14 @@ foreach ($targets as $file) {
 
     $contents = (string) file_get_contents($file);
     $updated = preg_replace(
-        "/PHP_MAJOR_VERSION\.'\\.'\.PHP_MINOR_VERSION/",
-        "'" . $chosen . "'",
+        "/(" . "'NATIVEPHP_PHP_BINARY_VERSION'" . "\\s*=>\\s*)(?:PHP_MAJOR_VERSION\\s*\\.\\s*'\\.'\\s*\\.\\s*PHP_MINOR_VERSION|'[0-9]+\\.[0-9]+')/",
+        '${1}' . "'" . $chosen . "'",
         $contents,
         -1,
         $count,
     );
 
-    if ($count > 0) {
+    if ($updated !== null && $updated !== $contents) {
         file_put_contents($file, $updated);
         echo 'Pinned NativePHP PHP binary to ' . $chosen . ' in ' . basename($file) . PHP_EOL;
     }

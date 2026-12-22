@@ -26,8 +26,15 @@ class PhpRuntime
     public static function iniArgs(string $binary): array
     {
         $ini = dirname($binary) . DIRECTORY_SEPARATOR . 'php.ini';
+        $args = is_file($ini) ? ['-c', $ini] : [];
+        $extensionDir = dirname($binary) . DIRECTORY_SEPARATOR . 'ext';
 
-        return is_file($ini) ? ['-c', $ini] : [];
+        if (is_dir($extensionDir)) {
+            $args[] = '-d';
+            $args[] = 'extension_dir=' . $extensionDir;
+        }
+
+        return $args;
     }
 
     protected static function supports(string $binary, array $extensions): bool

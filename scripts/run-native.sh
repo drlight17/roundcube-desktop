@@ -72,4 +72,19 @@ php scripts/ensure-keytar.php
 php scripts/patch-nativephp-electron.php
 php scripts/patch-nativephp-php-binary.php
 
+# Windows dev builds normally use NativePHP's static php.exe, which has no ldap
+# extension. Build the same self-contained Windows PHP runtime used by packaged
+# builds (official PHP + php.ini with ldap/gd/...) and make NativePHP use it.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        info "Preparing ldap-enabled Windows PHP runtime"
+        php scripts/build-php-runtime.php --os=win --arch=x64 --version=8.3 \
+            || fail "Building the ldap-enabled Windows PHP runtime failed."
+
+        # NativePHP joins this value under the project root, so keep it relative.
+        export NATIVEPHP_PHP_BINARY_PATH="nativephp/php-runtime/"
+        export NATIVEPHP_PHP_BINARY_VERSION=8.3
+        ;;
+esac
+
 exec php artisan native:run "$@"

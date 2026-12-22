@@ -88,6 +88,64 @@ function patchNativePhpRuntime(string $base): void
             $updated,
         );
 
+        $isTypescript = str_ends_with($file, '.ts');
+
+        $updated = str_replace(
+            "import { join } from 'path';",
+            "import { dirname, join } from 'path';",
+            $updated,
+        );
+
+        if ($isTypescript) {
+            $updated = str_replace(
+                "function getDefaultPhpIniSettings() {
+    return {
+        memory_limit: '512M',
+        'curl.cainfo': state.caCert,
+        'openssl.cafile': state.caCert,
+    };
+}",
+                "function getDefaultPhpIniSettings() {
+    const settings: Record<string, string> = {
+        memory_limit: '512M',
+        'curl.cainfo': state.caCert,
+        'openssl.cafile': state.caCert,
+    };
+    const extensionDir = join(dirname(state.php), 'ext');
+
+    if (existsSync(extensionDir)) {
+        settings.extension_dir = extensionDir;
+    }
+
+    return settings;
+}",
+                $updated,
+            );
+        } else {
+            $updated = str_replace(
+                "function getDefaultPhpIniSettings() {
+    return {
+        memory_limit: '512M',
+        'curl.cainfo': state.caCert,
+        'openssl.cafile': state.caCert,
+    };
+}",
+                "function getDefaultPhpIniSettings() {
+    const settings = {
+        memory_limit: '512M',
+        'curl.cainfo': state.caCert,
+        'openssl.cafile': state.caCert,
+    };
+    const extensionDir = join(dirname(state.php), 'ext');
+    if (existsSync(extensionDir)) {
+        settings.extension_dir = extensionDir;
+    }
+    return settings;
+}",
+                $updated,
+            );
+        }
+
         if ($updated !== $contents) {
             file_put_contents($file, $updated);
             echo 'Patched ' . basename($file) . " (runtime env/migrations).\n";
