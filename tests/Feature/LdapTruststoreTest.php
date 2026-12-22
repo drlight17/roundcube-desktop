@@ -80,6 +80,7 @@ class LdapTruststoreTest extends TestCase
         $book = reset($config);
 
         $this->assertFalse($book['desktop_ignore_ssl']);
+        $this->assertTrue($book['desktop_cache']);
         $this->assertNotNull($book['desktop_ca_cert']);
         $this->assertFileExists($book['desktop_ca_cert']);
 

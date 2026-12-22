@@ -66,6 +66,7 @@ class rcube_ldap extends rcube_addressbook
     private $group_data;
     private $group_search_cache;
     private $cache;
+    private bool $desktop_lazy = false;
 
     /**
      * Object constructor
@@ -280,7 +281,129 @@ class rcube_ldap extends rcube_addressbook
         $this->ldap = new rcube_ldap_generic($this->prop);
         $this->ldap->config_set(['cache' => $this->cache, 'debug' => $this->debug]);
 
-        $this->_connect();
+        $this->base_dn = (string) ($this->prop['base_dn'] ?? '');
+        $this->groups_base_dn = (string) ($this->prop['groups']['base_dn'] ?? $this->base_dn);
+
+        // Desktop address books connect lazily so cached searches do not pay for
+        // an LDAP connect/bind on every request. Keep ready=true for the UI/action
+        // code that checks the flag before using the address book.
+        if (!empty($this->prop['desktop_cache'])) {
+            $this->desktop_lazy = true;
+            $this->ready = true;
+        } else {
+            $this->_connect();
+        }
+    }
+
+    /**
+     * Connect on demand when the desktop cache is enabled.
+     */
+    private function ensure_connected(): bool
+    {
+        if ($this->desktop_lazy) {
+            $this->desktop_lazy = false;
+            $this->ready = false;
+            $this->_connect();
+        } elseif (!$this->ready) {
+            $this->_connect();
+        }
+
+        return (bool) $this->ready;
+    }
+
+    private function desktop_cache_enabled(): bool
+    {
+        return !empty($this->prop['desktop_cache']);
+    }
+
+    private function desktop_cache_ttl(): int
+    {
+        $ttl = rcube::get_instance()->config->get('ldap_cache_ttl', '10m');
+
+        if (is_int($ttl)) {
+            return $ttl;
+        }
+
+        if (is_string($ttl) && function_exists('get_offset_sec')) {
+            return (int) get_offset_sec($ttl);
+        }
+
+        return 600;
+    }
+
+    private function desktop_cache_file(string $key): string
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return '';
+        }
+
+        $dir = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'ldap-cache';
+
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return '';
+        }
+
+        return $dir . DIRECTORY_SEPARATOR . sha1($key) . '.cache';
+    }
+
+    private function desktop_cache_read(string $key)
+    {
+        if (!$this->desktop_cache_enabled()) {
+            return null;
+        }
+
+        $file = $this->desktop_cache_file($key);
+
+        if ($file === '' || !is_file($file)) {
+            return null;
+        }
+
+        $raw = @file_get_contents($file);
+
+        if ($raw === false) {
+            return null;
+        }
+
+        $entry = @unserialize($raw, ['allowed_classes' => false]);
+
+        if (!is_array($entry) || !array_key_exists('v', $entry) || (int) ($entry['t'] ?? 0) < time()) {
+            @unlink($file);
+
+            return null;
+        }
+
+        return $entry['v'];
+    }
+
+    private function desktop_cache_write(string $key, $value): void
+    {
+        if (!$this->desktop_cache_enabled()) {
+            return;
+        }
+
+        $ttl = $this->desktop_cache_ttl();
+
+        if ($ttl <= 0) {
+            return;
+        }
+
+        $file = $this->desktop_cache_file($key);
+
+        if ($file === '') {
+            return;
+        }
+
+        $tmp = $file . '.' . getmypid() . '.tmp';
+
+        if (@file_put_contents($tmp, serialize(['t' => time() + $ttl, 'v' => $value]), LOCK_EX) === false) {
+            return;
+        }
+
+        if (!@rename($tmp, $file)) {
+            @unlink($tmp);
+        }
     }
 
     /**
@@ -676,7 +799,7 @@ class rcube_ldap extends rcube_addressbook
             $this->result = new rcube_result_set($entries['count'], ($this->list_page - 1) * $this->page_size);
         } else {
             // exec LDAP search if no result resource is stored
-            if ($this->ready && $this->ldap_result === null) {
+            if ($this->ldap_result === null && ($this->desktop_cache_enabled() || $this->ready)) {
                 $this->ldap_result = $this->extended_search();
             }
 
@@ -714,6 +837,10 @@ class rcube_ldap extends rcube_addressbook
     public function list_group_members($dn, $count = false, $entries = null)
     {
         $group_members = [];
+
+        if (!$this->ensure_connected()) {
+            return $group_members;
+        }
 
         // fetch group object
         if (empty($entries)) {
@@ -878,10 +1005,14 @@ class rcube_ldap extends rcube_addressbook
         $fuzzy_search = intval(!empty($this->prop['fuzzy_search']) && !($mode & rcube_addressbook::SEARCH_STRICT));
 
         // use VLV pseudo-search for autocompletion
-        if (!empty($this->prop['vlv_search']) && $this->ready
+        if (!empty($this->prop['vlv_search'])
             && implode(',', (array) $fields) == implode(',', $list_fields)
         ) {
             $this->result = new rcube_result_set();
+
+            if (!$this->ensure_connected()) {
+                return $this->result;
+            }
 
             $this->ldap->config_set('fuzzy_search', $fuzzy_search);
 
@@ -1029,8 +1160,8 @@ class rcube_ldap extends rcube_addressbook
         } elseif ($this->group_id && !empty($this->group_data['dn'])) {
             $count = count($this->list_group_members($this->group_data['dn'], true));
         }
-        // We have a connection but no result set, attempt to get one.
-        elseif ($this->ready) {
+        // We have a connection (or desktop cache) but no result set, attempt to get one.
+        elseif ($this->ready || $this->desktop_cache_enabled()) {
             $count = $this->extended_search(true);
         }
 
@@ -1068,6 +1199,33 @@ class rcube_ldap extends rcube_addressbook
 
         $search_scope = $prop['scope'] ?? 'sub';
         $search_filter = $prop['filter'] ?? '(objectclass=*)';
+
+        $cache_key = null;
+
+        if ($this->desktop_cache_enabled() && !$this->group_id && empty($this->prop['group_filters']) && empty($this->ldap->vlv_active)) {
+            $cache_key = 'search|' . ($count ? 'count' : 'entries') . '|' . json_encode([
+                'hosts' => $this->prop['hosts'] ?? [],
+                'base_dn' => $base_dn,
+                'bind_dn' => $this->prop['bind_dn'] ?? '',
+                'filter' => $search_filter,
+                'scope' => $search_scope,
+                'attrs' => $attrs,
+                'sort' => $this->sort_col,
+                'sizelimit' => $this->prop['sizelimit'] ?? null,
+                'timelimit' => $this->prop['timelimit'] ?? null,
+                'name' => $this->prop['name'] ?? '',
+            ]);
+
+            $cached = $this->desktop_cache_read($cache_key);
+
+            if ($cached !== null) {
+                return $cached;
+            }
+        }
+
+        if (!$this->ensure_connected()) {
+            return $count ? 0 : ['count' => 0];
+        }
 
         $result = $this->ldap->search($base_dn, $search_filter, $search_scope, $attrs, $prop, $count);
         $result_count = 0;
@@ -1118,6 +1276,10 @@ class rcube_ldap extends rcube_addressbook
             $result['count'] = $result_count;
         }
 
+        if ($cache_key !== null && $result !== false && $result !== null) {
+            $this->desktop_cache_write($cache_key, $result);
+        }
+
         return $result;
     }
 
@@ -1145,7 +1307,7 @@ class rcube_ldap extends rcube_addressbook
     {
         $res = $this->result = null;
 
-        if ($this->ready && $dn) {
+        if ($dn && $this->ensure_connected()) {
             $dn = self::dn_decode($dn);
 
             if ($rec = $this->ldap->get_entry($dn, $this->prop['attributes'])) {
@@ -1998,6 +2160,10 @@ class rcube_ldap extends rcube_addressbook
             $props['search'] = $wp . $search . $ws;
         }
 
+        if (!$this->ensure_connected()) {
+            return [];
+        }
+
         $ldap_data = $ldap->search($base_dn, $filter, $scope, $attrs, $props);
 
         if ($ldap_data === false) {
@@ -2280,6 +2446,10 @@ class rcube_ldap extends rcube_addressbook
     public function get_record_groups($contact_id)
     {
         if (!$this->groups) {
+            return [];
+        }
+
+        if (!$this->ensure_connected()) {
             return [];
         }
 

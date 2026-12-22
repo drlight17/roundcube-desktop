@@ -53,6 +53,7 @@ class RoundcubeConfigWriter
             'session_name' => 'roundcube_sessid_' . $account->getKey(),
             'session_auth_name' => 'roundcube_sessauth_' . $account->getKey(),
             'messages_cache_ttl' => '10d',
+            'ldap_cache_ttl' => '30m',
             'desktop_test_notification' => $this->testNotificationEnabled(),
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),

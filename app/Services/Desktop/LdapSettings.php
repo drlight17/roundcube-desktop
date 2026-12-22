@@ -750,6 +750,8 @@ class LdapSettings
                 // Global mode: skip checks, or verify against the shared truststore.
                 'desktop_ignore_ssl' => $ignoreSsl,
                 'desktop_ca_cert' => $caBundle,
+                // Cache search results and connect lazily for faster listings.
+                'desktop_cache' => true,
             ];
         }
 
