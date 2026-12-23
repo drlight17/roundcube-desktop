@@ -26,6 +26,14 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     {
         $this->ensureDatabaseMigrated();
 
+        try {
+            // Blade caches compiled templates by source mtime; files replaced
+            // from archives can carry older mtimes, so refresh them on startup.
+            Artisan::call('view:clear');
+        } catch (Throwable) {
+            // View clearing is best effort.
+        }
+
         // Remove the standard Electron application menu; navigation lives in
         // the in-window toolbar and the tray menu.
         Menu::create();

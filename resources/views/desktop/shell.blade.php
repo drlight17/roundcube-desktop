@@ -645,6 +645,13 @@
                 if (markedTabs.has(key)) {
                     markedTabs.delete(key);
                 } else {
+                    // Multi-selecting also includes the currently open tab.
+                    const active = tabbar?.dataset.active || '';
+
+                    if (active && active !== key) {
+                        markedTabs.add(active);
+                    }
+
                     markedTabs.add(key);
                 }
 
@@ -670,6 +677,12 @@
 
                 for (let index = start; index <= end; index++) {
                     markedTabs.add(keys[index]);
+                }
+
+                const active = tabbar?.dataset.active || '';
+
+                if (active && keys.includes(active)) {
+                    markedTabs.add(active);
                 }
 
                 syncMarkedTabs();
@@ -1054,7 +1067,6 @@
                 dragPreview.className = 'tab tab-drop-preview';
                 dragPreview.textContent = dragCount > 1 ? `+${dragCount}` : '+';
                 dragPreview.title = dragSubject;
-                tabbarTabs.appendChild(dragPreview);
                 tabbar?.classList.add('drag-over');
             };
 
@@ -1066,13 +1078,16 @@
                 }
 
                 const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'));
+                const stripRect = tabbarTabs.getBoundingClientRect();
+                const contentX = pointX - stripRect.left + tabbarTabs.scrollLeft;
+                const offsetBase = tabbarTabs.offsetLeft;
                 let reference = null;
                 let after = false;
 
                 for (const item of tabs) {
-                    const rect = item.getBoundingClientRect();
+                    const center = (item.offsetLeft - offsetBase) + item.offsetWidth / 2;
 
-                    if (pointX < rect.left + rect.width / 2) {
+                    if (contentX < center) {
                         reference = item;
                         after = false;
                         break;
@@ -1092,24 +1107,26 @@
 
                 dragPreviewKey = placement;
 
-                if (reference) {
-                    reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', dragPreview);
-                } else {
-                    tabbarTabs.appendChild(dragPreview);
-                }
+                animateTabStripReorder(() => {
+                    if (reference) {
+                        reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', dragPreview);
+                    } else {
+                        tabbarTabs.appendChild(dragPreview);
+                    }
 
-                const strip = tabbarTabs.getBoundingClientRect();
-                const preview = dragPreview.getBoundingClientRect();
-                const margin = 12;
+                    const strip = tabbarTabs.getBoundingClientRect();
+                    const preview = dragPreview.getBoundingClientRect();
+                    const margin = 12;
 
-                if (preview.left < strip.left + margin) {
-                    tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
-                } else if (preview.right > strip.right - margin) {
-                    tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
-                }
+                    if (preview.left < strip.left + margin) {
+                        tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
+                    } else if (preview.right > strip.right - margin) {
+                        tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
+                    }
 
-                dragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                syncTabbarOverflow();
+                    dragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    syncTabbarOverflow();
+                });
             };
 
             // Throttle pointer-driven placement so the preview animation is not
@@ -1189,6 +1206,62 @@
                 return tabDragPreview;
             };
 
+            // FLIP: animate tabs and the drop placeholder to their new slots
+            // whenever the placeholder or dropped tabs move them in the strip.
+            const animateTabStripReorder = (mutate) => {
+                if (!tabbarTabs) {
+                    mutate();
+
+                    return;
+                }
+
+                const selector = '[data-tab-key]:not(.dragging):not(.tab-dragged-hidden):not(.tab-closing), .tab-drop-preview';
+                const items = Array.from(tabbarTabs.querySelectorAll(selector));
+                const scrollBefore = tabbarTabs.scrollLeft;
+                const before = new Map();
+
+                // Measure current visual positions (including in-flight FLIP
+                // animations) before replacing them so rapid moves stay smooth.
+                items.forEach((item) => before.set(item, item.getBoundingClientRect().left));
+                items.forEach((item) => {
+                    item.getAnimations()
+                        .filter((animation) => animation.id === 'tab-shift')
+                        .forEach((animation) => animation.cancel());
+                });
+
+                mutate();
+
+                const scrollDelta = tabbarTabs.scrollLeft - scrollBefore;
+
+                tabbarTabs.querySelectorAll(selector).forEach((item) => {
+                    const previous = before.get(item);
+
+                    if (previous === undefined) {
+                        return;
+                    }
+
+                    const rect = item.getBoundingClientRect();
+                    const dx = previous - rect.left - scrollDelta;
+
+                    if (Math.abs(dx) < 0.5) {
+                        return;
+                    }
+
+                    const placeholder = item.classList.contains('tab-drop-preview');
+                    const animation = placeholder
+                        ? item.animate(
+                            [{ translate: `${dx}px 0` }, { translate: '0 0' }],
+                            { duration: 220, easing: 'cubic-bezier(.22, .61, .36, 1)' },
+                        )
+                        : item.animate(
+                            [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
+                            { duration: 220, easing: 'cubic-bezier(.22, .61, .36, 1)' },
+                        );
+
+                    animation.id = 'tab-shift';
+                });
+            };
+
             const placeTabDragPreview = (pointX) => {
                 if (!tabbarTabs || !tabDragPreview) {
                     return;
@@ -1197,13 +1270,16 @@
                 const dragged = new Set(draggedKeys);
                 const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
                     .filter((item) => !dragged.has(item.dataset.tabKey));
+                const stripRect = tabbarTabs.getBoundingClientRect();
+                const contentX = pointX - stripRect.left + tabbarTabs.scrollLeft;
+                const offsetBase = tabbarTabs.offsetLeft;
                 let reference = null;
                 let after = false;
 
                 for (const item of tabs) {
-                    const rect = item.getBoundingClientRect();
+                    const center = (item.offsetLeft - offsetBase) + item.offsetWidth / 2;
 
-                    if (pointX < rect.left + rect.width / 2) {
+                    if (contentX < center) {
                         reference = item;
                         after = false;
                         break;
@@ -1221,31 +1297,33 @@
 
                 tabDragPreviewKey = placement;
 
-                if (reference) {
-                    reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', tabDragPreview);
-                } else {
-                    tabbarTabs.appendChild(tabDragPreview);
-                }
+                animateTabStripReorder(() => {
+                    if (reference) {
+                        reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', tabDragPreview);
+                    } else {
+                        tabbarTabs.appendChild(tabDragPreview);
+                    }
 
-                // Auto-scroll the strip near the edges and keep the placeholder visible.
-                const strip = tabbarTabs.getBoundingClientRect();
-                const preview = tabDragPreview.getBoundingClientRect();
-                const margin = 12;
+                    // Auto-scroll the strip near the edges and keep the placeholder visible.
+                    const strip = tabbarTabs.getBoundingClientRect();
+                    const preview = tabDragPreview.getBoundingClientRect();
+                    const margin = 12;
 
-                if (pointX < strip.left + 32) {
-                    tabbarTabs.scrollLeft -= 12;
-                } else if (pointX > strip.right - 32) {
-                    tabbarTabs.scrollLeft += 12;
-                }
+                    if (pointX < strip.left + 32) {
+                        tabbarTabs.scrollLeft -= 12;
+                    } else if (pointX > strip.right - 32) {
+                        tabbarTabs.scrollLeft += 12;
+                    }
 
-                if (preview.left < strip.left + margin) {
-                    tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
-                } else if (preview.right > strip.right - margin) {
-                    tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
-                }
+                    if (preview.left < strip.left + margin) {
+                        tabbarTabs.scrollLeft -= (strip.left + margin - preview.left);
+                    } else if (preview.right > strip.right - margin) {
+                        tabbarTabs.scrollLeft += (preview.right - strip.right + margin);
+                    }
 
-                tabDragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                syncTabbarOverflow();
+                    tabDragPreview.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    syncTabbarOverflow();
+                });
             };
 
             // Dragging a message happens inside the webmail iframe, whose move
@@ -1337,11 +1415,14 @@
                     } else {
                         const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
                             .filter((item) => !dragged.has(item.dataset.tabKey));
+                        const stripRect = tabbarTabs.getBoundingClientRect();
+                        const contentX = event.clientX - stripRect.left + tabbarTabs.scrollLeft;
+                        const offsetBase = tabbarTabs.offsetLeft;
 
                         for (const item of tabs) {
-                            const rect = item.getBoundingClientRect();
+                            const center = (item.offsetLeft - offsetBase) + item.offsetWidth / 2;
 
-                            if (event.clientX < rect.left + rect.width / 2) {
+                            if (contentX < center) {
                                 reference = item;
                                 after = false;
                                 break;
@@ -1352,26 +1433,28 @@
                         }
                     }
 
-                    const fragment = document.createDocumentFragment();
-                    sources.forEach((source) => fragment.appendChild(source));
+                    animateTabStripReorder(() => {
+                        const fragment = document.createDocumentFragment();
+                        sources.forEach((source) => fragment.appendChild(source));
 
-                    if (reference) {
-                        tabbarTabs.insertBefore(fragment, after ? reference.nextSibling : reference);
-                    } else {
-                        tabbarTabs.appendChild(fragment);
-                    }
+                        if (reference) {
+                            tabbarTabs.insertBefore(fragment, after ? reference.nextSibling : reference);
+                        } else {
+                            tabbarTabs.appendChild(fragment);
+                        }
 
-                    clearTabDragPreview();
-                    tabDragDropped = true;
+                        clearTabDragPreview();
+                        tabDragDropped = true;
 
-                    // Reveal the moved tabs at their new positions.
-                    sources.forEach((source) => {
-                        source.classList.remove('tab-dragged-hidden');
-                        source.classList.remove('dragging');
-                        source.classList.remove('tab-settle');
-                        void source.offsetWidth;
-                        source.classList.add('tab-settle');
-                        source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
+                        // Reveal the moved tabs at their new positions.
+                        sources.forEach((source) => {
+                            source.classList.remove('tab-dragged-hidden');
+                            source.classList.remove('dragging');
+                            source.classList.remove('tab-settle');
+                            void source.offsetWidth;
+                            source.classList.add('tab-settle');
+                            source.addEventListener('animationend', () => source.classList.remove('tab-settle'), { once: true });
+                        });
                     });
 
                     await persistOrder();
@@ -2424,13 +2507,16 @@
                             }
 
                             const dragging = Array.from(tabbarTabs.querySelectorAll('.dragging'));
-                            dragging.forEach((item) => item.classList.add('tab-dragged-hidden'));
 
-                            if (dragging.length > 0) {
-                                showTabDragPreview();
-                                dragging[0].insertAdjacentElement('beforebegin', tabDragPreview);
-                                tabDragPreviewKey = `${dragging[0].dataset.tabKey || ''}:before`;
-                            }
+                            animateTabStripReorder(() => {
+                                dragging.forEach((item) => item.classList.add('tab-dragged-hidden'));
+
+                                if (dragging.length > 0) {
+                                    showTabDragPreview();
+                                    dragging[0].insertAdjacentElement('beforebegin', tabDragPreview);
+                                    tabDragPreviewKey = `${dragging[0].dataset.tabKey || ''}:before`;
+                                }
+                            });
                         }, 0);
                     });
 

@@ -8,7 +8,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
 
@@ -225,9 +225,22 @@ router.post('/relaunch', (req, res) => {
     const args = process.argv.slice(1).filter((arg) => !arg.startsWith('--appimage')
         && !arg.startsWith('--relaunch-parent=')
         && (!appImage || arg !== '.'));
+    if (appImage) {
+        const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+        const command = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.1; done; exec ${[appImage, ...args].map(quote).join(' ')}`;
+        try {
+            spawn('/bin/sh', ['-c', command], { detached: true, stdio: 'ignore' }).unref();
+        }
+        catch (error) {
+            app.relaunch({ execPath: appImage, args });
+        }
+        res.sendStatus(200);
+        setTimeout(() => app.quit(), 150);
+        return;
+    }
     const relaunchArgs = [...args, `--relaunch-parent=${process.pid}`];
     try {
-        app.relaunch(appImage ? { execPath: appImage, args: relaunchArgs } : { args: relaunchArgs });
+        app.relaunch({ args: relaunchArgs });
     }
     catch (error) {
         app.relaunch();

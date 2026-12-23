@@ -1,6 +1,6 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
 
@@ -259,10 +259,30 @@ router.post('/relaunch', (req, res) => {
         && !arg.startsWith('--relaunch-parent=')
         && (!appImage || arg !== '.'),
     );
+
+    if (appImage) {
+        // Wait until this process has fully exited, then exec the AppImage from
+        // a detached shell. app.relaunch() inherits the old AppImage mount env
+        // and can fail to bring up a new mount/window.
+        const quote = (value: string) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+        const command = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.1; done; exec ${[appImage, ...args].map(quote).join(' ')}`;
+
+        try {
+            spawn('/bin/sh', ['-c', command], { detached: true, stdio: 'ignore' }).unref();
+        } catch (error) {
+            app.relaunch({ execPath: appImage, args });
+        }
+
+        res.sendStatus(200);
+        setTimeout(() => app.quit(), 150);
+
+        return;
+    }
+
     const relaunchArgs = [...args, `--relaunch-parent=${process.pid}`];
 
     try {
-        app.relaunch(appImage ? { execPath: appImage, args: relaunchArgs } : { args: relaunchArgs });
+        app.relaunch({ args: relaunchArgs });
     } catch (error) {
         app.relaunch();
     }

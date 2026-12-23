@@ -10,6 +10,18 @@ import { enable } from '@electron/remote/main/index.js';
 
 const router = express.Router();
 
+function setMainDockVisible(visible: boolean, id: string): void {
+    if (process.platform !== 'darwin' || id !== 'main' || !app.dock) {
+        return;
+    }
+
+    if (visible) {
+        app.dock.show().catch(() => {});
+    } else {
+        app.dock.hide();
+    }
+}
+
 const DEFAULT_ZOOM_FACTOR = 1;
 
 let quitting = false;
@@ -167,6 +179,7 @@ router.post('/show', (req, res) => {
 
     if (id === 'main') {
         (state as any).startHidden = false;
+        setMainDockVisible(true, id);
     }
 
     if (state.windows[id]) {
@@ -372,6 +385,10 @@ router.post('/open', (req, res) => {
         windowState?.manage(window);
     }
 
+    if (id === 'main') {
+        setMainDockVisible(!(state as any).startHidden, id);
+    }
+
     if ((state as any).startHidden && id === 'main') {
         window.hide();
     }
@@ -436,6 +453,10 @@ router.post('/open', (req, res) => {
     });
 
     window.on('show', () => {
+        if (id === 'main' && !(state as any).startHidden) {
+            setMainDockVisible(true, id);
+        }
+
         notifyLaravel('events', {
             event: 'Native\\Desktop\\Events\\Windows\\WindowShown',
             payload: [id],
@@ -474,6 +495,10 @@ router.post('/open', (req, res) => {
 
     // @ts-ignore
     window.on('hide', () => {
+        if (id === 'main') {
+            setMainDockVisible(false, id);
+        }
+
         notifyLaravel('events', {
             event: 'Native\\Desktop\\Events\\Windows\\WindowHidden',
             payload: [id],
