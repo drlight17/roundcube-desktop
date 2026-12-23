@@ -54,9 +54,16 @@ class RoundcubeConfigWriter
             'session_auth_name' => 'roundcube_sessauth_' . $account->getKey(),
             'messages_cache_ttl' => '10d',
             'ldap_cache_ttl' => '30m',
+            // Allow remote content (images) by default unless the user saved a preference.
+            'show_images' => 2,
             'desktop_test_notification' => $this->testNotificationEnabled(),
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),
+            'date_format' => $this->dateFormat(),
+            // Hide deleted messages by default unless the user saved a preference.
+            'skip_deleted' => true,
+            // Check all folders for new mail by default unless overridden by user.
+            'check_all_folders' => true,
             'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),
             'dont_override' => ['language'],
             'skin' => 'elastic',
@@ -121,6 +128,14 @@ class RoundcubeConfigWriter
     /**
      * @return array<int, string>
      */
+    protected function dateFormat(): string
+    {
+        return match (app(\App\Services\Desktop\AppLocale::class)->current()) {
+            'ru' => 'd.m.Y',
+            default => 'm/d/Y',
+        };
+    }
+
     protected function enabledPlugins(\App\Services\Desktop\PluginSettings $preferences): array
     {
         $plugins = ['desktop_auth'];

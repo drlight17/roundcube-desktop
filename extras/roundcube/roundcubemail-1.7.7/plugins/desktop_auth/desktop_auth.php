@@ -84,6 +84,7 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
+        $this->add_hook('preferences_list', [$this, 'on_preferences_list']);
         $this->register_action('plugin.desktop_keepalive', [$this, 'keepalive_action']);
         $this->register_action('plugin.desktop_auth.ldap_sync', [$this, 'ldap_sync_action']);
     }
@@ -153,6 +154,18 @@ class desktop_auth extends rcube_plugin
      * Put the LDAP address book first so its contact photos win over the SQL
      * address book, Gravatar and generated avatars.
      */
+    /**
+     * Hide the Browser options fieldset on the General preferences page.
+     */
+    public function on_preferences_list(array $args): array
+    {
+        if (($args['section'] ?? '') === 'general' && isset($args['blocks']) && is_array($args['blocks'])) {
+            unset($args['blocks']['browser']);
+        }
+
+        return $args;
+    }
+
     public function on_addressbooks_list(array $args): array
     {
         $sources = $args['sources'] ?? [];
