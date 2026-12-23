@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.ldap.title') . ' — Roundcube Desktop')
+@section('title', 'Roundcube Desktop :: ' . __('app.ldap.title'))
 
 @section('content')
     <div class="page">

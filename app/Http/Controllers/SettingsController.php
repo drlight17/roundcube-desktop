@@ -70,6 +70,13 @@ class SettingsController extends Controller
     {
         $notifier->example();
 
+        if (request()->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => __('app.settings_page.notification_example_sent'),
+            ]);
+        }
+
         return back()->with('status', __('app.settings_page.notification_example_sent'));
     }
 
@@ -316,8 +323,42 @@ class SettingsController extends Controller
     public function cleanupKeychain()
     {
         $removed = app(\App\Services\Desktop\CredentialStore::class)->cleanupOrphans();
+        $message = __('app.flash.keychain_cleaned', ['count' => count($removed)]);
 
-        return back()->with('status', __('app.flash.keychain_cleaned', ['count' => count($removed)]));
+        if (request()->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'count' => count($removed),
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('status', $message);
+    }
+
+    /**
+     * Open the OS credential store GUI for the current platform.
+     */
+    public function openCredentialStore()
+    {
+        if (\App\Services\Desktop\CredentialStore::openStoreCommand() === null) {
+            return response()->json([
+                'ok' => false,
+                'message' => __('app.settings_page.keychain_open_unavailable'),
+            ], 422);
+        }
+
+        if (!\App\Services\Desktop\CredentialStore::launchStore()) {
+            return response()->json([
+                'ok' => false,
+                'message' => __('app.settings_page.keychain_open_failed'),
+            ], 500);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => __('app.settings_page.keychain_opened', ['store' => \App\Services\Desktop\CredentialStore::providerName()]),
+        ]);
     }
 
     /**

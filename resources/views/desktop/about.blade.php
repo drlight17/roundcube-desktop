@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.about.page_title'))
+@section('title', 'Roundcube Desktop :: ' . __('app.about.page_title'))
 
 @section('content')
     <div class="page">
@@ -14,8 +14,6 @@
                 <img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark">
                 <span>Roundcube Desktop</span>
             </div>
-
-            <h1>Roundcube Desktop</h1>
             <p>{{ __('app.about.tagline') }}</p>
 
             <dl class="kv" style="text-align:left; margin-top:22px">

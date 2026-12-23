@@ -2457,3 +2457,99 @@ function desktopMessageDeleted(uid) {
         bind();
     }
 })();
+
+/* Report the current Roundcube page context (task/menu title or the subject of
+   the message open in the preview pane) so the shell can update the main app
+   window title. */
+(function () {
+    'use strict';
+
+    let last = '';
+
+    const stripProduct = (value, env) => {
+        let title = String(value || '').trim();
+        const product = String(env?.product_name || 'Roundcube Desktop');
+
+        if (product !== '' && title.startsWith(product + ' :: ')) {
+            title = title.slice(product.length + 4);
+        }
+
+        while (title.startsWith('Roundcube Desktop :: ')) {
+            title = title.slice('Roundcube Desktop :: '.length);
+        }
+
+        return title.trim();
+    };
+
+    const cleanTitle = () => {
+        const env = window.rcmail && window.rcmail.env;
+
+        if (!env) {
+            return '';
+        }
+
+        if (env.task === 'mail' && env.contentframe) {
+            const preview = document.getElementById(env.contentframe);
+            const previewEnv = preview && preview.contentWindow && preview.contentWindow.rcmail
+                ? preview.contentWindow.rcmail.env
+                : null;
+
+            if (previewEnv && previewEnv.action === 'preview' && previewEnv.uid) {
+                const meta = env.desktop_tab_meta && env.desktop_tab_meta[String(previewEnv.uid)];
+
+                if (meta && meta.subject) {
+                    return String(meta.subject).trim();
+                }
+
+                if (previewEnv.subject) {
+                    return String(previewEnv.subject).trim();
+                }
+
+                const previewTitle = stripProduct(preview.contentDocument?.title || '', env);
+
+                if (previewTitle !== '') {
+                    return previewTitle;
+                }
+            }
+        }
+
+        return stripProduct(document.title, env).replace(/^\(\d+\)\s+/, '').trim();
+    };
+
+    const post = () => {
+        if (window.parent === window) {
+            return;
+        }
+
+        const title = cleanTitle();
+
+        if (title === last) {
+            return;
+        }
+
+        last = title;
+        window.parent.postMessage({ type: 'desktop-page-title', title }, '*');
+    };
+
+    const start = () => {
+        post();
+
+        const titleEl = document.querySelector('title');
+
+        if (titleEl && typeof MutationObserver !== 'undefined') {
+            new MutationObserver(post).observe(titleEl, {
+                childList: true,
+                subtree: true,
+                characterData: true,
+            });
+        }
+
+        setInterval(post, 1000);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();

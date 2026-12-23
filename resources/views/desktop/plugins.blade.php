@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.plugins.title') . ' — Roundcube Desktop')
+@section('title', 'Roundcube Desktop :: ' . __('app.plugins.title'))
 
 @section('content')
     <div class="page">
@@ -75,7 +75,6 @@
                     <input type="checkbox" name="show_avatar_progress" value="1" @checked((bool) old('show_avatar_progress', $showAvatarProgress ?? false))>
                     {{ __('app.settings_page.show_avatar_progress') }}
                 </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.show_avatar_progress_help') }}</p>
 
                 <button type="submit" class="btn small" formaction="{{ route('desktop.settings.avatars.clear') }}" formnovalidate style="margin-top:10px">{{ __('app.settings_page.avatars_cache_clear') }}</button>
             </div>

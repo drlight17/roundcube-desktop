@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $currentAccount->name . ' — Roundcube Desktop')
+@section('title', 'Roundcube Desktop')
 
 @section('content')
     <div class="shell">
@@ -75,7 +75,6 @@
                 <details class="app-menu" id="app-menu">
                     <summary class="btn small ghost app-menu-toggle" aria-label="{{ __('app.menu.label') }}">☰</summary>
                     <div class="app-menu-menu">
-                        <a href="{{ route('desktop.setup') }}">{{ __('app.add_account') }}</a>
                         <a href="{{ route('desktop.settings') }}">{{ __('app.settings') }}</a>
                         <a href="{{ route('desktop.about') }}">{{ __('app.menu.about') }}</a>
                         <button type="button" data-app-action="{{ route('desktop.window.toggle') }}">{{ __('app.menu.show_hide') }}</button>
@@ -341,6 +340,27 @@
 
                 if (data.type === 'desktop-tab-updated' && data.uid) {
                     refreshActiveTab(data);
+
+                    return;
+                }
+
+                if (data.type === 'desktop-page-title') {
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+                    const panelKey = sender ? sender[0] : '';
+
+                    if (panelKey) {
+                        const title = String(data.title || '').trim();
+
+                        if (title !== '') {
+                            pageTitles.set(panelKey, title);
+                        } else {
+                            pageTitles.delete(panelKey);
+                        }
+
+                        if (panelKey === activePanelKey) {
+                            updateWindowTitle(panelKey);
+                        }
+                    }
 
                     return;
                 }
@@ -994,7 +1014,23 @@
                     }
                 });
             }, 4 * 60 * 1000);
+            const pageTitles = new Map();
             let activePanelKey = webmailFrame?.dataset?.panelKey || '';
+
+            const updateWindowTitle = (panelKey) => {
+                const key = String(panelKey || activePanelKey || '');
+                let contextTitle = pageTitles.get(key) || '';
+
+                if (!contextTitle && key.startsWith('message:')) {
+                    const tab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+                    contextTitle = tab?.querySelector('.tab-title')?.textContent?.trim() || '';
+                }
+
+                contextTitle = contextTitle.replace(/^(?:Roundcube Desktop\s*::\s*)+/i, '').trim();
+                document.title = contextTitle
+                    ? `Roundcube Desktop :: ${contextTitle}`
+                    : 'Roundcube Desktop';
+            };
 
             Array.from(webmailContainer?.querySelectorAll('iframe') || []).forEach((frame) => {
                 if (frame.dataset.panelKey) {
@@ -1008,6 +1044,7 @@
                 });
 
                 activePanelKey = frame.dataset.panelKey || activePanelKey;
+                updateWindowTitle(activePanelKey);
 
                 // Hidden frames (created while a restored tab was shown) can miss
                 // Roundcube's list initialization; ask the frame to re-check now
@@ -1035,6 +1072,7 @@
                     activePanelKey = '';
                 }
 
+                pageTitles.delete(key);
                 frame.remove();
                 panels.delete(key);
             };

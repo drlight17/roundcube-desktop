@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.ldap.title') . ' — Roundcube Desktop')
+@section('title', 'Roundcube Desktop :: ' . __('app.ldap.title'))
 
 @section('content')
     <div class="page">
@@ -30,7 +30,6 @@
                     <input type="checkbox" name="show_progress" value="1" @checked($showCacheProgress)>
                     {{ __('app.ldap.show_cache_progress') }}
                 </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.ldap.show_cache_progress_help') }}</p>
             </form>
         </div>
 

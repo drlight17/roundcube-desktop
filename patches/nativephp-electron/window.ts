@@ -471,7 +471,9 @@ router.post('/open', (req, res) => {
     });
 
     window.on('page-title-updated', (evt) => {
-        evt.preventDefault();
+        if (id !== 'main') {
+            evt.preventDefault();
+        }
     });
 
     window.on('close', (event) => {

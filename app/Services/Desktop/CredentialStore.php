@@ -9,6 +9,86 @@ use Throwable;
 
 class CredentialStore
 {
+    public static function providerName(): string
+    {
+        return match (PHP_OS_FAMILY) {
+            'Windows' => __('app.setup.credential_store_windows'),
+            'Darwin' => __('app.setup.credential_store_macos'),
+            default => __('app.setup.credential_store_linux'),
+        };
+    }
+
+    /**
+     * Command that opens the platform credential store GUI.
+     *
+     * @return array<int, string>|null
+     */
+    public static function openStoreCommand(): ?array
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return ['rundll32.exe', 'keymgr.dll,KRShowKeyMgr'];
+        }
+
+        if (PHP_OS_FAMILY === 'Darwin') {
+            return ['open', '-b', 'com.apple.keychainaccess'];
+        }
+
+        $finder = new \Symfony\Component\Process\ExecutableFinder();
+
+        foreach (['seahorse', 'kwalletmanager5', 'kwalletmanager'] as $binary) {
+            $path = $finder->find($binary);
+
+            if (is_string($path) && $path !== '') {
+                return [$path];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Launch the platform credential store detached so it survives the request
+     * (Symfony Process destructors would otherwise stop a running GUI child).
+     */
+    public static function launchStore(): bool
+    {
+        $command = self::openStoreCommand();
+
+        if ($command === null) {
+            return false;
+        }
+
+        $finder = new \Symfony\Component\Process\ExecutableFinder();
+
+        try {
+            if (PHP_OS_FAMILY === 'Windows') {
+                $line = 'start "" rundll32.exe keymgr.dll,KRShowKeyMgr';
+                $process = \Symfony\Component\Process\Process::fromShellCommandline($line);
+                $process->run();
+
+                return $process->isSuccessful();
+            }
+
+            if (PHP_OS_FAMILY === 'Darwin') {
+                $process = new \Symfony\Component\Process\Process($command);
+                $process->run();
+
+                return $process->isSuccessful();
+            }
+
+            $parts = array_map('escapeshellarg', $command);
+            $setsid = $finder->find('setsid');
+            $prefix = is_string($setsid) && $setsid !== '' ? escapeshellarg($setsid) . ' ' : '';
+            $line = $prefix . 'nohup ' . implode(' ', $parts) . ' </dev/null >/dev/null 2>&1 &';
+            $process = \Symfony\Component\Process\Process::fromShellCommandline($line);
+            $process->run();
+
+            return $process->isSuccessful();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public const SERVICE = 'roundcube-desktop';
 
     public function get(Account $account, string $type): ?string

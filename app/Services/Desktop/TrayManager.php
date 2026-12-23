@@ -4,7 +4,6 @@ namespace App\Services\Desktop;
 
 use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
-use App\Events\Desktop\OpenSetup;
 use App\Events\Desktop\ClearLatestNotifications;
 use App\Events\Desktop\PollNow;
 use App\Events\Desktop\ShowLatestNotification;
@@ -133,9 +132,6 @@ class TrayManager
         if ($accounts === []) {
             $accounts[] = Menu::label(__('app.tray.no_accounts'))->disabled();
         }
-
-        $accounts[] = Menu::separator();
-        $accounts[] = Menu::label(__('app.tray.add_account'))->event(OpenSetup::class);
 
         $items[] = Menu::make(...$accounts)->label(__('app.tray.accounts'));
         $items[] = Menu::label(__('app.tray.check_now'))->event(PollNow::class);

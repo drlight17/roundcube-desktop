@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $creating ? __('app.add_account') : __('app.setup.title_edit'))
+@section('title', 'Roundcube Desktop :: ' . ($creating ? __('app.add_account') : __('app.setup.title_edit')))
 
 @section('content')
     @php($isEdit = ! $creating)
@@ -166,7 +166,7 @@
                         <div><span>SMTP</span><span data-summary="smtp">—</span></div>
                     </div>
 
-                    <p class="footer-note">{{ __('app.setup.credentials_note') }}</p>
+                    <p class="footer-note">{{ __('app.setup.credentials_note', ['store' => \App\Services\Desktop\CredentialStore::providerName()]) }}</p>
                 </section>
 
                 <div class="actions">

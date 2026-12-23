@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.settings') . ' — Roundcube Desktop')
+@section('title', 'Roundcube Desktop :: ' . __('app.settings'))
 
 @section('content')
     <div class="page">
@@ -16,7 +16,6 @@
             <div class="row" style="margin-bottom:14px">
                 <div class="grow">
                     <h1>{{ __('app.accounts') }}</h1>
-                    <p>{{ __('app.settings_page.accounts_intro') }}</p>
                 </div>
             </div>
 
@@ -200,9 +199,6 @@
                     <p class="small muted">{{ __('app.settings_page.display_help') }}</p>
                 </div>
 
-                <div class="actions" style="margin-top:12px">
-                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.poll') }}" formnovalidate data-no-loader>{{ __('app.check_all_now') }}</button>
-                </div>
             </div>
 
             <div class="panel">
@@ -223,7 +219,7 @@
                 </label>
 
                 <div class="actions" style="margin-top:10px">
-                    <button type="submit" class="btn small" formaction="{{ route('desktop.settings.notification_example') }}" formnovalidate>{{ __('app.settings_page.notification_example') }}</button>
+                    <button type="button" class="btn small" id="notification-example-button">{{ __('app.settings_page.notification_example') }}</button>
                 </div>
             </div>
 
@@ -264,10 +260,10 @@
         <div class="panel">
             <h2>{{ __('app.settings_page.keychain_title') }}</h2>
             <p>{{ __('app.settings_page.keychain_help') }}</p>
-            <form method="POST" action="{{ route('desktop.settings.keychain_cleanup') }}">
-                @csrf
-                <button type="submit" class="btn">{{ __('app.settings_page.keychain_cleanup') }}</button>
-            </form>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+                <button type="button" class="btn" id="keychain-cleanup-button">{{ __('app.settings_page.keychain_cleanup') }}</button>
+                <button type="button" class="btn" id="open-credential-store-button">{{ __('app.settings_page.keychain_open', ['store' => \App\Services\Desktop\CredentialStore::providerName()]) }}</button>
+            </div>
         </div>
 
         <div class="panel danger-zone" style="border-color:rgba(239,68,68,.5)">
@@ -313,6 +309,87 @@
             };
 
             multi?.addEventListener('change', updateSummary);
+
+            const keychainCleanupButton = document.getElementById('keychain-cleanup-button');
+
+            keychainCleanupButton?.addEventListener('click', async () => {
+                keychainCleanupButton.disabled = true;
+
+                try {
+                    const response = await fetch(@json(route('desktop.settings.keychain_cleanup')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (!response.ok || !data?.ok) {
+                        throw new Error('failed');
+                    }
+
+                    window.AppNotify?.(data.message || @json(__('app.flash.keychain_cleaned', ['count' => 0])), 'success');
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                } finally {
+                    keychainCleanupButton.disabled = false;
+                }
+            });
+
+            const openCredentialStoreButton = document.getElementById('open-credential-store-button');
+
+            openCredentialStoreButton?.addEventListener('click', async () => {
+                openCredentialStoreButton.disabled = true;
+
+                try {
+                    const response = await fetch(@json(route('desktop.settings.keychain_open')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (!response.ok || !data?.ok) {
+                        throw new Error('failed');
+                    }
+
+                    window.AppNotify?.(data.message || @json(__('app.settings_page.keychain_opened', ['store' => \App\Services\Desktop\CredentialStore::providerName()])), 'success');
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.settings_page.keychain_open_failed')), 'error');
+                } finally {
+                    openCredentialStoreButton.disabled = false;
+                }
+            });
+
+            const notificationExampleButton = document.getElementById('notification-example-button');
+
+            notificationExampleButton?.addEventListener('click', async () => {
+                notificationExampleButton.disabled = true;
+
+                try {
+                    const response = await fetch(@json(route('desktop.settings.notification_example')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (!response.ok || !data?.ok) {
+                        throw new Error('failed');
+                    }
+
+                    window.AppNotify?.(data.message || @json(__('app.settings_page.notification_example_sent')), 'success');
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.settings_page.notification_example_failed')), 'error');
+                } finally {
+                    notificationExampleButton.disabled = false;
+                }
+            });
 
             const refreshUnread = async () => {
                 try {

@@ -62,6 +62,7 @@ Route::get('/settings/plugins', [SettingsController::class, 'plugins'])->name('d
 Route::post('/settings/plugins', [SettingsController::class, 'updatePlugins'])->name('desktop.settings.plugins.update');
 Route::post('/settings/poll', [SettingsController::class, 'poll'])->name('desktop.settings.poll');
 Route::post('/settings/keychain/cleanup', [SettingsController::class, 'cleanupKeychain'])->name('desktop.settings.keychain_cleanup');
+Route::post('/settings/keychain/open', [SettingsController::class, 'openCredentialStore'])->name('desktop.settings.keychain_open');
 Route::post('/settings/reset', [SettingsController::class, 'resetApplication'])->name('desktop.settings.reset');
 Route::post('/settings/avatars/clear', [SettingsController::class, 'clearAvatarCache'])->name('desktop.settings.avatars.clear');
 Route::post('/avatar-progress/position', [ShellController::class, 'saveAvatarProgressPosition'])->name('desktop.avatar_progress.position');

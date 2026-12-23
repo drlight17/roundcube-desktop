@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('app.error.title'))
+@section('title', 'Roundcube Desktop :: ' . __('app.error.title'))
 
 @section('content')
     <div class="page">
