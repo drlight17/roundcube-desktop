@@ -11,6 +11,27 @@ if (process.platform === 'win32') {
 }
 
 
+function clearTaskbarBadge() {
+    try {
+        app.setBadgeCount(0);
+    } catch (error) {
+        // Platform without taskbar badge support.
+    }
+}
+
+// Clear the Unity LauncherEntry / taskbar badge on exit so KDE does not keep a
+// stale unread counter after the app is closed or terminated.
+app.on('before-quit', clearTaskbarBadge);
+app.on('will-quit', clearTaskbarBadge);
+process.on('exit', clearTaskbarBadge);
+
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    process.on(signal, () => {
+        clearTaskbarBadge();
+        app.quit();
+    });
+}
+
 // A second launch switches to the existing instance instead of starting another
 // copy of the app and its background workers. A relaunched instance is spawned
 // before the old process has finished quitting, so wait for it to exit first.

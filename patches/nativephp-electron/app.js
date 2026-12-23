@@ -18,6 +18,22 @@ if (process.platform === 'win32') {
     app.setAppUserModelId('com.roundcube.desktop');
 }
 
+function clearTaskbarBadge() {
+    try {
+        app.setBadgeCount(0);
+    }
+    catch (error) {
+    }
+}
+app.on('before-quit', clearTaskbarBadge);
+app.on('will-quit', clearTaskbarBadge);
+process.on('exit', clearTaskbarBadge);
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    process.on(signal, () => {
+        clearTaskbarBadge();
+        app.quit();
+    });
+}
 // A second launch switches to the existing instance instead of starting another
 // copy of the app and its background workers. A relaunched instance is spawned
 // before the old process has finished quitting, so wait for it to exit first.
