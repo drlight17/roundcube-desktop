@@ -78,8 +78,22 @@ function buildStaticUnixRuntime(
     string $tmpDir,
     string $zipPath,
 ): void {
-    if ($os !== $hostOs || $arch !== $hostArch) {
-        throw new RuntimeException("Building a static {$os}/{$arch} PHP runtime requires running on that platform/arch. Run this build on the target platform, or place a prebuilt ldap-enabled zip at {$zipPath}.");
+    if ($os !== $hostOs) {
+        throw new RuntimeException("Building a static {$os}/{$arch} PHP runtime requires running on {$os}.");
+    }
+
+    if ($arch !== $hostArch) {
+        if ($os !== 'mac') {
+            throw new RuntimeException("Building a static {$os}/{$arch} PHP runtime requires running on that platform/arch. Run this build on the target platform, or place a prebuilt ldap-enabled zip at {$zipPath}.");
+        }
+
+        if ($arch === 'arm64' && !macHardwareIsArm()) {
+            throw new RuntimeException('Building the arm64 macOS PHP runtime requires Apple Silicon hardware. Run it on an Apple Silicon Mac, or place a prebuilt ldap-enabled zip at ' . $zipPath . '.');
+        }
+
+        if ($arch === 'x64' && macHardwareIsArm() && !macRosettaAvailable()) {
+            throw new RuntimeException('Building the x64 macOS PHP runtime on Apple Silicon requires Rosetta 2. Install it with: softwareupdate --install-rosetta');
+        }
     }
 
     $spcVersion = '2.8.5';
@@ -91,7 +105,7 @@ function buildStaticUnixRuntime(
         default => throw new RuntimeException("No static-php-cli build for {$os}/{$arch}."),
     };
 
-    $toolsDir = $runtimeRoot . '/tools/static-php-cli';
+    $toolsDir = $runtimeRoot . '/tools/static-php-cli' . ($os === 'mac' ? '-' . $arch : '');
     @mkdir($toolsDir, 0775, true);
     $spc = $toolsDir . '/spc';
 
@@ -214,7 +228,7 @@ function buildStaticUnixRuntime(
     // selected toolchain changed, or an old buildroot has no marker, rebuild
     // cleanly instead of linking incompatible objects.
     $selectedToolchain = $os === 'mac'
-        ? 'clang-native-macos'
+        ? 'clang-native-macos-' . $arch
         : ($zigInstalled ? 'zig-native-native-musl' : 'gcc-glibc');
     $toolchainMarker = $toolsDir . '/.roundcube-toolchain';
     $previousToolchain = is_file($toolchainMarker) ? trim((string) file_get_contents($toolchainMarker)) : '';
@@ -244,6 +258,27 @@ function buildStaticUnixRuntime(
     }
 
     createZip($zipPath, [$binary => 'php']);
+}
+
+function macHardwareIsArm(): bool
+{
+    if (PHP_OS_FAMILY !== 'Darwin') {
+        return false;
+    }
+
+    return trim((string) @shell_exec('sysctl -n hw.optional.arm64 2>/dev/null')) === '1';
+}
+
+function macRosettaAvailable(): bool
+{
+    if (PHP_OS_FAMILY !== 'Darwin' || !macHardwareIsArm()) {
+        return true;
+    }
+
+    $status = 1;
+    @exec('/usr/bin/arch -x86_64 /usr/bin/true >/dev/null 2>&1', $output, $status);
+
+    return $status === 0;
 }
 
 /**

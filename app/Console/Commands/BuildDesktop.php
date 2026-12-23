@@ -199,15 +199,17 @@ class BuildDesktop extends Command
         if ($os === 'mac') {
             $machine = strtolower((string) php_uname('m'));
             $hostArch = (str_contains($machine, 'arm') || str_contains($machine, 'aarch64')) ? 'arm64' : 'x64';
+            $armHardware = trim((string) @shell_exec('sysctl -n hw.optional.arm64 2>/dev/null')) === '1';
             $supported = [];
 
             foreach ($architectures as $architecture) {
                 $runtimeZip = base_path("nativephp/php-runtime/bin/mac/{$architecture}/php-8.3.zip");
+                $canBuildHere = $architecture !== 'arm64' || $armHardware || $architecture === $hostArch;
 
-                if ($architecture === $hostArch || is_file($runtimeZip)) {
+                if ($canBuildHere || is_file($runtimeZip)) {
                     $supported[] = $architecture;
                 } else {
-                    $this->warn("Skipping mac/{$architecture}: static PHP runtime must be built on a {$architecture} host (building {$hostArch} only).");
+                    $this->warn("Skipping mac/{$architecture}: building the arm64 PHP runtime requires Apple Silicon hardware and no prebuilt zip was found.");
                 }
             }
 
