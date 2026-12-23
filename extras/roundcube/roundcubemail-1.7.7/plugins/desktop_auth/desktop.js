@@ -2553,3 +2553,30 @@ function desktopMessageDeleted(uid) {
         start();
     }
 })();
+
+/* Replies, forwards and other compose actions started from an in-app message
+   tab must open in their own app window, so a successful send can close that
+   window without replacing the message tab. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || !rcmail.env?.extwin || window.parent === window
+        || typeof rcmail.open_compose_step !== 'function') {
+        return;
+    }
+
+    rcmail.open_compose_step = function (params) {
+        const url = this.url('mail/compose', params);
+
+        if (typeof this.open_window === 'function') {
+            this.open_window(url);
+
+            return;
+        }
+
+        const separator = url.includes('?') ? '&' : '?';
+        window.open(url + separator + '_extwin=1', '_blank', 'noopener');
+    };
+})();
