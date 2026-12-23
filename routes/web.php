@@ -68,6 +68,7 @@ Route::post('/settings/avatars/clear', [SettingsController::class, 'clearAvatarC
 Route::post('/avatar-progress/position', [ShellController::class, 'saveAvatarProgressPosition'])->name('desktop.avatar_progress.position');
 Route::post('/settings/open-log', [SettingsController::class, 'openLog'])->name('desktop.settings.open_log');
 Route::post('/settings/devtools', [SettingsController::class, 'toggleDevTools'])->name('desktop.settings.devtools');
+Route::post('/settings/check-update', [SettingsController::class, 'checkUpdate'])->name('desktop.settings.check_update');
 Route::post('/notifications/position', [SettingsController::class, 'saveNotificationPosition'])->name('desktop.notifications.position');
 Route::post('/settings/accounts/reorder', [SettingsController::class, 'reorderAccounts'])->name('desktop.settings.accounts.reorder');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
@@ -91,4 +92,4 @@ Route::post('/settings/transfer/import', [\App\Http\Controllers\SettingsTransfer
 Route::post('/settings/transfer/apply', [\App\Http\Controllers\SettingsTransferController::class, 'apply'])->name('desktop.transfer.apply');
 Route::post('/settings/transfer/password-warning/ack', [\App\Http\Controllers\SettingsTransferController::class, 'acknowledgePasswordWarning'])->name('desktop.transfer.password_warning_ack');
 
-Route::view('/about', 'desktop.about')->name('desktop.about');
+Route::get('/about', [DesktopController::class, 'about'])->name('desktop.about');

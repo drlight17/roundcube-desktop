@@ -8,6 +8,7 @@
             <div class="brand"><img src="{{ asset('images/app-icon.png') }}" alt="Roundcube Desktop" class="mark"><span>Roundcube Desktop</span></div>
             <span class="spacer"></span>
             <a class="btn small" href="{{ route('desktop.settings.plugins') }}">{{ __('app.plugins.title') }}</a>
+            <a class="btn small" href="{{ route('desktop.about') }}">{{ __('app.menu.about') }}</a>
             <a class="btn small" href="{{ route('desktop.ldap.index') }}">{{ __('app.ldap.title') }}</a>
             <a class="btn small" href="{{ route('desktop.home') }}">{{ __('app.back_to_mail') }}</a>
         </div>
@@ -247,6 +248,7 @@
                     <button type="button" class="btn small" id="devtools-toggle">{{ __('app.settings_page.devtools_toggle') }}</button>
                 </div>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.devtools_help') }}</p>
+
             </div>
 
         </form>
@@ -275,17 +277,7 @@
             </form>
         </div>
 
-        <div class="panel">
-            <h2>{{ __('app.settings_page.about_build') }}</h2>
-            <dl class="kv">
-                <dt>{{ __('app.settings_page.app_version') }}</dt>
-                <dd>{{ $version }}</dd>
-                <dt>{{ __('app.settings_page.roundcube_core') }}</dt>
-                <dd>{{ __('app.settings_page.core_release') }}</dd>
-                <dt>{{ __('app.settings_page.local_data') }}</dt>
-                <dd class="mono small">{{ storage_path('roundcube-desktop') }}</dd>
-            </dl>
-        </div>
+        @include('desktop.partials.about-panel', ['update' => $update ?? null, 'version' => $version])
     </div>
 
     @push('scripts')

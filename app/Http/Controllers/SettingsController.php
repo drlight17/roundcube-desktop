@@ -51,6 +51,7 @@ class SettingsController extends Controller
             'accountColorsMailbox' => app(\App\Services\Desktop\AccountColor::class)->enabled('mailbox'),
             'startHidden' => $startup->startHidden(),
             'version' => (string) config('nativephp.version', '0.1.0'),
+            'update' => app(\App\Services\Desktop\UpdateChecker::class)->check(true),
         ]);
     }
 
@@ -78,6 +79,27 @@ class SettingsController extends Controller
         }
 
         return back()->with('status', __('app.settings_page.notification_example_sent'));
+    }
+
+    public function checkUpdate(\App\Services\Desktop\UpdateChecker $updates)
+    {
+        $result = $updates->check(true);
+        $available = !empty($result['available']);
+
+        if ($available) {
+            $updates->showUpdateDialog($result);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'available' => $available,
+            'message' => $available
+                ? __('app.settings_page.update_found', ['version' => $result['latest_version'] ?? ($result['latest_tag'] ?? '')])
+                : __('app.settings_page.update_none'),
+            'panel_html' => $available
+                ? view('desktop.partials.update-panel', ['update' => $result, 'version' => (string) config('nativephp.version', '0.1.0')])->render()
+                : '',
+        ]);
     }
 
     public function plugins(PluginSettings $plugins)

@@ -17,6 +17,8 @@ $sources = [
     'app.js' => $base . '/patches/nativephp-electron/app.js',
     'electron-builder.mjs' => $base . '/patches/nativephp-electron/electron-builder.mjs',
     'php.js' => $base . '/patches/nativephp-electron/php.js',
+    'alert.ts' => $base . '/patches/nativephp-electron/alert.ts',
+    'alert.js' => $base . '/patches/nativephp-electron/alert.js',
 ];
 $targets = [
     'menuBar.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/menuBar.ts',
@@ -27,6 +29,8 @@ $targets = [
     'app.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/app.js',
     'electron-builder.mjs' => $base . '/vendor/nativephp/desktop/resources/electron/electron-builder.mjs',
     'php.js' => $base . '/vendor/nativephp/desktop/resources/electron/php.js',
+    'alert.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/alert.ts',
+    'alert.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/alert.js',
 ];
 
 foreach ($sources as $name => $source) {

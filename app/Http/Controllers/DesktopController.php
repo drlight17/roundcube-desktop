@@ -81,6 +81,13 @@ class DesktopController extends Controller
         return response()->json(['zoom' => $factor]);
     }
 
+    public function about(\App\Services\Desktop\UpdateChecker $updates)
+    {
+        return view('desktop.about', [
+            'update' => $updates->check(true),
+        ]);
+    }
+
     public function openExternal(Request $request)
     {
         $validated = $request->validate([
