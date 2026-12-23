@@ -577,40 +577,86 @@ function downloadFile(string $url, string $destination): void
         mkdir($dir, 0775, true);
     }
 
+    $curlError = '';
+
     if (function_exists('curl_init')) {
         $handle = curl_init($url);
         $file = fopen($destination, 'wb');
-
-        curl_setopt_array($handle, [
+        $options = [
             CURLOPT_FILE => $file,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 5,
             CURLOPT_CONNECTTIMEOUT => 30,
             CURLOPT_TIMEOUT => 900,
             CURLOPT_USERAGENT => 'Roundcube Desktop build',
-        ]);
+        ];
+        $caFile = findCaBundle();
+
+        if ($caFile !== null) {
+            $options[CURLOPT_CAINFO] = $caFile;
+            $options[CURLOPT_SSL_VERIFYPEER] = true;
+            $options[CURLOPT_SSL_VERIFYHOST] = 2;
+        }
+
+        curl_setopt_array($handle, $options);
 
         $ok = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        $curlError = (string) curl_error($handle);
         curl_close($handle);
         fclose($file);
 
-        if ($ok === false || $status < 200 || $status >= 300) {
-            @unlink($destination);
-
-            throw new RuntimeException("Download failed ({$status}): {$url}");
+        if ($ok !== false && $status >= 200 && $status < 300) {
+            return;
         }
 
-        return;
+        @unlink($destination);
+        $curlError = "status {$status}" . ($curlError !== '' ? ': ' . $curlError : '');
     }
 
-    $data = @file_get_contents($url);
+    // Fall back to the system curl binary (for example when PHP's curl has no
+    // configured CA bundle on Windows or a sandboxed macOS PHP).
+    if (commandExists('curl')) {
+        try {
+            runCommand(['curl', '-fsSL', '--retry', '2', '--connect-timeout', '30', '-o', $destination, $url], null, 900);
 
-    if (!is_string($data) || $data === '') {
-        throw new RuntimeException("Download failed: {$url}");
+            if (is_file($destination) && filesize($destination) > 0) {
+                return;
+            }
+        } catch (Throwable $e) {
+            $curlError = trim($curlError . '; system curl: ' . $e->getMessage(), '; ');
+        }
+
+        @unlink($destination);
     }
 
-    file_put_contents($destination, $data);
+    throw new RuntimeException('Download failed' . ($curlError !== '' ? " ({$curlError})" : '') . ": {$url}");
+}
+
+function findCaBundle(): ?string
+{
+    $candidates = [];
+
+    foreach (['curl.cainfo', 'openssl.cafile'] as $ini) {
+        $value = ini_get($ini);
+
+        if (is_string($value) && $value !== '') {
+            $candidates[] = $value;
+        }
+    }
+
+    $candidates[] = dirname(__DIR__) . '/vendor/nativephp/desktop/resources/cacert.pem';
+    $candidates[] = dirname(__DIR__) . '/vendor/nativephp/php-bin/cacert.pem';
+    $candidates[] = '/etc/ssl/certs/ca-certificates.crt';
+    $candidates[] = '/etc/ssl/cert.pem';
+
+    foreach ($candidates as $candidate) {
+        if (is_file($candidate)) {
+            return $candidate;
+        }
+    }
+
+    return null;
 }
 
 /**
