@@ -116,6 +116,9 @@ router.post('/hide', (req, res) => {
 });
 router.post('/show', (req, res) => {
     const { id } = req.body;
+    if (id === 'main') {
+        state.startHidden = false;
+    }
     if (state.windows[id]) {
         state.windows[id].show();
     }
@@ -186,8 +189,10 @@ function getWindowData(id) {
 router.post('/open', (req, res) => {
     const { id, x, y, frame, width, height, minWidth, minHeight, maxWidth, maxHeight, focusable, skipTaskbar, hiddenInMissionControl, hasShadow, resizable, movable, minimizable, maximizable, closable, title, alwaysOnTop, titleBarStyle, trafficLightPosition, windowButtonVisibility, vibrancy, backgroundColor, transparency, showDevTools, fullscreen, fullscreenable, kiosk, autoHideMenuBar, webPreferences, zoomFactor, preventLeaveDomain, preventLeavePage, suppressNewWindows, } = req.body;
     if (state.windows[id]) {
-        state.windows[id].show();
-        state.windows[id].focus();
+        if (!(state.startHidden && id === 'main')) {
+            state.windows[id].show();
+            state.windows[id].focus();
+        }
         res.sendStatus(200);
         return;
     }
@@ -220,8 +225,16 @@ router.post('/open', (req, res) => {
         window.webContents.openDevTools();
     }
     enable(window.webContents);
+    window.on('show', () => {
+        if (state.startHidden && id === 'main') {
+            window.hide();
+        }
+    });
     if (req.body.rememberState === true) {
         windowState === null || windowState === void 0 ? void 0 : windowState.manage(window);
+    }
+    if (state.startHidden && id === 'main') {
+        window.hide();
     }
     if (suppressNewWindows) {
         window.webContents.setWindowOpenHandler(() => {
@@ -326,6 +339,10 @@ router.post('/open', (req, res) => {
         });
     }
     window.webContents.on('did-finish-load', () => {
+        if (state.startHidden && id === 'main') {
+            window.hide();
+            return;
+        }
         if (state.startHidden) {
             return;
         }

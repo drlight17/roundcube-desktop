@@ -6,6 +6,7 @@ use App\Jobs\DetectSmtpSizesJob;
 use App\Jobs\MigrateCredentialsToKeytarJob;
 use App\Models\Account;
 use App\Services\Desktop\AppTheme;
+use App\Services\Desktop\DesktopActions;
 use App\Services\Desktop\StartupPreferences;
 use App\Services\Desktop\UiZoom;
 use App\Services\Desktop\WindowPreferences;
@@ -39,16 +40,21 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             // Theme API is unavailable outside Electron.
         }
 
-        Window::open('main')
-            ->showDevTools(false)
-            ->title('Roundcube Desktop')
-            ->width(1280)
-            ->height(860)
-            ->minWidth(860)
-            ->minHeight(560)
-            ->zoomFactor(app(UiZoom::class)->current())
-            ->hideMenu()
-            ->rememberState();
+        // NativePHP can boot the app more than once (macOS emits `activate`
+        // on launch and on dock clicks). Re-opening an existing hidden window
+        // would show it, so only create the main window when it is missing.
+        if (! app(DesktopActions::class)->mainWindowExists()) {
+            Window::open('main')
+                ->showDevTools(false)
+                ->title('Roundcube Desktop')
+                ->width(1280)
+                ->height(860)
+                ->minWidth(860)
+                ->minHeight(560)
+                ->zoomFactor(app(UiZoom::class)->current())
+                ->hideMenu()
+                ->rememberState();
+        }
 
         try {
             $unread = (int) Account::query()->countedUnread()->sum('unread_count');

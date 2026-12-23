@@ -6,6 +6,7 @@ use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\UiZoom;
+use Native\Desktop\Client\Client;
 use Native\Desktop\Facades\Window;
 use Throwable;
 
@@ -20,6 +21,7 @@ class DesktopActions
         }
 
         if (Setting::bool('window.hidden')) {
+            $this->allowWindowShow();
             Window::show('main');
             Setting::set('window.hidden', '0');
         } else {
@@ -30,6 +32,8 @@ class DesktopActions
 
     public function openMainWindow(?string $url = null): void
     {
+        $this->allowWindowShow();
+
         if ($this->mainWindowExists()) {
             $window = Window::get('main');
 
@@ -59,6 +63,15 @@ class DesktopActions
         }
 
         Setting::set('window.hidden', '0');
+    }
+
+    protected function allowWindowShow(): void
+    {
+        try {
+            app(Client::class)->post('window/start-hidden', ['hidden' => false]);
+        } catch (Throwable) {
+            // Web preview has no Electron window API.
+        }
     }
 
     public function mainWindowExists(): bool

@@ -165,6 +165,10 @@ router.post('/hide', (req, res) => {
 router.post('/show', (req, res) => {
     const { id } = req.body;
 
+    if (id === 'main') {
+        (state as any).startHidden = false;
+    }
+
     if (state.windows[id]) {
         state.windows[id].show();
     }
@@ -297,8 +301,11 @@ router.post('/open', (req, res) => {
     } = req.body;
 
     if (state.windows[id]) {
-        state.windows[id].show();
-        state.windows[id].focus();
+        if (!((state as any).startHidden && id === 'main')) {
+            state.windows[id].show();
+            state.windows[id].focus();
+        }
+
         res.sendStatus(200);
 
         return;
@@ -355,8 +362,18 @@ router.post('/open', (req, res) => {
 
     enable(window.webContents);
 
+    window.on('show', () => {
+        if ((state as any).startHidden && id === 'main') {
+            window.hide();
+        }
+    });
+
     if (req.body.rememberState === true) {
         windowState?.manage(window);
+    }
+
+    if ((state as any).startHidden && id === 'main') {
+        window.hide();
     }
 
     if (suppressNewWindows) {
@@ -487,6 +504,11 @@ router.post('/open', (req, res) => {
     }
 
     window.webContents.on('did-finish-load', () => {
+        if ((state as any).startHidden && id === 'main') {
+            window.hide();
+            return;
+        }
+
         if ((state as any).startHidden) {
             return;
         }
