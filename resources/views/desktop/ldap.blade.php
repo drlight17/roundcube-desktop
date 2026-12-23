@@ -258,6 +258,43 @@
                     return;
                 }
 
+                const animateBookReorder = (mutate) => {
+                    const selector = '.ldap-book:not(.dragging)';
+                    const items = Array.from(list.querySelectorAll(selector));
+                    const before = new Map();
+
+                    items.forEach((item) => before.set(item, item.getBoundingClientRect().top));
+                    items.forEach((item) => {
+                        item.getAnimations()
+                            .filter((animation) => animation.id === 'book-shift')
+                            .forEach((animation) => animation.cancel());
+                    });
+
+                    mutate();
+
+                    list.querySelectorAll(selector).forEach((item) => {
+                        const previous = before.get(item);
+
+                        if (previous === undefined) {
+                            return;
+                        }
+
+                        const rect = item.getBoundingClientRect();
+                        const dy = previous - rect.top;
+
+                        if (Math.abs(dy) < 0.5) {
+                            return;
+                        }
+
+                        const animation = item.animate(
+                            [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
+                            { duration: 190, easing: 'cubic-bezier(.2, .8, .2, 1)' },
+                        );
+
+                        animation.id = 'book-shift';
+                    });
+                };
+
                 list.querySelectorAll('.ldap-book').forEach((row) => {
                     row.addEventListener('dragstart', () => {
                         dragged = row;
@@ -273,7 +310,10 @@
 
                         const rect = row.getBoundingClientRect();
                         const after = event.clientY > rect.top + rect.height / 2;
-                        row.parentElement.insertBefore(dragged, after ? row.nextSibling : row);
+
+                        animateBookReorder(() => {
+                            row.parentElement.insertBefore(dragged, after ? row.nextSibling : row);
+                        });
                     });
 
                     row.addEventListener('dragend', () => {
