@@ -137,6 +137,14 @@ function buildStaticUnixRuntime(
         chmod($spc, 0755);
     }
 
+    // When the build is launched from a translated x86_64 PHP process on
+    // Apple Silicon, child processes inherit the Rosetta translation and
+    // report x86_64 to uname/cmake/configure even for an arm64 SPC binary.
+    // Force the target architecture for SPC and everything it spawns.
+    $spcExec = $os === 'mac'
+        ? ['/usr/bin/arch', $arch === 'arm64' ? '-arm64' : '-x86_64', $spc]
+        : [$spc];
+
     $extensionsFile = $root . '/vendor/nativephp/php-bin/php-extensions.txt';
     $extensions = array_values(array_filter(array_map('trim', explode(',', (string) @file_get_contents($extensionsFile)))));
 
@@ -165,7 +173,7 @@ function buildStaticUnixRuntime(
     ];
 
     foreach ($installSpawns as $packages) {
-        $install = array_merge([$spc, 'install-pkg', implode(',', $packages), '--no-interaction']);
+        $install = array_merge($spcExec, ['install-pkg', implode(',', $packages), '--no-interaction']);
         runWithRetries($install, $toolsDir, 2, 60, 'SPC package ' . implode(',', $packages));
     }
 
@@ -178,7 +186,7 @@ function buildStaticUnixRuntime(
 
         if (!$zigInstalled) {
             try {
-                runWithRetries([$spc, 'install-pkg', 'zig-' . $pkgArch, '--no-interaction'], $toolsDir, 1, 60, 'Zig toolchain');
+                runWithRetries(array_merge($spcExec, ['install-pkg', 'zig-' . $pkgArch, '--no-interaction']), $toolsDir, 1, 60, 'Zig toolchain');
                 $zigInstalled = is_file($zigPath);
             } catch (Throwable $e) {
                 echo 'Zig toolchain unavailable (' . $e->getMessage() . "); falling back to native GCC toolchain.\n";
@@ -197,10 +205,22 @@ function buildStaticUnixRuntime(
         }
     }
 
+    if ($os === 'mac') {
+        // SPC 2.8.5 passes the target triple to CFLAGS/EXTRA_CFLAGS but not to
+        // CXXFLAGS, so C++ extensions (intl) are built for the host arch while
+        // PHP is linked for the target arch. Inject matching C++ flags so both
+        // architectures agree when cross-building (e.g. mac x64 on arm64).
+        $targetTriple = $arch === 'arm64' ? 'arm64-apple-darwin' : 'x86_64-apple-darwin';
+        $toolchainEnv['CXXFLAGS'] = '-g -fstack-protector-strong -fpic -fpie -Werror=unknown-warning-option --target=' . $targetTriple . ' -Os';
+        // CMake defaults CMAKE_OSX_ARCHITECTURES to the arch of the cmake
+        // binary (often an Intel Homebrew cmake), which appends -arch x86_64
+        // and overrides --target for libraries built with CMake.
+        $toolchainEnv['CMAKE_OSX_ARCHITECTURES'] = $arch === 'arm64' ? 'arm64' : 'x86_64';
+    }
+
     // Retry the source download step: static-php-cli occasionally hits transient
     // TLS/connection timeouts from upstream mirrors.
-    $download = [
-        $spc,
+    $download = array_merge($spcExec, [
         'download',
         '--with-php=' . $version,
         '--for-extensions=' . $extensionList,
@@ -208,7 +228,7 @@ function buildStaticUnixRuntime(
         '--without-suggestions',
         '--retry=3',
         '--no-interaction',
-    ];
+    ]);
 
     if ($libraries !== '') {
         // Build passes these extra libs via --with-libs; download must fetch
@@ -218,7 +238,7 @@ function buildStaticUnixRuntime(
 
     runWithRetries($download, $toolsDir, 3, 600, 'PHP source download');
 
-    $build = [$spc, 'build', '--build-cli', $extensionList];
+    $build = array_merge($spcExec, ['build', '--build-cli', $extensionList]);
 
     if ($libraries !== '') {
         $build[] = '--with-libs=' . $libraries;
