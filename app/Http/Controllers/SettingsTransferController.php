@@ -42,7 +42,7 @@ class SettingsTransferController extends Controller
     public function export(Request $request)
     {
         $categories = array_values(array_intersect(
-            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts'],
+            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts', 'roundcube'],
             (array) $request->input('categories', []),
         ));
         $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
@@ -85,21 +85,21 @@ class SettingsTransferController extends Controller
         }
 
         $categories = array_values(array_intersect(
-            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts'],
+            ['general', 'notifications', 'unread', 'plugins', 'ldap', 'accounts', 'roundcube'],
             (array) $request->input('categories', []),
         ));
         $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
         $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
 
-        if ($accountKeys !== [] && !in_array('accounts', $categories, true)) {
+        $summary = $this->transfer->summarize($payload);
+
+        if ($accountKeys !== [] && !in_array('accounts', $categories, true) && !empty($summary['accounts'])) {
             $categories[] = 'accounts';
         }
 
         if ($ldapIds !== [] && !in_array('ldap', $categories, true)) {
             $categories[] = 'ldap';
         }
-
-        $summary = $this->transfer->summarize($payload);
         $importedAccounts = false;
         $importedLdap = false;
         $accountsMissingPasswords = false;

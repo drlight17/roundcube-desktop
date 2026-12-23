@@ -23,6 +23,7 @@
                 <label class="check"><input type="checkbox" name="categories[]" value="plugins" checked> {{ __('app.transfer.category_plugins') }}</label>
                 <label class="check"><input type="checkbox" name="categories[]" value="ldap" checked data-toggle-group="ldap"> {{ __('app.transfer.category_ldap') }}</label>
                 <label class="check"><input type="checkbox" name="categories[]" value="accounts" checked data-toggle-group="accounts"> {{ __('app.transfer.category_accounts') }}</label>
+                <label class="check"><input type="checkbox" name="categories[]" value="roundcube" checked> {{ __('app.transfer.category_roundcube') }}</label>
 
                 @if (!empty($books))
                     <div style="margin:10px 0 4px 22px">
@@ -91,18 +92,44 @@
                         </label>
                     @endif
 
-                    @if (!empty($summary['accounts']))
+                    @php
+                        $summaryAccounts = [];
+
+                        foreach ($summary['accounts'] ?? [] as $account) {
+                            $key = \App\Services\Desktop\SettingsTransfer::accountKey($account);
+                            $summaryAccounts[$key] = ['key' => $key, 'name' => $account['name'] ?? '', 'email' => $account['email'] ?? ''];
+                        }
+
+                        foreach ($summary['roundcube_accounts'] ?? [] as $account) {
+                            $key = (string) ($account['key'] ?? '');
+
+                            if ($key !== '' && !isset($summaryAccounts[$key])) {
+                                $summaryAccounts[$key] = ['key' => $key, 'name' => $account['name'] ?? '', 'email' => $account['email'] ?? ''];
+                            }
+                        }
+                    @endphp
+
+                    @if (!empty($summary['accounts']) || !empty($summary['roundcube_accounts']))
                         <p class="small muted" style="margin-top:10px">{{ __('app.transfer.accounts_select') }}</p>
-                        <label class="check">
-                            <input type="checkbox" name="categories[]" value="accounts" checked data-toggle-group="accounts">
-                            {{ __('app.transfer.category_accounts') }}
-                        </label>
-                        @foreach ($summary['accounts'] as $account)
+                        @if (!empty($summary['accounts']))
+                            <label class="check">
+                                <input type="checkbox" name="categories[]" value="accounts" checked data-toggle-group="accounts">
+                                {{ __('app.transfer.category_accounts') }}
+                            </label>
+                        @endif
+                        @foreach ($summaryAccounts as $account)
                             <label class="check" style="margin-left:22px">
-                                <input type="checkbox" name="accounts[]" value="{{ \App\Services\Desktop\SettingsTransfer::accountKey($account) }}" checked data-toggle-child="accounts">
+                                <input type="checkbox" name="accounts[]" value="{{ $account['key'] }}" checked @if (!empty($summary['accounts'])) data-toggle-child="accounts" @endif>
                                 {{ $account['name'] ?? '' }} ({{ $account['email'] ?? '' }})
                             </label>
                         @endforeach
+                    @endif
+
+                    @if (!empty($summary['roundcube_accounts']))
+                        <label class="check" style="margin-top:10px">
+                            <input type="checkbox" name="categories[]" value="roundcube" checked>
+                            {{ __('app.transfer.category_roundcube') }}
+                        </label>
                     @endif
 
                     @if (!empty($summary['ldap_books']))

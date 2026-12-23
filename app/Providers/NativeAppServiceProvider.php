@@ -84,6 +84,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
             // Drain avatar cache markers independently of slow IMAP polls.
             ChildProcess::artisan(['avatars:watch', '--interval=2'], 'avatars-watch', persistent: true);
+            // Keep LDAP address book snapshots fresh without blocking Roundcube.
+            ChildProcess::artisan(['ldap:watch'], 'ldap-watch', persistent: true);
         } catch (Throwable $e) {
             report($e);
         }

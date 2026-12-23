@@ -96,7 +96,7 @@
 
             <div id="avatar-progress" class="avatar-progress" hidden aria-live="polite">
                 <div class="avatar-progress-head">
-                    <span class="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
+                    <span class="avatar-progress-title" id="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
                     <span class="avatar-progress-percent" id="avatar-progress-percent">0%</span>
                 </div>
                 <div class="avatar-progress-track">
@@ -115,12 +115,19 @@
             const webmailFrame = document.getElementById('webmail');
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
             const avatarProgressLabels = {
+                title: @json(__('app.avatar_progress.title')),
                 preparing: @json(__('app.avatar_progress.preparing')),
                 ldap: @json(__('app.avatar_progress.ldap')),
                 avatar: @json(__('app.avatar_progress.avatar')),
                 domain: @json(__('app.avatar_progress.domain')),
                 idle: @json(__('app.avatar_progress.idle')),
                 none: @json(__('app.avatar_progress.none')),
+            };
+            const ldapCacheProgressLabels = {
+                title: @json(__('app.ldap.cache_progress_title')),
+                preparing: @json(__('app.ldap.cache_progress_preparing')),
+                book: @json(__('app.ldap.cache_progress_book')),
+                idle: @json(__('app.ldap.cache_progress_idle')),
             };
             const avatarProgressSaveUrl = @json(route('desktop.avatar_progress.position'));
             let avatarProgressEnabled = @json($showAvatarProgress ?? false);
@@ -2981,6 +2988,7 @@
             });
 
                         const avatarProgressEl = document.getElementById('avatar-progress');
+                        const avatarProgressTitle = document.getElementById('avatar-progress-title');
                         const avatarProgressPercent = document.getElementById('avatar-progress-percent');
                         const avatarProgressFill = document.getElementById('avatar-progress-fill');
                         const avatarProgressCurrent = document.getElementById('avatar-progress-current');
@@ -3018,17 +3026,15 @@
                             avatarProgressPos = next;
                         };
 
-                        const updateAvatarProgress = (enabled, progress) => {
-                            avatarProgressEnabled = Boolean(enabled);
-
+                        const updateProgressBar = (enabled, progress, labels) => {
                             if (!avatarProgressEl) {
                                 return;
                             }
 
-                            if (!avatarProgressEnabled || !avatarProgressEl || !progress || !progress.active) {
-                                if (avatarProgressEl) {
-                                    avatarProgressEl.hidden = true;
-                                }
+                            avatarProgressEnabled = Boolean(enabled);
+
+                            if (!avatarProgressEnabled || !progress || !progress.active) {
+                                avatarProgressEl.hidden = true;
 
                                 return;
                             }
@@ -3040,22 +3046,34 @@
                                 applyAvatarProgressPosition(avatarProgressPosition);
                             }
 
+                            if (avatarProgressTitle) {
+                                avatarProgressTitle.textContent = labels.title || '';
+                            }
+
                             const percent = Math.max(0, Math.min(100, Math.round(Number(progress.percent) || 0)));
                             const type = String(progress.type || '');
                             const value = String(progress.value || '');
-                            let text = avatarProgressLabels[type] || '';
+                            let text = labels[type] || '';
 
                             if (text.includes('%s')) {
                                 text = text.replace('%s', value);
                             }
 
                             if (!text) {
-                                text = avatarProgressLabels.idle;
+                                text = labels.idle || '';
                             }
 
                             avatarProgressCurrent.textContent = text;
                             avatarProgressPercent.textContent = `${percent}%`;
                             avatarProgressFill.style.width = `${percent}%`;
+                        };
+
+                        const updateAvatarProgress = (enabled, progress) => {
+                            updateProgressBar(enabled, progress, avatarProgressLabels);
+                        };
+
+                        const updateLdapCacheProgress = (enabled, progress) => {
+                            updateProgressBar(enabled, progress, ldapCacheProgressLabels);
                         };
 
                         if (avatarProgressEl) {
@@ -3226,7 +3244,11 @@
                         }
                     });
 
-                    updateAvatarProgress(data.avatar_progress_enabled, data.avatar_progress);
+                    if (data.ldap_progress_enabled && data.ldap_progress && data.ldap_progress.active) {
+                        updateLdapCacheProgress(true, data.ldap_progress);
+                    } else {
+                        updateAvatarProgress(data.avatar_progress_enabled, data.avatar_progress);
+                    }
 
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;

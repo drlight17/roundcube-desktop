@@ -2313,3 +2313,147 @@ function desktopMessageDeleted(uid) {
         }
     });
 })();
+
+/* Add a "Sync now" action to the LDAP address book context menu. */
+(function () {
+    'use strict';
+
+    const itemClass = 'desktop-ldap-sync-now';
+    const label = () => {
+        const rc = window.rcmail;
+
+        return (rc && (rc.get_label('desktop_auth.desktop_ldap_sync_now')
+            || rc.get_label('desktop_ldap_sync_now'))) || 'Sync now';
+    };
+    const startedLabel = () => {
+        const rc = window.rcmail;
+
+        return (rc && (rc.get_label('desktop_auth.desktop_ldap_sync_started')
+            || rc.get_label('desktop_ldap_sync_started'))) || 'LDAP address book sync started';
+    };
+
+    const requestSync = (sourceId) => {
+        const rc = window.rcmail;
+
+        if (!rc || typeof rc.url !== 'function') {
+            return;
+        }
+
+        let url = rc.url('plugin.desktop_auth.ldap_sync', { _source: sourceId });
+
+        if (typeof rc.secure_url === 'function') {
+            url = rc.secure_url(url);
+        }
+
+        fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                Accept: 'application/json',
+                'X-Roundcube-Request': rc.env?.request_token || '',
+            },
+        })
+            .then(async (response) => {
+                const data = await response.json().catch(() => null);
+
+                if (!response.ok || !data || !data.ok) {
+                    throw new Error('request failed');
+                }
+
+                rc.display_message(startedLabel(), 'notice');
+            })
+            .catch(() => {
+                rc.display_message('Could not start LDAP sync', 'error');
+            });
+    };
+
+    const appendItem = (menu) => {
+        const container = menu?.container?.[0];
+
+        if (!container) {
+            return;
+        }
+
+        const list = container.querySelector('ul');
+        const sampleRow = list?.querySelector('li');
+        const sampleLink = sampleRow?.querySelector('a');
+
+        if (!list || !sampleRow || !sampleLink) {
+            return;
+        }
+
+        list.querySelectorAll('.' + itemClass).forEach((item) => item.remove());
+
+        const sourceId = String(window.rcmail?.env?.context_menu_source_id || '');
+
+        if (!sourceId.startsWith('desktop_ldap_')) {
+            return;
+        }
+
+        const row = document.createElement('li');
+        row.className = itemClass;
+        row.setAttribute('role', 'menuitem');
+
+        const link = document.createElement('a');
+        link.href = '#';
+        link.setAttribute('role', 'button');
+        link.tabIndex = -1;
+        link.className = sampleLink.className;
+        link.classList.remove('disabled', 'active');
+
+        const text = document.createElement('span');
+        text.className = sampleLink.querySelector('span')?.className || 'icon';
+        text.textContent = label();
+        link.appendChild(text);
+        row.appendChild(link);
+
+        link.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            requestSync(sourceId);
+
+            try {
+                window.rcmail.contextmenu.hide_all(event);
+            } catch (e) {
+                // Menu already closed.
+            }
+        }, true);
+
+        list.appendChild(row);
+    };
+
+    let attempts = 0;
+
+    const bind = () => {
+        const rc = window.rcmail;
+
+        if (!rc || rc.env?.extwin || window.parent === window) {
+            return;
+        }
+
+        const menu = rc.env?.contextmenus?.abooklist;
+
+        if (!menu) {
+            if (attempts++ < 60) {
+                setTimeout(bind, 250);
+            }
+
+            return;
+        }
+
+        if (menu.__desktopLdapSyncBound) {
+            return;
+        }
+
+        menu.__desktopLdapSyncBound = true;
+        menu.addEventListener('init', () => appendItem(menu));
+        menu.addEventListener('activate', () => appendItem(menu));
+        appendItem(menu);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bind);
+    } else {
+        bind();
+    }
+})();

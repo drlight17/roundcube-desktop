@@ -9,6 +9,7 @@ use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\AvatarPriority;
 use App\Services\Desktop\AvatarProgress;
+use App\Services\Desktop\LdapCacheProgress;
 use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\TabManager;
 use App\Services\Desktop\UnreadPreferences;
@@ -820,6 +821,8 @@ class ShellController extends Controller
             'tab_icon_urls' => $this->tabIconUrls(),
             'avatar_progress_enabled' => $showAvatarProgress = Setting::bool('show_avatar_progress', false),
             'avatar_progress' => $showAvatarProgress ? app(AvatarProgress::class)->snapshot() : null,
+            'ldap_progress_enabled' => $showLdapProgress = Setting::bool('show_ldap_cache_progress', false),
+            'ldap_progress' => $showLdapProgress ? app(LdapCacheProgress::class)->snapshot() : null,
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,

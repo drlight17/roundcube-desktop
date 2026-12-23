@@ -9,6 +9,7 @@ use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class LdapController extends Controller
 {
@@ -28,6 +29,8 @@ class LdapController extends Controller
             'available' => $this->ldap->available(),
             'ignoreSsl' => $this->ldap->ignoreSsl(),
             'caFiles' => $this->ldap->caFiles(),
+            'cacheInterval' => $this->ldap->cacheSyncInterval(),
+            'showCacheProgress' => \App\Models\Setting::bool('show_ldap_cache_progress', false),
         ]);
     }
 
@@ -235,6 +238,28 @@ class LdapController extends Controller
         $this->applyToAccounts();
 
         return $savedId;
+    }
+
+    public function cacheSettings(Request $request)
+    {
+        $data = $request->validate([
+            'interval' => ['required', 'integer', 'min:1', 'max:1440'],
+            'show_progress' => ['nullable'],
+        ]);
+
+        $this->ldap->setCacheSyncInterval((int) $data['interval']);
+
+        try {
+            \App\Models\Setting::set('show_ldap_cache_progress', $request->boolean('show_progress') ? '1' : '0');
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.ldap.cache_saved')]);
+        }
+
+        return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.cache_saved'));
     }
 
     public function truststore(Request $request)

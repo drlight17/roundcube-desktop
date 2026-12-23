@@ -469,6 +469,29 @@ class LdapSettings
     }
 
     /**
+     * Background LDAP cache sync interval in minutes.
+     */
+    public function cacheSyncInterval(): int
+    {
+        try {
+            $value = (int) Setting::get('ldap_cache_sync_interval', 15);
+        } catch (Throwable) {
+            $value = 15;
+        }
+
+        return max(1, min(1440, $value ?: 15));
+    }
+
+    public function setCacheSyncInterval(int $minutes): void
+    {
+        try {
+            Setting::set('ldap_cache_sync_interval', (string) max(1, min(1440, $minutes)));
+        } catch (Throwable) {
+            // Settings unavailable.
+        }
+    }
+
+    /**
      * Uploaded CA files in the shared truststore, in upload order.
      *
      * @return array<int, array{file: string, label: string}>
@@ -752,6 +775,7 @@ class LdapSettings
                 'desktop_ca_cert' => $caBundle,
                 // Cache search results and connect lazily for faster listings.
                 'desktop_cache' => true,
+                'desktop_snapshot' => LdapCacheSync::snapshotPath((string) $book['id']),
             ];
         }
 

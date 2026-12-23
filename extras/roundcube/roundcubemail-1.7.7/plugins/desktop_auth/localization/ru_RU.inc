@@ -15,3 +15,5 @@ $labels['desktop_ctx_copy_link'] = 'Копировать адрес ссылки
 $labels['desktop_ctx_open_image'] = 'Открыть изображение';
 $labels['desktop_ctx_copy_image'] = 'Копировать изображение';
 $labels['desktop_ctx_copy_image_url'] = 'Копировать адрес изображения';
+$labels['desktop_ldap_sync_now'] = 'Синхронизировать сейчас';
+$labels['desktop_ldap_sync_started'] = 'Синхронизация адресной книги LDAP запущена';

@@ -5,6 +5,7 @@ namespace App\Services\Desktop;
 use App\Models\Account;
 use App\Services\Desktop\CredentialStore;
 use App\Models\Setting;
+use App\Services\Roundcube\RoundcubeAccountData;
 use App\Services\Roundcube\RoundcubeConfigWriter;
 use App\Services\Roundcube\RoundcubeServer;
 use Throwable;
@@ -20,6 +21,7 @@ class SettingsTransfer
             'app_locale', 'app_theme', 'ui_zoom', 'close_to_tray', 'run_at_startup',
             'start_hidden', 'provider_icon', 'account_colors_tabs', 'account_colors_mailbox',
             'tab_sender_icons', 'test_notification_button',
+            'ldap_cache_sync_interval', 'show_ldap_cache_progress',
         ],
         'notifications' => [
             'notifications_enabled', 'notification_account_label',
@@ -125,6 +127,36 @@ class SettingsTransfer
             $payload['accounts'] = $accounts;
         }
 
+        if (in_array('roundcube', $categories, true)) {
+            $roundcubeAccounts = [];
+            $service = app(RoundcubeAccountData::class);
+
+            foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
+                $key = self::accountKey([
+                    'email' => $account->email,
+                    'imap_username' => $account->imap_username,
+                    'imap_host' => $account->imap_host,
+                ]);
+
+                if ($accountKeys !== [] && !in_array($key, $accountKeys, true)) {
+                    continue;
+                }
+
+                $data = $service->export($account);
+
+                if ($data !== []) {
+                    $roundcubeAccounts[] = [
+                        'key' => $key,
+                        'name' => $account->name,
+                        'email' => $account->email,
+                        'data' => $data,
+                    ];
+                }
+            }
+
+            $payload['roundcube_accounts'] = $roundcubeAccounts;
+        }
+
         if (in_array('ldap', $categories, true)) {
             $books = $this->ldap->all();
 
@@ -187,6 +219,7 @@ class SettingsTransfer
             'plugins' => is_array($payload['plugins'] ?? null) ? $payload['plugins'] : null,
             'ldap_books' => is_array($payload['ldap_books'] ?? null) ? $payload['ldap_books'] : [],
             'accounts' => is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [],
+            'roundcube_accounts' => is_array($payload['roundcube_accounts'] ?? null) ? $payload['roundcube_accounts'] : [],
         ];
     }
 
@@ -275,6 +308,36 @@ class SettingsTransfer
     }
 
     /**
+     * @param  array<string, mixed>  $entry
+     */
+    protected function findAccountByKey(string $key, array $entry): ?Account
+    {
+        $email = strtolower(trim((string) ($entry['email'] ?? '')));
+
+        if ($email !== '') {
+            $account = Account::query()->whereRaw('lower(email) = ?', [$email])->first();
+
+            if ($account) {
+                return $account;
+            }
+        }
+
+        foreach (Account::query()->get() as $account) {
+            $accountKey = self::accountKey([
+                'email' => $account->email,
+                'imap_username' => $account->imap_username,
+                'imap_host' => $account->imap_host,
+            ]);
+
+            if ($accountKey === $key) {
+                return $account;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Apply selected parts of the imported payload.
      *
      * @param  array<string, mixed>  $payload
@@ -314,6 +377,35 @@ class SettingsTransfer
 
         if (in_array('accounts', $categories, true) && $summary['accounts'] !== []) {
             $this->importAccounts($summary['accounts'], $accountKeys);
+        }
+
+        if (in_array('roundcube', $categories, true) && $summary['roundcube_accounts'] !== []) {
+            $service = app(RoundcubeAccountData::class);
+
+            foreach ($summary['roundcube_accounts'] as $entry) {
+                if (!is_array($entry) || !is_array($entry['data'] ?? null)) {
+                    continue;
+                }
+
+                $key = (string) ($entry['key'] ?? '');
+
+                if ($accountKeys !== [] && !in_array($key, $accountKeys, true)) {
+                    continue;
+                }
+
+                $account = $this->findAccountByKey($key, $entry);
+
+                if (!$account) {
+                    continue;
+                }
+
+                try {
+                    app(RoundcubeServer::class)->stop($account);
+                    $service->import($account, $entry['data']);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
         }
 
         if (in_array('ldap', $categories, true) && $summary['ldap_books'] !== []) {

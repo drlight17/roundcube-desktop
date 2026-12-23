@@ -67,6 +67,7 @@ class rcube_ldap extends rcube_addressbook
     private $group_search_cache;
     private $cache;
     private bool $desktop_lazy = false;
+    private static array $desktopSnapshots = [];
 
     /**
      * Object constructor
@@ -404,6 +405,296 @@ class rcube_ldap extends rcube_addressbook
         if (!@rename($tmp, $file)) {
             @unlink($tmp);
         }
+    }
+
+    /**
+     * Load the worker-maintained LDAP snapshot for this book.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    private function desktop_snapshot_entries(): ?array
+    {
+        $path = (string) ($this->prop['desktop_snapshot'] ?? '');
+
+        if ($path === '' || !is_file($path)) {
+            return null;
+        }
+
+        $stat = @stat($path);
+        $key = $path . '|' . (int) ($stat['mtime'] ?? 0) . '|' . (int) ($stat['size'] ?? 0);
+
+        if (array_key_exists($key, self::$desktopSnapshots)) {
+            return self::$desktopSnapshots[$key];
+        }
+
+        $raw = @file_get_contents($path);
+
+        if ($raw === false) {
+            return null;
+        }
+
+        $data = @unserialize($raw, ['allowed_classes' => false]);
+
+        if (!is_array($data) || !is_array($data['entries'] ?? null)) {
+            return null;
+        }
+
+        $entries = array_values(array_filter($data['entries'], 'is_array'));
+        self::$desktopSnapshots[$key] = $entries;
+
+        return $entries;
+    }
+
+    /**
+     * Search the local LDAP snapshot without touching the directory server.
+     *
+     * @return array<int, array<string, mixed>>|int|null
+     */
+    private function desktop_snapshot_search(string $filter, bool $count)
+    {
+        $entries = $this->desktop_snapshot_entries();
+
+        if ($entries === null) {
+            return $count ? 0 : [];
+        }
+
+        $matched = [];
+
+        foreach ($entries as $entry) {
+            if ($filter === '' || $this->desktop_filter_match($entry, $filter)) {
+                $matched[] = $entry;
+            }
+        }
+
+        return $count ? count($matched) : $matched;
+    }
+
+    private function desktop_filter_match(array $entry, string $filter): bool
+    {
+        $length = strlen($filter);
+        $pos = 0;
+        $result = true;
+
+        while ($pos < $length) {
+            while ($pos < $length && $filter[$pos] !== '(') {
+                $pos++;
+            }
+
+            if ($pos >= $length) {
+                break;
+            }
+
+            $result = $this->desktop_filter_parse($entry, $filter, $pos) && $result;
+        }
+
+        return $result;
+    }
+
+    private function desktop_filter_parse(array $entry, string $filter, int &$pos): bool
+    {
+        $length = strlen($filter);
+        $pos++; // consume '('
+
+        if ($pos >= $length) {
+            return false;
+        }
+
+        $op = $filter[$pos];
+
+        if ($op === '&' || $op === '|') {
+            $pos++;
+            $result = $op === '&';
+            $found = 0;
+
+            while ($pos < $length && $filter[$pos] !== ')') {
+                if ($filter[$pos] !== '(') {
+                    $pos++;
+                    continue;
+                }
+
+                $child = $this->desktop_filter_parse($entry, $filter, $pos);
+                $found++;
+
+                if ($op === '&') {
+                    $result = $result && $child;
+                } else {
+                    $result = $result || $child;
+                }
+            }
+
+            if ($pos < $length && $filter[$pos] === ')') {
+                $pos++;
+            }
+
+            return $found === 0 ? $op === '&' : $result;
+        }
+
+        if ($op === '!') {
+            $pos++;
+            $child = $this->desktop_filter_parse($entry, $filter, $pos);
+
+            if ($pos < $length && $filter[$pos] === ')') {
+                $pos++;
+            }
+
+            return !$child;
+        }
+
+        $start = $pos;
+        $escaped = false;
+
+        while ($pos < $length) {
+            $ch = $filter[$pos];
+
+            if ($escaped) {
+                $escaped = false;
+                $pos++;
+                continue;
+            }
+
+            if ($ch === '\\') {
+                $escaped = true;
+                $pos++;
+                continue;
+            }
+
+            if ($ch === ')') {
+                break;
+            }
+
+            $pos++;
+        }
+
+        $assertion = substr($filter, $start, $pos - $start);
+
+        if ($pos < $length && $filter[$pos] === ')') {
+            $pos++;
+        }
+
+        return $this->desktop_filter_assertion($entry, $assertion);
+    }
+
+    private function desktop_filter_assertion(array $entry, string $assertion): bool
+    {
+        $eq = strpos($assertion, '=');
+
+        if ($eq === false) {
+            return true;
+        }
+
+        $op = '=';
+        $attr = substr($assertion, 0, $eq);
+
+        if ($eq > 0 && in_array($assertion[$eq - 1], ['~', '>', '<'], true)) {
+            $op = $assertion[$eq - 1] . '=';
+            $attr = substr($assertion, 0, $eq - 1);
+        }
+
+        $attr = strtolower(trim($attr));
+
+        if (($semi = strpos($attr, ';')) !== false) {
+            $attr = substr($attr, 0, $semi);
+        }
+
+        $raw = substr($assertion, $eq + 1);
+        $values = $this->desktop_entry_values($entry, $attr);
+
+        if ($raw === '*') {
+            return $values !== [];
+        }
+
+        if ($op === '>=' || $op === '<=') {
+            $target = strtolower($raw);
+
+            foreach ($values as $value) {
+                $current = strtolower($value);
+
+                if ($op === '>=' ? $current >= $target : $current <= $target) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        $pattern = $this->desktop_filter_pattern($raw);
+
+        if ($pattern === null) {
+            return false;
+        }
+
+        foreach ($values as $value) {
+            if (@preg_match($pattern, $value) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function desktop_entry_values(array $entry, string $attr): array
+    {
+        if ($attr === 'dn') {
+            return !empty($entry['dn']) ? [(string) $entry['dn']] : [];
+        }
+
+        if (!isset($entry[$attr])) {
+            return [];
+        }
+
+        $value = $entry[$attr];
+        $values = [];
+
+        if (is_array($value)) {
+            $count = (int) ($value['count'] ?? count($value));
+
+            for ($i = 0; $i < $count; $i++) {
+                if (isset($value[$i]) && is_scalar($value[$i])) {
+                    $values[] = (string) $value[$i];
+                }
+            }
+        } elseif (is_scalar($value)) {
+            $values[] = (string) $value;
+        }
+
+        return $values;
+    }
+
+    private function desktop_filter_pattern(string $raw): ?string
+    {
+        $regex = '';
+        $length = strlen($raw);
+
+        for ($i = 0; $i < $length; $i++) {
+            $ch = $raw[$i];
+
+            if ($ch === '*') {
+                $regex .= '.*';
+                continue;
+            }
+
+            if ($ch === '\\') {
+                if ($i + 2 < $length && ctype_xdigit($raw[$i + 1] . $raw[$i + 2])) {
+                    $decoded = chr(hexdec(substr($raw, $i + 1, 2)));
+                    $i += 2;
+                } elseif ($i + 1 < $length) {
+                    $decoded = $raw[$i + 1];
+                    $i++;
+                } else {
+                    $decoded = '\\';
+                }
+
+                $regex .= preg_quote($decoded, '/');
+                continue;
+            }
+
+            $regex .= preg_quote($ch, '/');
+        }
+
+        return '/^' . $regex . '$/iu';
     }
 
     /**
@@ -1202,39 +1493,50 @@ class rcube_ldap extends rcube_addressbook
 
         $cache_key = null;
 
-        if ($this->desktop_cache_enabled() && !$this->group_id && empty($this->prop['group_filters']) && empty($this->ldap->vlv_active)) {
-            $cache_key = 'search|' . ($count ? 'count' : 'entries') . '|' . json_encode([
-                'hosts' => $this->prop['hosts'] ?? [],
-                'base_dn' => $base_dn,
-                'bind_dn' => $this->prop['bind_dn'] ?? '',
-                'filter' => $search_filter,
-                'scope' => $search_scope,
-                'attrs' => $attrs,
-                'sort' => $this->sort_col,
-                'sizelimit' => $this->prop['sizelimit'] ?? null,
-                'timelimit' => $this->prop['timelimit'] ?? null,
-                'name' => $this->prop['name'] ?? '',
-            ]);
+        if ($this->desktop_cache_enabled() && !$this->group_id && empty($this->prop['group_filters']) && !empty($this->prop['desktop_snapshot'])) {
+            $snapshot = $this->desktop_snapshot_search($search_filter, $count);
 
-            $cached = $this->desktop_cache_read($cache_key);
-
-            if ($cached !== null) {
-                return $cached;
+            if ($count) {
+                return (int) ($snapshot ?? 0);
             }
-        }
 
-        if (!$this->ensure_connected()) {
-            return $count ? 0 : ['count' => 0];
-        }
+            $result = is_array($snapshot) ? $snapshot : [];
+            $result_count = count($result);
+        } else {
+            if ($this->desktop_cache_enabled() && !$this->group_id && empty($this->prop['group_filters']) && empty($this->ldap->vlv_active)) {
+                $cache_key = 'search|' . ($count ? 'count' : 'entries') . '|' . json_encode([
+                    'hosts' => $this->prop['hosts'] ?? [],
+                    'base_dn' => $base_dn,
+                    'bind_dn' => $this->prop['bind_dn'] ?? '',
+                    'filter' => $search_filter,
+                    'scope' => $search_scope,
+                    'attrs' => $attrs,
+                    'sort' => $this->sort_col,
+                    'sizelimit' => $this->prop['sizelimit'] ?? null,
+                    'timelimit' => $this->prop['timelimit'] ?? null,
+                    'name' => $this->prop['name'] ?? '',
+                ]);
 
-        $result = $this->ldap->search($base_dn, $search_filter, $search_scope, $attrs, $prop, $count);
-        $result_count = 0;
+                $cached = $this->desktop_cache_read($cache_key);
 
-        // we have a search result resource, get all entries
-        if (!$count && $result) {
-            $result_count = $result->count();
-            $result = $result->entries();
-            unset($result['count']);
+                if ($cached !== null) {
+                    return $cached;
+                }
+            }
+
+            if (!$this->ensure_connected()) {
+                return $count ? 0 : ['count' => 0];
+            }
+
+            $result = $this->ldap->search($base_dn, $search_filter, $search_scope, $attrs, $prop, $count);
+            $result_count = 0;
+
+            // we have a search result resource, get all entries
+            if (!$count && $result) {
+                $result_count = $result->count();
+                $result = $result->entries();
+                unset($result['count']);
+            }
         }
 
         // search for groups
@@ -1306,6 +1608,27 @@ class rcube_ldap extends rcube_addressbook
     public function get_record($dn, $assoc = false)
     {
         $res = $this->result = null;
+
+        if ($dn && $this->desktop_cache_enabled() && !empty($this->prop['desktop_snapshot'])) {
+            $dn = self::dn_decode($dn);
+            $entries = $this->desktop_snapshot_entries();
+
+            if ($entries !== null) {
+                foreach ($entries as $entry) {
+                    if ((string) ($entry['dn'] ?? '') !== $dn) {
+                        continue;
+                    }
+
+                    $rec = array_change_key_case($entry, \CASE_LOWER);
+                    $res = $this->_ldap2result($rec);
+                    $this->result = new rcube_result_set(1);
+                    $this->result->add($res);
+                    break;
+                }
+            }
+
+            return $assoc ? $res : $this->result;
+        }
 
         if ($dn && $this->ensure_connected()) {
             $dn = self::dn_decode($dn);

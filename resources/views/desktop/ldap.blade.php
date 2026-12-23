@@ -15,6 +15,26 @@
         @endif
 
         <div class="panel">
+            <h1>{{ __('app.ldap.cache_title') }}</h1>
+            <p class="small muted">{{ __('app.ldap.cache_help') }}</p>
+
+            <form method="POST" action="{{ route('desktop.ldap.cache') }}" data-autosave>
+                @csrf
+                <div class="field">
+                    <label for="ldap-cache-interval">{{ __('app.ldap.cache_interval') }}</label>
+                    <input type="number" id="ldap-cache-interval" name="interval" min="1" max="1440" value="{{ $cacheInterval }}" style="max-width:140px">
+                </div>
+
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="show_progress" value="0">
+                    <input type="checkbox" name="show_progress" value="1" @checked($showCacheProgress)>
+                    {{ __('app.ldap.show_cache_progress') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.ldap.show_cache_progress_help') }}</p>
+            </form>
+        </div>
+
+        <div class="panel">
             <h1>{{ __('app.ldap.truststore_title') }}</h1>
             <p class="small muted">{{ __('app.ldap.truststore_help') }}</p>
 

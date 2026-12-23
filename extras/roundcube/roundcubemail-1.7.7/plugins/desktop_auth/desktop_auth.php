@@ -85,6 +85,7 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
         $this->register_action('plugin.desktop_keepalive', [$this, 'keepalive_action']);
+        $this->register_action('plugin.desktop_auth.ldap_sync', [$this, 'ldap_sync_action']);
     }
 
     /**
@@ -104,6 +105,45 @@ class desktop_auth extends rcube_plugin
         $ok = !empty($_SESSION['user_id']);
 
         $rcmail->output->sendExit(json_encode(['ok' => $ok, 'time' => time()]), [
+            'Content-Type: application/json; charset=UTF-8',
+            'Cache-Control: no-store',
+        ]);
+    }
+
+    /**
+     * Request an immediate background sync for one LDAP address book.
+     */
+    public function ldap_sync_action(): void
+    {
+        $rcmail = rcmail::get_instance();
+
+        if (empty($_SESSION['user_id']) && $this->isAuthorizedRequest()) {
+            $this->openDesktopSession();
+        }
+
+        $source = (string) rcube_utils::get_input_string('_source', rcube_utils::INPUT_GET);
+        $flag = (string) $rcmail->config->get('desktop_ldap_sync_flag');
+        $ok = false;
+
+        if (!empty($_SESSION['user_id']) && str_starts_with($source, 'desktop_ldap_') && $flag !== '') {
+            $dir = dirname($flag);
+
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0700, true);
+            }
+
+            $tmp = $flag . '.' . bin2hex(random_bytes(4));
+            $payload = json_encode(['book' => $source, 'requested_at' => time()]);
+
+            if (@file_put_contents($tmp, $payload, LOCK_EX) !== false && @rename($tmp, $flag)) {
+                @chmod($flag, 0600);
+                $ok = true;
+            } else {
+                @unlink($tmp);
+            }
+        }
+
+        $rcmail->output->sendExit(json_encode(['ok' => $ok]), [
             'Content-Type: application/json; charset=UTF-8',
             'Cache-Control: no-store',
         ]);

@@ -86,6 +86,7 @@ class RoundcubeConfigWriter
             // Account color tint for the Roundcube page; null when turned off.
             'desktop_account_color' => $this->accountColor($account),
             'ldap_public' => $ldapConfig,
+            'desktop_ldap_sync_flag' => \App\Services\Desktop\LdapCacheSync::forceSyncPath(),
             'autocomplete_addressbooks' => array_merge(['sql'], array_keys($ldapConfig)),
         ];
 
