@@ -68,6 +68,19 @@ class TrayManager
             ->showDockIcon()
             ->onlyShowContextMenu()
             ->withContextMenu($this->menu());
+
+        $this->applyBadge($showTray, $unread);
+    }
+
+    protected function applyBadge(bool $showTray, int $unread): void
+    {
+        try {
+            // Keep Linux taskbar (Unity LauncherEntry) / macOS dock / Windows
+            // taskbar badge in sync with the tray icon counter.
+            App::badgeCount($showTray ? max(0, $unread) : 0);
+        } catch (Throwable) {
+            // Badge counts are not available on every platform.
+        }
     }
 
     public function refresh(int $unread): void
@@ -89,11 +102,7 @@ class TrayManager
             report($e);
         }
 
-        try {
-            App::badgeCount($showTray ? max(0, $unread) : 0);
-        } catch (Throwable) {
-            // Badge counts are not available on every platform.
-        }
+        $this->applyBadge($showTray, $unread);
     }
 
     public function refreshFromAccounts(): void
