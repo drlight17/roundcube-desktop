@@ -12,6 +12,7 @@ use App\Services\Desktop\AvatarProgress;
 use App\Services\Desktop\LdapCacheProgress;
 use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\TabManager;
+use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
 use App\Services\Roundcube\RoundcubeManager;
@@ -797,6 +798,78 @@ class ShellController extends Controller
         $notifier->test($account, $data);
 
         return response()->noContent();
+    }
+
+    /**
+     * Instantly adjust or recount an account's unread counter after an action
+     * in Roundcube (mark read/unread, delete, move), without waiting for the
+     * background mail watcher cycle.
+     */
+    public function adjustUnread(
+        Request $request,
+        Account $account,
+        UnreadPreferences $preferences,
+        TrayManager $tray,
+        ImapAccountClient $imap,
+    ) {
+        $changes = $request->input('changes', []);
+        $changes = is_array($changes) ? $changes : [];
+
+        if ($changes !== []) {
+            $allFolders = $preferences->countsAllFolders();
+            $delta = 0;
+
+            foreach ($changes as $change) {
+                if (!is_array($change)) {
+                    continue;
+                }
+
+                $mailbox = trim((string) ($change['mailbox'] ?? ''));
+
+                if ($mailbox === '') {
+                    continue;
+                }
+
+                if ($allFolders) {
+                    if ($imap->isExcludedFolderName($mailbox)) {
+                        continue;
+                    }
+                } elseif (strcasecmp($mailbox, 'INBOX') !== 0) {
+                    continue;
+                }
+
+                $delta += (int) ($change['new'] ?? 0) - (int) ($change['old'] ?? 0);
+            }
+
+            if ($delta !== 0) {
+                $account->unread_count = max(0, (int) $account->unread_count + $delta);
+                $account->save();
+                $tray->refreshFromAccounts();
+            }
+        } else {
+            try {
+                $unread = $imap->countUnreadNow($account, $preferences->countsAllFolders());
+                $account->forceFill([
+                    'unread_count' => max(0, $unread),
+                    'last_polled_at' => now(),
+                ])->save();
+                $tray->refreshFromAccounts();
+            } catch (Throwable $e) {
+                report($e);
+
+                return response()->json([
+                    'ok' => false,
+                    'unread' => (int) $account->unread_count,
+                    'total' => $this->unreadTotal(),
+                ]);
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'unread' => (int) $account->fresh()->unread_count,
+            'total' => $this->unreadTotal(),
+        ]);
     }
 
     public function status(Request $request, UnreadPreferences $preferences, ProviderIcon $icons)

@@ -43,6 +43,7 @@ class MailboxPoller
         // pair has no seen record yet, whichever folder it was filed into.
         $new = [];
         $streamedFolders = [];
+        $pendingStreamed = [];
 
         $processFolder = function (string $folderPath, iterable $messages, ?\Webklex\PHPIMAP\Client $client = null) use (&$new, &$notified, &$notifySlots, $account, $notify, $notifyLimit): void {
             $folderNew = [];
@@ -163,9 +164,9 @@ class MailboxPoller
             ]);
         };
 
-        $onFolder = function (string $folderPath, $found, $client) use (&$streamedFolders, $processFolder): void {
+        $onFolder = function (string $folderPath, $found, $client) use (&$streamedFolders, &$pendingStreamed): void {
             $streamedFolders[$folderPath] = true;
-            $processFolder($folderPath, $found, $client);
+            $pendingStreamed[] = [$folderPath, $found];
         };
 
         try {
@@ -205,6 +206,30 @@ class MailboxPoller
             ];
         }
 
+        $unread = (int) $data['unread'];
+
+        // Persist the unread count and refresh the tray/counter before any
+        // notification work. Notification delivery/icon generation can be slow
+        // or fail, and must never delay the unread counter or the next account.
+        $account->forceFill([
+            'unread_count' => $unread,
+            'last_polled_at' => now(),
+            'last_poll_error' => null,
+        ])->save();
+
+        $this->log('poll.unread_updated', [
+            'account_id' => (int) $account->getKey(),
+            'previous' => $previousUnread,
+            'unread' => $unread,
+            'changed' => $previousUnread !== $unread,
+        ]);
+
+        $this->tray->refreshFromAccounts();
+
+        foreach ($pendingStreamed as [$folderPath, $found]) {
+            $processFolder($folderPath, $found);
+        }
+
         // Clients that do not stream folders (or a mocked fetch) return all
         // messages here; process any folder the callback did not deliver.
         $remainingByFolder = [];
@@ -225,28 +250,11 @@ class MailboxPoller
 
         $this->log('poll.fetched', [
             'account_id' => (int) $account->getKey(),
-            'unread' => (int) $data['unread'],
+            'unread' => $unread,
             'messages_found' => count($data['messages']),
             'new' => count($new),
             'new_messages' => array_map(fn ($item) => ['folder' => $item[0], 'uid' => $item[1]], $new),
         ]);
-
-        $unread = (int) $data['unread'];
-
-        $account->forceFill([
-            'unread_count' => $unread,
-            'last_polled_at' => now(),
-            'last_poll_error' => null,
-        ])->save();
-
-        $this->log('poll.unread_updated', [
-            'account_id' => (int) $account->getKey(),
-            'previous' => $previousUnread,
-            'unread' => $unread,
-            'changed' => $previousUnread !== $unread,
-        ]);
-
-        $this->tray->refreshFromAccounts();
 
         $result = [
             'account' => (int) $account->getKey(),

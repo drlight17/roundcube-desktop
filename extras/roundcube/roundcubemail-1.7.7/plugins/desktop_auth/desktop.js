@@ -2580,3 +2580,59 @@ function desktopMessageDeleted(uid) {
         window.open(url + separator + '_extwin=1', '_blank', 'noopener');
     };
 })();
+
+/* Keep the desktop shell unread counters in sync immediately when messages are
+   marked read/unread, deleted or moved, without waiting for the next watcher poll. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || !rcmail.env || rcmail.env.task !== 'mail' || window.parent === window) {
+        return;
+    }
+
+    let pending = [];
+    const originalSetUnreadCount = rcmail.set_unread_count;
+
+    if (typeof originalSetUnreadCount === 'function') {
+        rcmail.set_unread_count = function (mbox, count, setTitle, mark) {
+            const counts = rcmail.env?.unread_counts || {};
+            const hasOld = Object.prototype.hasOwnProperty.call(counts, mbox);
+            const old = hasOld ? Number(counts[mbox]) : null;
+            const result = originalSetUnreadCount.apply(this, arguments);
+            const next = Number(count);
+
+            if (hasOld && Number.isFinite(old) && Number.isFinite(next) && old !== next) {
+                pending.push({ mailbox: String(mbox), old, new: next });
+            }
+
+            return result;
+        };
+    }
+
+    rcmail.addEventListener('responseafter', (args) => {
+        const response = args?.response;
+
+        if (!response) {
+            return;
+        }
+
+        if (pending.length > 0) {
+            const changes = pending;
+            pending = [];
+            window.parent.postMessage({ type: 'desktop-unread-changes', changes }, '*');
+
+            return;
+        }
+
+        const action = String(response.action || '');
+
+        if (['mark', 'delete', 'move', 'copy', 'purge', 'expunge'].includes(action)) {
+            window.parent.postMessage({
+                type: 'desktop-unread-recount',
+                mailbox: rcmail.env?.mailbox || 'INBOX',
+            }, '*');
+        }
+    });
+})();

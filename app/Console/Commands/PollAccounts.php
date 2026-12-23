@@ -10,7 +10,7 @@ use App\Services\Mail\MailPollLock;
 
 class PollAccounts extends Command
 {
-    protected $signature = 'mail:poll {--account= : Poll a single account ID} {--silent : Record messages without showing notifications}';
+    protected $signature = 'mail:poll {--account= : Poll a single account ID} {--silent : Record messages without showing notifications} {--wait=10 : Seconds to wait for the poll lock}';
 
     protected $description = 'Check configured IMAP accounts for unread mail and new-message notifications';
 
@@ -24,7 +24,7 @@ class PollAccounts extends Command
 
         $lock = new MailPollLock();
 
-        if (!$lock->acquire(10)) {
+        if (!$lock->acquire(max(0, (int) $this->option('wait')))) {
             $activity->log('command.poll.lock_busy');
             $this->components->warn('Another mail poll is already running.');
 

@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Events\Desktop\PollNow;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
-use App\Services\Mail\MailboxPoller;
+use App\Services\Mail\MailPollRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -29,10 +29,10 @@ class ManualMailCheckTest extends TestCase
     {
         $account = $this->account();
 
-        $poller = Mockery::mock(MailboxPoller::class);
-        $poller->shouldReceive('poll')->once()->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), true)
-            ->andReturn(['account' => $account->getKey(), 'unread' => 3, 'new' => 1, 'notified' => 1, 'error' => null]);
-        $this->app->instance(MailboxPoller::class, $poller);
+        $runner = Mockery::mock(MailPollRunner::class);
+        $runner->shouldReceive('pollAccount')->once()->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), false, 75)
+            ->andReturn(['account' => $account->getKey(), 'exit' => 0, 'timeout' => false, 'output' => '', 'error' => null]);
+        $this->app->instance(MailPollRunner::class, $runner);
 
         Event::dispatch(new PollNow(['id' => 'poll-now']));
     }

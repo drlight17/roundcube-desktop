@@ -3,14 +3,13 @@
 namespace App\Jobs;
 
 use App\Models\Account;
-use App\Services\Mail\MailboxPoller;
+use App\Services\Mail\MailPollRunner;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use App\Services\Mail\MailActivityLog;
-use App\Services\Mail\MailPollLock;
 
 class PollAccountsJob implements ShouldQueue
 {
@@ -23,7 +22,7 @@ class PollAccountsJob implements ShouldQueue
         public bool $silent = false,
     ) {}
 
-    public function handle(MailboxPoller $poller): void
+    public function handle(MailPollRunner $runner): void
     {
         $activity = app(MailActivityLog::class);
         $activity->log('job.start', [
@@ -31,42 +30,26 @@ class PollAccountsJob implements ShouldQueue
             'silent' => $this->silent,
         ]);
 
-        $lock = new MailPollLock();
-        $waitStarted = microtime(true);
+        $accounts = $this->accountId
+            ? Account::query()->whereKey($this->accountId)->get()
+            : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
 
-        // The watcher holds this lock while it polls every few seconds. A
-        // manual check waits briefly for that turn; if it still cannot get the
-        // lock, a live poll is running and will refresh the same accounts.
-        if (!$lock->acquire(15)) {
-            $activity->log('job.lock_busy', [
-                'account_id' => $this->accountId,
-                'waited_ms' => (int) round((microtime(true) - $waitStarted) * 1000),
-            ]);
+        $activity->log('job.accounts', [
+            'account_ids' => $accounts->pluck('id')->all(),
+            'silent' => $this->silent,
+        ]);
 
-            return;
-        }
+        foreach ($accounts as $account) {
+            $result = $runner->pollAccount($account, $this->silent, 75);
 
-        try {
-            $waitedMs = (int) round((microtime(true) - $waitStarted) * 1000);
-
-            if ($waitedMs > 100) {
-                $activity->log('job.lock_acquired', ['waited_ms' => $waitedMs]);
+            if (!empty($result['error'])) {
+                $activity->log('job.account_error', [
+                    'account_id' => (int) $account->getKey(),
+                    'error' => $result['error'],
+                ]);
             }
-
-            $accounts = $this->accountId
-                ? Account::query()->whereKey($this->accountId)->get()
-                : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
-
-            $activity->log('job.accounts', [
-                'account_ids' => $accounts->pluck('id')->all(),
-                'silent' => $this->silent,
-            ]);
-
-            $accounts->each(fn (Account $account) => $poller->poll($account, !$this->silent));
-
-            $activity->log('job.done', ['accounts' => $accounts->count()]);
-        } finally {
-            $lock->release();
         }
+
+        $activity->log('job.done', ['accounts' => $accounts->count()]);
     }
 }

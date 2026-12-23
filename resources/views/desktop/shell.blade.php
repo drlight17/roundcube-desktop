@@ -521,6 +521,44 @@
                     return;
                 }
 
+                if (data.type === 'desktop-unread-changes' || data.type === 'desktop-unread-recount') {
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+                    let accountId = String(currentAccountId);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
+                    const payload = data.type === 'desktop-unread-recount'
+                        ? { recount: true }
+                        : { changes: Array.isArray(data.changes) ? data.changes : [] };
+
+                    fetch(`/accounts/${encodeURIComponent(accountId)}/unread`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify(payload),
+                    })
+                        .then((response) => (response.ok ? response.json() : null))
+                        .then((result) => {
+                            if (result?.ok) {
+                                refreshStatus();
+                            }
+                        })
+                        .catch(() => {});
+
+                    return;
+                }
+
                 if (data.type === 'desktop-mailbox-state' && data.mailbox) {
                     // Identify the sending frame, not the visible one: the report
                     // comes from a background account mailbox too.
@@ -1017,6 +1055,40 @@
             const pageTitles = new Map();
             let activePanelKey = webmailFrame?.dataset?.panelKey || '';
 
+            const unreadRecountAt = new Map();
+            const requestUnreadRecount = (accountId) => {
+                const id = String(accountId || '');
+
+                if (!id) {
+                    return;
+                }
+
+                const now = Date.now();
+
+                if (now - (unreadRecountAt.get(id) || 0) < 2000) {
+                    return;
+                }
+
+                unreadRecountAt.set(id, now);
+
+                fetch(`/accounts/${encodeURIComponent(id)}/unread`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrf,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ recount: true }),
+                })
+                    .then((response) => (response.ok ? response.json() : null))
+                    .then((result) => {
+                        if (result?.ok) {
+                            refreshStatus();
+                        }
+                    })
+                    .catch(() => {});
+            };
+
             const updateWindowTitle = (panelKey) => {
                 const key = String(panelKey || activePanelKey || '');
                 let contextTitle = pageTitles.get(key) || '';
@@ -1045,6 +1117,10 @@
 
                 activePanelKey = frame.dataset.panelKey || activePanelKey;
                 updateWindowTitle(activePanelKey);
+
+                if (activePanelKey.startsWith('account:')) {
+                    requestUnreadRecount(activePanelKey.slice('account:'.length));
+                }
 
                 // Hidden frames (created while a restored tab was shown) can miss
                 // Roundcube's list initialization; ask the frame to re-check now
@@ -3302,6 +3378,10 @@
                     // The status endpoint is optional; ignore transient failures.
                 }
             };
+
+            if (activePanelKey.startsWith('account:')) {
+                requestUnreadRecount(activePanelKey.slice('account:'.length));
+            }
 
             refreshStatus();
             setInterval(refreshStatus, 2000);

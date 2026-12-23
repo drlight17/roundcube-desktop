@@ -94,6 +94,31 @@ class ImapAccountClient
     }
 
     /**
+     * Recalculate the unread count using only IMAP STATUS responses (no
+     * message search), for instant counter updates after client-side actions.
+     */
+    public function countUnreadNow(Account $account, bool $allFolders = true): int
+    {
+        $client = $this->client($account);
+
+        try {
+            $client->connect();
+
+            if (!$allFolders) {
+                return (int) ($client->getFolder('INBOX')?->getStatus()['unseen'] ?? 0);
+            }
+
+            return $this->countUnread($client);
+        } finally {
+            try {
+                $client->disconnect();
+            } catch (\Throwable) {
+                // Connection may already be closed.
+            }
+        }
+    }
+
+    /**
      * Selectable folders that count as mail (INBOX always included).
      *
      * @return array<int, \Webklex\PHPIMAP\Folder>

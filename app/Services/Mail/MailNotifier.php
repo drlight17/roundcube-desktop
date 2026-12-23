@@ -10,8 +10,7 @@ use App\Services\Desktop\ProviderIcon;
 use App\Support\MimeText;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
-use Native\Desktop\Client\Client;
-use Native\Desktop\Facades\Notification;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 use Webklex\PHPIMAP\Message;
 
@@ -200,21 +199,27 @@ class MailNotifier
      */
     protected function show(string $title, string $body, string $reference, ?string $icon = null): void
     {
-        $response = app(Client::class)->post('notification', [
-            'reference' => $reference,
-            'title' => $title,
-            'body' => $body,
-            'event' => MailNotificationClicked::class,
-            'sound' => '',
-            'silent' => false,
-            'hasReply' => false,
-            'replyPlaceholder' => '',
-            'icon' => $icon ?: $this->icon(),
-            'actions' => [
-                ['type' => 'button', 'text' => __('app.notification.mark_read')],
-                ['type' => 'button', 'text' => __('app.notification.delete')],
-            ],
-        ]);
+        $base = rtrim((string) config('nativephp-internal.api_url', 'http://localhost:4000/api/'), '/');
+
+        $response = Http::asJson()
+            ->connectTimeout(2)
+            ->timeout(5)
+            ->withHeaders(['X-NativePHP-Secret' => (string) config('nativephp-internal.secret')])
+            ->post($base . '/notification', [
+                'reference' => $reference,
+                'title' => $title,
+                'body' => $body,
+                'event' => MailNotificationClicked::class,
+                'sound' => '',
+                'silent' => false,
+                'hasReply' => false,
+                'replyPlaceholder' => '',
+                'icon' => $icon ?: $this->icon(),
+                'actions' => [
+                    ['type' => 'button', 'text' => __('app.notification.mark_read')],
+                    ['type' => 'button', 'text' => __('app.notification.delete')],
+                ],
+            ]);
 
         if ($response instanceof Response && $response->failed()) {
             report(new \RuntimeException('Notification endpoint returned ' . $response->status()));
