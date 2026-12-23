@@ -91,6 +91,14 @@ class SettingsTransferController extends Controller
         $ldapIds = array_values(array_filter((array) $request->input('ldap_books', []), 'is_string'));
         $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
 
+        if ($accountKeys !== [] && !in_array('accounts', $categories, true)) {
+            $categories[] = 'accounts';
+        }
+
+        if ($ldapIds !== [] && !in_array('ldap', $categories, true)) {
+            $categories[] = 'ldap';
+        }
+
         $summary = $this->transfer->summarize($payload);
         $importedAccounts = false;
         $importedLdap = false;

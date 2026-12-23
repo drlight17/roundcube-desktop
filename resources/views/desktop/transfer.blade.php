@@ -141,8 +141,11 @@
                     const syncMaster = () => {
                         const list = children();
                         if (!list.length) return;
-                        master.checked = list.every((item) => item.checked);
-                        master.indeterminate = !master.checked && list.some((item) => item.checked);
+                        const anyChecked = list.some((item) => item.checked);
+                        const allChecked = list.every((item) => item.checked);
+                        // Keep the category submitted while at least one child is selected.
+                        master.checked = anyChecked;
+                        master.indeterminate = anyChecked && !allChecked;
                     };
 
                     master.addEventListener('change', () => {

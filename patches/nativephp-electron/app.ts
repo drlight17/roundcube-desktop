@@ -1,5 +1,6 @@
 // Patched by Roundcube Desktop. Marker: DESKTOP_LINUX_AUTOSTART
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
+import { execFile } from 'node:child_process';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
 
@@ -153,6 +154,60 @@ async function keytar() {
     }
 
     return keytarModule;
+}
+
+function runSecurity(args: string[]): Promise<void> {
+    return new Promise((resolve, reject) => {
+        execFile('/usr/bin/security', args, (error, _stdout, stderr) => {
+            if (error) {
+                reject(new Error(String(stderr || error.message).trim()));
+
+                return;
+            }
+
+            resolve();
+        });
+    });
+}
+
+async function setMacKeychainPassword(service: string, account: string, password: string): Promise<void> {
+    // keytar updates existing items in place and keeps their old ACL; recreate
+    // the item so -A (allow any application) is applied.
+    try {
+        await runSecurity(['delete-generic-password', '-a', account, '-s', service]);
+    } catch (error) {
+        // Missing item is fine.
+    }
+
+    try {
+        await runSecurity(['add-generic-password', '-A', '-a', account, '-s', service, '-w', password]);
+    } catch (error) {
+        await runSecurity(['add-generic-password', '-U', '-A', '-a', account, '-s', service, '-w', password]);
+    }
+}
+
+function getMacKeychainPassword(service: string, account: string): Promise<string | null> {
+    return new Promise((resolve, reject) => {
+        execFile(
+            '/usr/bin/security',
+            ['find-generic-password', '-a', account, '-s', service, '-w'],
+            (error, stdout, stderr) => {
+                if (error) {
+                    if (/could not be found|item not found/i.test(String(stderr))) {
+                        resolve(null);
+
+                        return;
+                    }
+
+                    reject(new Error(String(stderr || error.message).trim()));
+
+                    return;
+                }
+
+                resolve(String(stdout).replace(/\r?\n$/, ''));
+            },
+        );
+    });
 }
 
 router.post('/quit', (req, res) => {
@@ -334,7 +389,21 @@ function setLinuxAutostart(open) {
 
 router.post('/keytar/set', async (req, res) => {
     try {
-        await (await keytar()).setPassword(String(req.body.service), String(req.body.account), String(req.body.password));
+        const service = String(req.body.service);
+        const account = String(req.body.account);
+        const password = String(req.body.password);
+
+        if (process.platform === 'darwin') {
+            try {
+                await setMacKeychainPassword(service, account, password);
+            } catch (error) {
+                // Fall back to keytar if the security CLI is unavailable.
+                await (await keytar()).setPassword(service, account, password);
+            }
+        } else {
+            await (await keytar()).setPassword(service, account, password);
+        }
+
         res.sendStatus(200);
     } catch (error) {
         res.status(500).json({ error: String(error) });
@@ -343,7 +412,16 @@ router.post('/keytar/set', async (req, res) => {
 
 router.get('/keytar/get', async (req, res) => {
     try {
-        const password = await (await keytar()).getPassword(String(req.query.service), String(req.query.account));
+        const service = String(req.query.service);
+        const account = String(req.query.account);
+
+        if (process.platform === 'darwin') {
+            res.json({ password: await getMacKeychainPassword(service, account) });
+
+            return;
+        }
+
+        const password = await (await keytar()).getPassword(service, account);
         res.json({ password });
     } catch (error) {
         res.status(500).json({ error: String(error) });

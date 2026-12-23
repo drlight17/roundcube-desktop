@@ -75,6 +75,31 @@ class TransferEncryptedPasswordsTest extends TestCase
         $this->assertSame('smtp-secret', $imported->smtp_password);
     }
 
+
+    public function test_import_only_selected_account(): void
+    {
+        foreach (['One', 'Two'] as $name) {
+            $account = Account::create([
+                'name' => $name, 'email' => strtolower($name) . '@example.com',
+                'imap_host' => 'imap.example.com', 'imap_port' => 993, 'imap_encryption' => 'ssl',
+                'imap_username' => strtolower($name) . '@example.com', 'imap_verify_tls' => true,
+                'smtp_host' => 'smtp.example.com', 'smtp_port' => 465, 'smtp_encryption' => 'ssl',
+                'smtp_username' => strtolower($name) . '@example.com', 'smtp_verify_tls' => true,
+            ]);
+            app(CredentialStore::class)->put($account, 'imap', $name . '-secret');
+        }
+
+        $transfer = app(SettingsTransfer::class);
+        $payload = $transfer->export(['accounts'], [], [], true);
+
+        Account::query()->delete();
+
+        $transfer->import($payload, ['accounts'], [], ['one@example.com']);
+
+        $this->assertSame(['one@example.com'], Account::query()->pluck('email')->all());
+        $this->assertSame('One-secret', Account::query()->firstOrFail()->imap_password);
+    }
+
     public function test_legacy_app_key_encrypted_values_still_decrypt(): void
     {
         $legacy = Crypt::encryptString('old-secret');

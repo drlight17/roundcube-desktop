@@ -8,6 +8,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
+import { execFile } from 'node:child_process';
 import state from '../state.js';
 import mergePreferences from '../webPreferences.js';
 
@@ -129,6 +130,47 @@ function keytar() {
             keytarModule = (_a = imported.default) !== null && _a !== void 0 ? _a : imported;
         }
         return keytarModule;
+    });
+}
+function runSecurity(args) {
+    return new Promise((resolve, reject) => {
+        execFile('/usr/bin/security', args, (error, _stdout, stderr) => {
+            if (error) {
+                reject(new Error(String(stderr || error.message).trim()));
+                return;
+            }
+            resolve();
+        });
+    });
+}
+function setMacKeychainPassword(service, account, password) {
+    return __awaiter(this, void 0, void 0, function* () {
+        try {
+            yield runSecurity(['delete-generic-password', '-a', account, '-s', service]);
+        }
+        catch (error) {
+        }
+        try {
+            yield runSecurity(['add-generic-password', '-A', '-a', account, '-s', service, '-w', password]);
+        }
+        catch (error) {
+            yield runSecurity(['add-generic-password', '-U', '-A', '-a', account, '-s', service, '-w', password]);
+        }
+    });
+}
+function getMacKeychainPassword(service, account) {
+    return new Promise((resolve, reject) => {
+        execFile('/usr/bin/security', ['find-generic-password', '-a', account, '-s', service, '-w'], (error, stdout, stderr) => {
+            if (error) {
+                if (/could not be found|item not found/i.test(String(stderr))) {
+                    resolve(null);
+                    return;
+                }
+                reject(new Error(String(stderr || error.message).trim()));
+                return;
+            }
+            resolve(String(stdout).replace(/\r?\n$/, ''));
+        });
     });
 }
 router.post('/quit', (req, res) => {
@@ -289,7 +331,20 @@ function setLinuxAutostart(open) {
 }
 router.post('/keytar/set', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        yield (yield keytar()).setPassword(String(req.body.service), String(req.body.account), String(req.body.password));
+        const service = String(req.body.service);
+        const account = String(req.body.account);
+        const password = String(req.body.password);
+        if (process.platform === 'darwin') {
+            try {
+                yield setMacKeychainPassword(service, account, password);
+            }
+            catch (error) {
+                yield (yield keytar()).setPassword(service, account, password);
+            }
+        }
+        else {
+            yield (yield keytar()).setPassword(service, account, password);
+        }
         res.sendStatus(200);
     }
     catch (error) {
@@ -298,7 +353,13 @@ router.post('/keytar/set', (req, res) => __awaiter(void 0, void 0, void 0, funct
 }));
 router.get('/keytar/get', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const password = yield (yield keytar()).getPassword(String(req.query.service), String(req.query.account));
+        const service = String(req.query.service);
+        const account = String(req.query.account);
+        if (process.platform === 'darwin') {
+            res.json({ password: yield getMacKeychainPassword(service, account) });
+            return;
+        }
+        const password = yield (yield keytar()).getPassword(service, account);
         res.json({ password });
     }
     catch (error) {
