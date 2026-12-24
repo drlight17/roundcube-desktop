@@ -179,6 +179,31 @@
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.start_hidden_help') }}</p>
 
+                <div class="grid two" style="max-width:660px; margin-top:18px">
+                    <label class="field">
+                        <span>{{ __('app.settings_page.imap_cache_interval') }}</span>
+                        <input type="number" name="imap_cache_sync_interval" min="1" max="1440" value="{{ $imapCacheInterval }}">
+                        <p class="small muted">{{ __('app.settings_page.imap_cache_interval_help') }}</p>
+                    </label>
+                    <label class="field">
+                        <span>{{ __('app.settings_page.imap_cache_message_limit') }}</span>
+                        <input type="number" name="imap_cache_message_limit" min="1" max="100" value="{{ $imapCacheMessageLimit }}">
+                        <p class="small muted">{{ __('app.settings_page.imap_cache_message_limit_help') }}</p>
+                    </label>
+                </div>
+
+                <div class="actions" style="margin-top:8px">
+                    <button type="button" class="btn small" id="clear-imap-cache-button">{{ __('app.settings_page.clear_imap_cache') }}</button>
+                </div>
+                <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.clear_imap_cache_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="show_imap_cache_progress" value="0">
+                    <input type="checkbox" name="show_imap_cache_progress" value="1" @checked($showImapCacheProgress)>
+                    {{ __('app.settings_page.show_imap_cache_progress') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.show_imap_cache_progress_help') }}</p>
+
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="tab_sender_icons" value="0">
                     <input type="checkbox" name="tab_sender_icons" value="1" @checked($tabSenderIcons)>
@@ -310,6 +335,33 @@
             };
 
             multi?.addEventListener('change', updateSummary);
+
+            const clearImapCacheButton = document.getElementById('clear-imap-cache-button');
+
+            clearImapCacheButton?.addEventListener('click', async () => {
+                clearImapCacheButton.disabled = true;
+
+                try {
+                    const response = await fetch(@json(route('desktop.settings.imap_cache_clear')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (response.ok && data?.ok) {
+                        window.AppNotify?.(data.message || @json(__('app.settings_page.clear_imap_cache_done')), 'success');
+                    } else {
+                        window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
+                    }
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
+                } finally {
+                    clearImapCacheButton.disabled = false;
+                }
+            });
 
             const keychainCleanupButton = document.getElementById('keychain-cleanup-button');
 

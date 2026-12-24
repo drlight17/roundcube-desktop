@@ -93,6 +93,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ChildProcess::artisan(['ldap:watch'], 'ldap-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
             // Check GitHub releases after startup and once an hour afterwards.
             ChildProcess::artisan(['updates:watch'], 'updates-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
+            // Keep IMAP mailbox list/message caches warm for offline access.
+            ChildProcess::artisan(['imap:watch'], 'imap-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
         } catch (Throwable $e) {
             report($e);
         }

@@ -85,8 +85,10 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
         $this->add_hook('preferences_list', [$this, 'on_preferences_list']);
+        $this->add_hook('desktop_imap_folder_selected', [$this, 'on_imap_folder_selected']);
         $this->register_action('plugin.desktop_keepalive', [$this, 'keepalive_action']);
         $this->register_action('plugin.desktop_auth.ldap_sync', [$this, 'ldap_sync_action']);
+        $this->register_action('plugin.desktop_auth.cache_sync', [$this, 'cache_sync_action']);
     }
 
     /**
@@ -106,6 +108,126 @@ class desktop_auth extends rcube_plugin
         $ok = !empty($_SESSION['user_id']);
 
         $rcmail->output->sendExit(json_encode(['ok' => $ok, 'time' => time()]), [
+            'Content-Type: application/json; charset=UTF-8',
+            'Cache-Control: no-store',
+        ]);
+    }
+
+    /**
+     * Populate Roundcube's IMAP index/message caches and offline body cache so
+     * the mailbox list and visible messages remain usable without IMAP.
+     */
+    public function cache_sync_action(): void
+    {
+        $rcmail = rcmail::get_instance();
+
+        if (empty($_SESSION['user_id']) && $this->isAuthorizedRequest()) {
+            $this->openDesktopSession();
+        }
+
+        if (empty($_SESSION['user_id'])) {
+            $rcmail->output->sendExit(json_encode(['ok' => false, 'message' => 'Unauthorized']), [
+                'Content-Type: application/json; charset=UTF-8',
+                'Cache-Control: no-store',
+            ]);
+
+            return;
+        }
+
+        $mode = (string) rcube_utils::get_input_string('_mode', rcube_utils::INPUT_GET);
+        $folder = (string) rcube_utils::get_input_string('_folder', rcube_utils::INPUT_GET);
+
+        try {
+            // Fail fast when the IMAP server is unreachable so the cache worker
+            // does not hold a Roundcube worker (or block the GUI on Windows).
+            [$imapHost, $imapPort] = $this->imapEndpoint();
+            $probe = @fsockopen($imapHost, (int) $imapPort, $errno, $errstr, 1.0);
+
+            if (!$probe) {
+                throw new \RuntimeException('IMAP server is unreachable');
+            }
+
+            fclose($probe);
+
+            $rcmail->storage_connect();
+            $storage = $rcmail->storage;
+
+            if (!method_exists($storage, 'is_connected') || !$storage->is_connected()) {
+                throw new \RuntimeException('IMAP connection failed');
+            }
+
+            if ($mode === 'folders') {
+                $this->replayOfflineOperations($storage);
+                $folders = $storage->list_folders_subscribed('', '*', 'mail');
+                $result = ['ok' => true, 'folders' => array_values((array) $folders)];
+            } else {
+                if ($folder === '') {
+                    throw new \RuntimeException('Folder is required');
+                }
+
+                $limit = max(1, min(100, (int) (rcube_utils::get_input_string('_limit', rcube_utils::INPUT_GET) ?: 15)));
+                $offset = max(0, (int) rcube_utils::get_input_string('_offset', rcube_utils::INPUT_GET));
+
+                $storage->set_folder($folder);
+                $storage->set_page(1);
+                $storage->folder_sync($folder);
+
+                $manifest = $this->offlineCachedManifest();
+                $folderCached = is_array($manifest[$folder] ?? null) ? $manifest[$folder] : [];
+                $headersAll = (array) $storage->list_messages($folder, null, null, null);
+                $count = count($headersAll);
+                $headers = array_slice($headersAll, $offset, $limit);
+                $cached = 0;
+
+                foreach ($headers as $header) {
+                    if (empty($header->uid)) {
+                        continue;
+                    }
+
+                    $uid = (int) $header->uid;
+
+                    if (isset($folderCached[$uid])) {
+                        continue;
+                    }
+
+                    try {
+                        $message = new \rcube_message($uid, $folder);
+
+                        foreach ((array) $message->mime_parts as $part) {
+                            if (!empty($part->mime_id) && $part->ctype_primary !== 'multipart') {
+                                $message->get_part_body($part->mime_id, true);
+                            }
+                        }
+
+                        // Cache the complete raw message as well (tabs/attachments/offline preview).
+                        $storage->get_raw_body($uid);
+
+                        $folderCached[$uid] = time();
+                        $cached++;
+                    } catch (\Throwable $e) {
+                        // Skip a single unreadable message.
+                    }
+                }
+
+                if ($cached > 0) {
+                    $manifest[$folder] = $folderCached;
+                    $this->saveOfflineCachedManifest($manifest);
+                }
+
+                $storage->close();
+
+                $result = [
+                    'ok' => true,
+                    'folder' => $folder,
+                    'count' => $count,
+                    'cached' => $cached,
+                ];
+            }
+        } catch (\Throwable $e) {
+            $result = ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        $rcmail->output->sendExit(json_encode($result), [
             'Content-Type: application/json; charset=UTF-8',
             'Cache-Control: no-store',
         ]);
@@ -154,6 +276,39 @@ class desktop_auth extends rcube_plugin
      * Put the LDAP address book first so its contact photos win over the SQL
      * address book, Gravatar and generated avatars.
      */
+    /**
+     * Ask the foreground IMAP cache worker to refresh this account/folder soon.
+     */
+    public function on_imap_folder_selected(array $args): array
+    {
+        $flag = (string) $this->rc->config->get('desktop_imap_sync_flag');
+        $accountId = (int) ($_SESSION['desktop_account_id'] ?? 0);
+
+        if ($flag === '' || $accountId <= 0) {
+            return $args;
+        }
+
+        $dir = dirname($flag);
+
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700, true);
+        }
+
+        $tmp = $flag . '.' . bin2hex(random_bytes(4));
+
+        if (@file_put_contents($tmp, json_encode([
+            'account_id' => $accountId,
+            'folder' => (string) ($args['folder'] ?? ''),
+            'requested_at' => time(),
+        ]), LOCK_EX) !== false) {
+            @rename($tmp, $flag);
+        } else {
+            @unlink($tmp);
+        }
+
+        return $args;
+    }
+
     /**
      * Hide the Browser options fieldset on the General preferences page.
      */
@@ -766,7 +921,7 @@ class desktop_auth extends rcube_plugin
         $requested = null;
         $action = (string) ($_GET['_action'] ?? $_POST['_action'] ?? '');
 
-        if ($action === 'plugin.desktop_keepalive') {
+        if ($action === 'plugin.desktop_keepalive' || str_starts_with($action, 'plugin.desktop_auth.cache_')) {
             $requested = null;
         } elseif (!empty($_GET['_desktop_target']) && is_string($_GET['_desktop_target'])) {
             $requested = $_GET['_desktop_target'];
@@ -905,6 +1060,118 @@ class desktop_auth extends rcube_plugin
             }
         } catch (Throwable $e) {
             // Preference seeding is best effort.
+        }
+    }
+
+    /**
+     * @return array<string, array<int, int>>
+     */
+    private function offlineCachedManifest(): array
+    {
+        $temp = (string) $this->rc->config->get('temp_dir');
+
+        if ($temp === '') {
+            return [];
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-cached.json';
+
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $data = json_decode((string) @file_get_contents($file), true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * @param  array<string, array<int, int>>  $manifest
+     */
+    private function saveOfflineCachedManifest(array $manifest): void
+    {
+        $temp = (string) $this->rc->config->get('temp_dir');
+
+        if ($temp === '') {
+            return;
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-cached.json';
+        $tmp = $file . '.' . getmypid() . '.tmp';
+
+        if (@file_put_contents($tmp, json_encode($manifest), LOCK_EX) !== false) {
+            @rename($tmp, $file);
+        } else {
+            @unlink($tmp);
+        }
+    }
+
+    /**
+     * Replay email/folder operations queued while the IMAP server was offline.
+     */
+    private function replayOfflineOperations($storage): void
+    {
+        $temp = (string) $this->rc->config->get('temp_dir');
+
+        if ($temp === '') {
+            return;
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-ops.json';
+
+        if (!is_file($file)) {
+            return;
+        }
+
+        $ops = json_decode((string) @file_get_contents($file), true);
+
+        if (!is_array($ops)) {
+            return;
+        }
+
+        $remaining = [];
+
+        foreach ($ops as $op) {
+            if (!is_array($op)) {
+                continue;
+            }
+
+            try {
+                switch ($op['op'] ?? '') {
+                    case 'flag':
+                        $storage->set_flag(implode(',', (array) ($op['uids'] ?? [])), (string) ($op['flag'] ?? ''), (string) ($op['folder'] ?? ''));
+                        break;
+                    case 'delete':
+                        $storage->delete_message(implode(',', (array) ($op['uids'] ?? [])), (string) ($op['folder'] ?? ''));
+                        break;
+                    case 'move':
+                        $storage->move_message(implode(',', (array) ($op['uids'] ?? [])), (string) ($op['to'] ?? ''), (string) ($op['from'] ?? ''));
+                        break;
+                    case 'create_folder':
+                        $storage->create_folder((string) ($op['folder'] ?? ''), !empty($op['subscribe']), $op['type'] ?? null, !empty($op['noselect']));
+                        break;
+                    case 'rename_folder':
+                        $storage->rename_folder((string) ($op['folder'] ?? ''), (string) ($op['new_name'] ?? ''));
+                        break;
+                    case 'delete_folder':
+                        $storage->delete_folder((string) ($op['folder'] ?? ''));
+                        break;
+                    case 'subscribe':
+                        $storage->subscribe((array) ($op['folders'] ?? []));
+                        break;
+                    case 'unsubscribe':
+                        $storage->unsubscribe((array) ($op['folders'] ?? []));
+                        break;
+                }
+            } catch (\Throwable $e) {
+                $remaining[] = $op;
+            }
+        }
+
+        if ($remaining === []) {
+            @unlink($file);
+        } else {
+            @file_put_contents($file, json_encode($remaining), LOCK_EX);
         }
     }
 

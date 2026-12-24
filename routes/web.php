@@ -72,6 +72,7 @@ Route::post('/avatar-progress/position', [ShellController::class, 'saveAvatarPro
 Route::post('/settings/open-log', [SettingsController::class, 'openLog'])->name('desktop.settings.open_log');
 Route::post('/settings/devtools', [SettingsController::class, 'toggleDevTools'])->name('desktop.settings.devtools');
 Route::post('/settings/check-update', [SettingsController::class, 'checkUpdate'])->name('desktop.settings.check_update');
+Route::post('/settings/imap-cache/clear', [SettingsController::class, 'clearImapCache'])->name('desktop.settings.imap_cache_clear');
 Route::post('/notifications/position', [SettingsController::class, 'saveNotificationPosition'])->name('desktop.notifications.position');
 Route::post('/settings/accounts/reorder', [SettingsController::class, 'reorderAccounts'])->name('desktop.settings.accounts.reorder');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');

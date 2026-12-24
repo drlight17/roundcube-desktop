@@ -2027,6 +2027,13 @@ class rcmail extends rcube
         $storage = $this->get_storage();
 
         if (!empty($_SESSION['storage_host']) && !$storage->is_connected()) {
+            $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+            $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
+
+            if (in_array($action, $readActions, true)) {
+                return false;
+            }
+
             $host = $_SESSION['storage_host'];
             $user = $_SESSION['username'];
             $port = $_SESSION['storage_port'];

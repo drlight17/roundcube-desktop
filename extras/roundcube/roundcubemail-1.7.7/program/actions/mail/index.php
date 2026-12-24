@@ -1628,7 +1628,13 @@ class rcmail_action_mail_index extends rcmail_action
             $rcmail->output->show_message('messageopenerror', 'error');
             $rcmail->output->send('messageerror');
         } else {
-            $rcmail->raise_error(410, false, true);
+            $title = rcube::Q($rcmail->gettext('messageopenerror'));
+            $html = '<!doctype html><html><head><meta charset="utf-8"><title>' . $title . '</title>'
+                . '<style>body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;color:#374151;background:#f9fafb}'
+                . '@media(prefers-color-scheme:dark){body{color:#e5e7eb;background:#111827}}</style></head>'
+                . '<body><p>' . $title . '</p></body></html>';
+
+            $rcmail->output->sendExit($html, ['Content-Type: text/html; charset=UTF-8']);
         }
     }
 

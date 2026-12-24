@@ -22,6 +22,7 @@ class SettingsTransfer
             'start_hidden', 'provider_icon', 'account_colors_tabs', 'account_colors_mailbox',
             'tab_sender_icons', 'test_notification_button',
             'ldap_cache_sync_interval', 'show_ldap_cache_progress',
+            'imap_cache_sync_interval', 'show_imap_cache_progress', 'imap_cache_message_limit',
         ],
         'notifications' => [
             'notifications_enabled', 'notification_account_label',

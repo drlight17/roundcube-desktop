@@ -10,6 +10,7 @@ use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\AvatarPriority;
 use App\Services\Desktop\AvatarProgress;
+use App\Services\Desktop\ImapCacheProgress;
 use App\Services\Desktop\LdapCacheProgress;
 use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\TabManager;
@@ -902,6 +903,8 @@ class ShellController extends Controller
             'avatar_progress' => $showAvatarProgress ? app(AvatarProgress::class)->snapshot() : null,
             'ldap_progress_enabled' => $showLdapProgress = Setting::bool('show_ldap_cache_progress', false),
             'ldap_progress' => $showLdapProgress ? app(LdapCacheProgress::class)->snapshot() : null,
+            'imap_progress_enabled' => $showImapProgress = Setting::bool('show_imap_cache_progress', false),
+            'imap_progress' => $showImapProgress ? app(ImapCacheProgress::class)->snapshot() : null,
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,

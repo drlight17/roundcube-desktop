@@ -41,6 +41,9 @@ class SettingsController extends Controller
             'appThemes' => AppTheme::SUPPORTED,
             'uiZoom' => $zoom->current(),
             'closeToTray' => $windows->closeToTray(),
+            'imapCacheInterval' => Setting::get('imap_cache_sync_interval', '15'),
+            'imapCacheMessageLimit' => Setting::get('imap_cache_message_limit', '15'),
+            'showImapCacheProgress' => Setting::bool('show_imap_cache_progress', false),
             'runAtStartup' => $startup->runAtStartup(),
             'runAtStartupBlocked' => $startup->devMode(),
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
@@ -248,6 +251,15 @@ class SettingsController extends Controller
         Setting::set('test_notification_button', $request->boolean('test_notification_button') ? '1' : '0');
         Setting::set('notification_account_label', $request->input('notification_account_label') === 'email' ? 'email' : 'name');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
+        Setting::set('show_imap_cache_progress', $request->boolean('show_imap_cache_progress') ? '1' : '0');
+
+        if ($request->filled('imap_cache_sync_interval')) {
+            Setting::set('imap_cache_sync_interval', (string) max(1, min(1440, (int) $request->input('imap_cache_sync_interval'))));
+        }
+
+        if ($request->filled('imap_cache_message_limit')) {
+            Setting::set('imap_cache_message_limit', (string) max(1, min(100, (int) $request->input('imap_cache_message_limit'))));
+        }
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
 
@@ -358,6 +370,20 @@ class SettingsController extends Controller
         }
 
         return back()->with('status', $message);
+    }
+
+    public function clearImapCache(\App\Services\Desktop\ImapCacheSync $sync)
+    {
+        $sync->clearAll();
+
+        if (request()->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => __('app.settings_page.clear_imap_cache_done'),
+            ]);
+        }
+
+        return back()->with('status', __('app.settings_page.clear_imap_cache_done'));
     }
 
     /**

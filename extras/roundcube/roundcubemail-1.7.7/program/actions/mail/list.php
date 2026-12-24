@@ -76,6 +76,10 @@ class rcmail_action_mail_list extends rcmail_action_mail_index
         $mbox_name = $rcmail->storage->get_folder();
         $threading = (bool) $rcmail->storage->get_threading();
 
+        // Request foreground cache refresh for the selected folder without
+        // waiting for the IMAP connection in this request.
+        $rcmail->plugins->exec_hook('desktop_imap_folder_selected', ['folder' => $mbox_name]);
+
         // Synchronize mailbox cache, handle flag changes
         $rcmail->storage->folder_sync($mbox_name);
 
@@ -108,7 +112,7 @@ class rcmail_action_mail_list extends rcmail_action_mail_index
         // update message count display
         $pages = ceil($count / $rcmail->storage->get_pagesize());
         $page = $count ? $rcmail->storage->get_page() : 1;
-        $exists = $rcmail->storage->count($mbox_name, 'EXISTS', true);
+        $exists = $rcmail->storage->count($mbox_name, 'EXISTS', false);
 
         $rcmail->output->set_env('messagecount', $count);
         $rcmail->output->set_env('pagecount', $pages);

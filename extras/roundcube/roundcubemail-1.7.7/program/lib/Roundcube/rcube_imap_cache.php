@@ -842,6 +842,20 @@ class rcube_imap_cache
 
         $index['validated'] = true;
 
+        // Desktop cache-first behaviour: serve the cached index immediately
+        // (online or offline). The foreground worker refreshes it from IMAP,
+        // and an explicit refresh/worker sync forces live validation.
+        $action = (string) ($_GET['_action'] ?? $_POST['_action'] ?? '');
+        $force = str_starts_with($action, 'plugin.desktop_auth.cache_');
+
+        if (!$force) {
+            return true;
+        }
+
+        if (!$this->imap->is_connected()) {
+            return true;
+        }
+
         // Get mailbox data (UIDVALIDITY, counters, etc.) for status check
         $mbox_data = $this->imap->folder_data($mailbox);
 
@@ -995,7 +1009,7 @@ class rcube_imap_cache
             return;
         }
 
-        if (!$this->imap->check_connection()) {
+        if (!$this->imap->is_connected()) {
             return;
         }
 

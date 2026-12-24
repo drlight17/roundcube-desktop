@@ -99,6 +99,7 @@ class RoundcubeConfigWriter
             'desktop_account_color' => $this->accountColor($account),
             'ldap_public' => $ldapConfig,
             'desktop_ldap_sync_flag' => \App\Services\Desktop\LdapCacheSync::forceSyncPath(),
+            'desktop_imap_sync_flag' => \App\Services\Desktop\ImapCacheSync::forceSyncPath(),
             'autocomplete_addressbooks' => array_merge(['sql'], array_keys($ldapConfig)),
         ];
 

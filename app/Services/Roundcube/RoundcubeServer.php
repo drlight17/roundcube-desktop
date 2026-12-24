@@ -47,6 +47,58 @@ class RoundcubeServer
         });
     }
 
+    public function ensureCacheRunning(Account $account): int
+    {
+        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
+
+        return $lock->block(20, function () use ($account) {
+            $core = $this->installer->ensureInstalled();
+            $this->config->write($account);
+            $this->database->ensure($account);
+            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
+
+            $key = 'roundcube.cache.' . $account->getKey();
+            $cached = Cache::get($key);
+
+            if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
+                return (int) $cached;
+            }
+
+            $port = $this->freePort();
+            $alias = 'roundcube-cache-' . $account->getKey();
+            $this->start($account, $core, $this->paths->accountConfigDir($account), $port, $alias);
+
+            if (!$this->waitUntilReady($port)) {
+                $this->stopCache($account);
+
+                throw new RuntimeException("Roundcube cache worker did not start on port {$port} for account [{$account->name}].");
+            }
+
+            Cache::forever($key, $port);
+
+            return $port;
+        });
+    }
+
+    public function stopCache(Account $account): void
+    {
+        Cache::forget('roundcube.cache.' . $account->getKey());
+
+        if ($this->isNative()) {
+            try {
+                ChildProcess::stop('roundcube-cache-' . $account->getKey());
+            } catch (\Throwable) {
+                // Nothing to stop.
+            }
+        } else {
+            $pid = Cache::get('roundcube.cache.pid.' . $account->getKey());
+
+            if (is_numeric($pid)) {
+                exec('kill ' . escapeshellarg((string) $pid) . ' 2>/dev/null');
+            }
+        }
+    }
+
     public function stop(Account $account): void
     {
         $this->killOrphans($account);
@@ -87,8 +139,9 @@ class RoundcubeServer
         exec($command . ' 2>/dev/null');
     }
 
-    protected function start(Account $account, string $core, string $configDir, int $port): void
+    protected function start(Account $account, string $core, string $configDir, int $port, ?string $alias = null): void
     {
+        $processAlias = $alias ?? $this->alias($account);
         // Roundcube runs in a separate PHP process, so it needs its own upload
         // limits. Keep them above the detected SMTP message size.
         $uploadLimit = max(256 * 1024 * 1024, (int) $account->smtp_max_message_size);
@@ -120,9 +173,9 @@ class RoundcubeServer
         ];
 
         if (PHP_OS_FAMILY !== 'Windows') {
-            // A single worker keeps the session server stable; the desktop uses
-            // one iframe request at a time per account.
-            $environment['PHP_CLI_SERVER_WORKERS'] = '1';
+            // Multiple workers keep the GUI responsive while the foreground
+            // cache worker performs an IMAP request on the same server.
+            $environment['PHP_CLI_SERVER_WORKERS'] = '4';
         }
 
         if ($this->isNative()) {
@@ -131,14 +184,14 @@ class RoundcubeServer
             $command = $this->quietCommand($command, $this->paths->accountLogDir($account) . DIRECTORY_SEPARATOR . 'php-server.log');
 
             try {
-                ChildProcess::stop($this->alias($account));
+                ChildProcess::stop($processAlias);
             } catch (\Throwable) {
                 // Ignore a missing process.
             }
 
             ChildProcess::start(
                 cmd: $command,
-                alias: $this->alias($account),
+                alias: $processAlias,
                 cwd: $core,
                 env: $environment,
             );
@@ -160,7 +213,7 @@ class RoundcubeServer
             return;
         }
 
-        $this->startDetached($account, $command, $core, $environment);
+        $this->startDetached($account, $command, $core, $environment, $processAlias);
     }
 
     /**
@@ -204,7 +257,7 @@ class RoundcubeServer
         return ['cmd.exe', '/d', '/c', $batch];
     }
 
-    protected function startDetached(Account $account, array $command, string $cwd, array $environment): void
+    protected function startDetached(Account $account, array $command, string $cwd, array $environment, ?string $alias = null): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
             throw new RuntimeException('The web development fallback server is only supported on macOS and Linux. Use `php artisan native:run`.');

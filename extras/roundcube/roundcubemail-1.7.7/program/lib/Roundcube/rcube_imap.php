@@ -230,6 +230,13 @@ class rcube_imap extends rcube_storage
     {
         // Establish connection if it wasn't done yet
         if (!$this->connect_done && !empty($this->options['user'])) {
+            $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+            $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
+
+            if (in_array($action, $readActions, true)) {
+                return false;
+            }
+
             return $this->connect(
                 $this->options['host'],
                 $this->options['user'],
@@ -745,8 +752,36 @@ class rcube_imap extends rcube_storage
                 $this->set_folder_stats($folder, 'maxuid', $msg_count ? $this->id2uid($msg_count, $folder) : 0);
             }
         }
-        // Need connection here
+        // Prefer cached index/count immediately without blocking on IMAP.
+        elseif (($mode === 'ALL' || $mode === 'EXISTS') && ($mcache = $this->get_mcache_engine())) {
+            $index = $mcache->get_index($folder, $this->sort_field, $this->sort_order, true);
+
+            if ($index) {
+                $count = (int) $index->count();
+                $a_folder_cache[$folder][$mode] = $count;
+                $this->update_cache('messagecount', $a_folder_cache);
+
+                return $count;
+            }
+
+            if (!$this->check_connection()) {
+                return isset($a_folder_cache[$folder][$mode]) ? (int) $a_folder_cache[$folder][$mode] : 0;
+            }
+        }
+        // Need connection here; offline fall back to cached counts/index
         elseif (!$this->check_connection()) {
+            if (isset($a_folder_cache[$folder][$mode])) {
+                return (int) $a_folder_cache[$folder][$mode];
+            }
+
+            if ($mode === 'THREADS') {
+                if ($mcache = $this->get_mcache_engine()) {
+                    $thread = $mcache->get_thread($folder);
+
+                    return $thread ? (int) $thread->count() : 0;
+                }
+            }
+
             return 0;
         }
         // RECENT count is fetched a bit different
@@ -2342,7 +2377,17 @@ class rcube_imap extends rcube_storage
     public function get_message_part($uid, $part, $o_part = null, $print = null, $fp = null,
         $skip_charset_conv = false, $max_bytes = 0, $formatted = true)
     {
+        $offlineCache = (!$print && !$fp) ? $this->offlineBodyCachePath($uid, $part, $formatted, $max_bytes) : null;
+
         if (!$this->check_connection()) {
+            if ($offlineCache !== null) {
+                $cached = $this->offlineBodyCacheGet($offlineCache);
+
+                if ($cached !== null) {
+                    return $cached;
+                }
+            }
+
             return false;
         }
 
@@ -2397,7 +2442,49 @@ class rcube_imap extends rcube_storage
             }
         }
 
+        if ($offlineCache !== null && is_string($body)) {
+            $this->offlineBodyCachePut($offlineCache, $body);
+        }
+
         return $body;
+    }
+
+    protected function offlineBodyCachePath($uid, $part, $formatted, $maxBytes): ?string
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return null;
+        }
+
+        $key = sha1(($this->folder ?? '') . '|' . $uid . '|' . (string) $part . '|' . ($formatted ? '1' : '0') . '|' . (int) $maxBytes);
+        $dir = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-messages';
+
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return null;
+        }
+
+        return $dir . DIRECTORY_SEPARATOR . $key . '.cache';
+    }
+
+    protected function offlineBodyCacheGet(string $path): ?string
+    {
+        if (!is_file($path)) {
+            return null;
+        }
+
+        $data = @file_get_contents($path);
+
+        return $data === false ? null : $data;
+    }
+
+    protected function offlineBodyCachePut(string $path, string $body): void
+    {
+        $tmp = $path . '.' . getmypid() . '.tmp';
+
+        if (@file_put_contents($tmp, $body, LOCK_EX) === false || !@rename($tmp, $path)) {
+            @unlink($tmp);
+        }
     }
 
     /**
@@ -2412,11 +2499,75 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function get_raw_body($uid, $fp = null, $part = null)
     {
+        $cachePath = $part === null ? $this->offlineRawCachePath($uid) : null;
+
         if (!$this->check_connection()) {
+            if ($cachePath !== null) {
+                $cached = $this->offlineBodyCacheGet($cachePath);
+
+                if ($cached !== null) {
+                    if ($fp) {
+                        fwrite($fp, $cached);
+                        return true;
+                    }
+                    return $cached;
+                }
+            }
             return false;
         }
 
-        return $this->conn->handlePartBody($this->folder, $uid, true, $part, null, false, $fp);
+        $raw = $this->conn->handlePartBody($this->folder, $uid, true, $part, null, false, $fp);
+
+        if ($cachePath !== null && is_string($raw)) {
+            $this->offlineBodyCachePut($cachePath, $raw);
+        }
+
+        return $raw;
+    }
+
+    protected function offlineRawCachePath($uid): ?string
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return null;
+        }
+
+        $dir = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-messages';
+
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return null;
+        }
+
+        return $dir . DIRECTORY_SEPARATOR . sha1(($this->folder ?? '') . '|raw|' . $uid) . '.cache';
+    }
+
+    protected function queueOfflineOperation(string $type, array $params): void
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return;
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-ops.json';
+        $ops = [];
+
+        if (is_file($file)) {
+            $decoded = json_decode((string) @file_get_contents($file), true);
+            if (is_array($decoded)) {
+                $ops = $decoded;
+            }
+        }
+
+        $ops[] = array_merge(['op' => $type, 'queued_at' => time()], $params);
+        $tmp = $file . '.' . getmypid() . '.tmp';
+
+        if (@file_put_contents($tmp, json_encode($ops), LOCK_EX) !== false) {
+            @rename($tmp, $file);
+        } else {
+            @unlink($tmp);
+        }
     }
 
     /**
@@ -2447,6 +2598,12 @@ class rcube_imap extends rcube_storage
     public function print_raw_body($uid, $formatted = true)
     {
         if (!$this->check_connection()) {
+            $cached = $this->offlineBodyCacheGet((string) $this->offlineRawCachePath($uid));
+
+            if ($cached !== null) {
+                echo $formatted ? preg_replace('/\r?\n/', "\r\n", $cached) : $cached;
+            }
+
             return;
         }
 
@@ -2470,12 +2627,24 @@ class rcube_imap extends rcube_storage
             $folder = $this->folder;
         }
 
-        if (!$this->check_connection()) {
-            return false;
-        }
-
         $flag = strtoupper($flag);
         [$uids, $all_mode] = $this->parse_uids($uids);
+
+        if (!$this->check_connection()) {
+            if (!empty($uids)) {
+                $this->queueOfflineOperation('flag', [
+                    'folder' => $folder,
+                    'uids' => preg_split('/,/', $uids),
+                    'flag' => $flag,
+                ]);
+
+                if ($mcache = $this->get_mcache_engine()) {
+                    $mcache->change_flag($folder, preg_split('/,/', $uids), preg_replace('/^UN/', '', $flag), !str_starts_with($flag, 'UN'));
+                }
+            }
+
+            return true;
+        }
 
         if (str_starts_with($flag, 'UN')) {
             $result = $this->conn->unflag($folder, $uids, substr($flag, 2));
@@ -2597,7 +2766,13 @@ class rcube_imap extends rcube_storage
         }
 
         if (!$this->check_connection()) {
-            return false;
+            $this->queueOfflineOperation('move', [
+                'from' => $from_mbox,
+                'to' => $to_mbox,
+                'uids' => preg_split('/,/', $uids),
+            ]);
+
+            return true;
         }
 
         $plugin = $this->plugins->exec_hook('message_move', ['source_folder' => $from_mbox, 'target_folder' => $to_mbox, 'uids' => $uids]);
@@ -2713,7 +2888,12 @@ class rcube_imap extends rcube_storage
         }
 
         if (!$this->check_connection()) {
-            return false;
+            $this->queueOfflineOperation('delete', [
+                'folder' => $folder,
+                'uids' => preg_split('/,/', $uids),
+            ]);
+
+            return true;
         }
 
         $plugin = $this->plugins->exec_hook('message_delete', ['folder' => $folder, 'uids' => $uids]);
@@ -3246,6 +3426,12 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function subscribe($folders)
     {
+        if (!$this->check_connection()) {
+            $this->queueOfflineOperation('subscribe', ['folders' => array_values((array) $folders)]);
+
+            return true;
+        }
+
         // let this common function do the main work
         return $this->change_subscription($folders, 'subscribe');
     }
@@ -3260,6 +3446,12 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function unsubscribe($folders)
     {
+        if (!$this->check_connection()) {
+            $this->queueOfflineOperation('unsubscribe', ['folders' => array_values((array) $folders)]);
+
+            return true;
+        }
+
         // let this common function do the main work
         return $this->change_subscription($folders, 'unsubscribe');
     }
@@ -3280,7 +3472,11 @@ class rcube_imap extends rcube_storage
     public function create_folder($folder, $subscribe = false, $type = null, $noselect = false)
     {
         if (!$this->check_connection()) {
-            return false;
+            $this->queueOfflineOperation('create_folder', [
+                'folder' => $folder, 'subscribe' => (bool) $subscribe, 'type' => $type, 'noselect' => (bool) $noselect,
+            ]);
+
+            return true;
         }
 
         if ($noselect) {
@@ -3324,7 +3520,9 @@ class rcube_imap extends rcube_storage
         }
 
         if (!$this->check_connection()) {
-            return false;
+            $this->queueOfflineOperation('rename_folder', ['folder' => $folder, 'new_name' => $new_name]);
+
+            return true;
         }
 
         $delm = $this->get_hierarchy_delimiter();
@@ -3378,7 +3576,9 @@ class rcube_imap extends rcube_storage
     public function delete_folder($folder)
     {
         if (!$this->check_connection()) {
-            return false;
+            $this->queueOfflineOperation('delete_folder', ['folder' => $folder]);
+
+            return true;
         }
 
         $delm = $this->get_hierarchy_delimiter();

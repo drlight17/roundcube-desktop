@@ -135,6 +135,12 @@
                 book: @json(__('app.ldap.cache_progress_book')),
                 idle: @json(__('app.ldap.cache_progress_idle')),
             };
+            const imapCacheProgressLabels = {
+                title: @json(__('app.settings_page.imap_cache_progress_title')),
+                preparing: @json(__('app.settings_page.imap_cache_progress_preparing')),
+                book: @json(__('app.settings_page.imap_cache_progress_item')),
+                idle: @json(__('app.settings_page.imap_cache_progress_idle')),
+            };
             const avatarProgressSaveUrl = @json(route('desktop.avatar_progress.position'));
             let avatarProgressEnabled = @json($showAvatarProgress ?? false);
             let avatarProgressPosition = @json($avatarProgressPosition ?? null);
@@ -3454,6 +3460,8 @@
 
                     if (data.ldap_progress_enabled && data.ldap_progress && data.ldap_progress.active) {
                         updateLdapCacheProgress(true, data.ldap_progress);
+                    } else if (data.imap_progress_enabled && data.imap_progress && data.imap_progress.active) {
+                        updateProgressBar(true, data.imap_progress, imapCacheProgressLabels);
                     } else {
                         updateAvatarProgress(data.avatar_progress_enabled, data.avatar_progress);
                     }
