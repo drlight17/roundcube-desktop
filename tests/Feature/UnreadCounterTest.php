@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Account;
 use App\Models\Setting;
+use App\Services\Imap\ImapAccountClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
 use Tests\TestCase;
 
 class UnreadCounterTest extends TestCase
@@ -23,34 +25,41 @@ class UnreadCounterTest extends TestCase
         ]);
     }
 
-    public function test_delta_updates_unread_for_counted_folders_only(): void
+    public function test_recounts_unread_from_imap_for_all_folders_scope(): void
     {
         $account = $this->account();
         Setting::set('unread_scope', 'all');
 
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('countUnreadNow')->once()
+            ->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), true)
+            ->andReturn(2);
+        $this->app->instance(ImapAccountClient::class, $imap);
+
         $this->postJson(route('desktop.account.unread', ['account' => $account]), [
             'changes' => [
                 ['mailbox' => 'INBOX', 'old' => 5, 'new' => 4],
-                ['mailbox' => 'Projects', 'old' => 1, 'new' => 2],
-                ['mailbox' => 'Trash', 'old' => 0, 'new' => 3],
             ],
-        ])->assertOk()->assertJson(['ok' => true, 'unread' => 5]);
+        ])->assertOk()->assertJson(['ok' => true, 'unread' => 2]);
 
-        $this->assertSame(5, (int) $account->fresh()->unread_count);
+        $this->assertSame(2, (int) $account->fresh()->unread_count);
     }
 
-    public function test_inbox_scope_ignores_other_folders(): void
+    public function test_recounts_unread_from_imap_for_inbox_scope(): void
     {
         $account = $this->account();
         Setting::set('unread_scope', 'inbox');
 
-        $this->postJson(route('desktop.account.unread', ['account' => $account]), [
-            'changes' => [
-                ['mailbox' => 'INBOX', 'old' => 5, 'new' => 3],
-                ['mailbox' => 'Projects', 'old' => 1, 'new' => 2],
-            ],
-        ])->assertOk()->assertJson(['ok' => true, 'unread' => 3]);
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('countUnreadNow')->once()
+            ->with(Mockery::on(fn ($a) => $a->getKey() === $account->getKey()), false)
+            ->andReturn(1);
+        $this->app->instance(ImapAccountClient::class, $imap);
 
-        $this->assertSame(3, (int) $account->fresh()->unread_count);
+        $this->postJson(route('desktop.account.unread', ['account' => $account]), [
+            'recount' => true,
+        ])->assertOk()->assertJson(['ok' => true, 'unread' => 1]);
+
+        $this->assertSame(1, (int) $account->fresh()->unread_count);
     }
 }

@@ -560,9 +560,7 @@
                         }
                     }
 
-                    const payload = data.type === 'desktop-unread-recount'
-                        ? { recount: true }
-                        : { changes: Array.isArray(data.changes) ? data.changes : [] };
+                    const payload = { recount: true };
 
                     fetch(`/accounts/${encodeURIComponent(accountId)}/unread`, {
                         method: 'POST',

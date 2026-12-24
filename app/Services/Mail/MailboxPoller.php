@@ -7,6 +7,7 @@ use App\Models\SeenMessage;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -35,6 +36,14 @@ class MailboxPoller
     public function poll(Account $account, bool $notify = true, int $notifyLimit = 5): array
     {
         $previousUnread = (int) $account->unread_count;
+        $unreadMarkerKey = 'unread_updated_at:' . $account->getKey();
+        $unreadMarkerAtStart = null;
+
+        try {
+            $unreadMarkerAtStart = Cache::get($unreadMarkerKey);
+        } catch (Throwable) {
+            // Cache unavailable.
+        }
 
         $notified = 0;
         $notifySlots = $notify ? max(0, $notifyLimit) : 0;
@@ -207,24 +216,45 @@ class MailboxPoller
         }
 
         $unread = (int) $data['unread'];
+        $unreadMarkerNow = null;
 
-        // Persist the unread count and refresh the tray/counter before any
-        // notification work. Notification delivery/icon generation can be slow
-        // or fail, and must never delay the unread counter or the next account.
-        $account->forceFill([
-            'unread_count' => $unread,
-            'last_polled_at' => now(),
-            'last_poll_error' => null,
-        ])->save();
+        try {
+            $unreadMarkerNow = Cache::get($unreadMarkerKey);
+        } catch (Throwable) {
+            // Cache unavailable.
+        }
 
-        $this->log('poll.unread_updated', [
-            'account_id' => (int) $account->getKey(),
-            'previous' => $previousUnread,
-            'unread' => $unread,
-            'changed' => $previousUnread !== $unread,
-        ]);
+        // A foreground action (mark read/delete/notification click) recounted
+        // unread while this IMAP fetch was in flight. Keep the newer count
+        // instead of overwriting it with the stale fetch result.
+        if ($unreadMarkerNow === $unreadMarkerAtStart) {
+            // Persist the unread count and refresh the tray/counter before any
+            // notification work. Notification delivery/icon generation can be
+            // slow or fail, and must never delay the unread counter or the next
+            // account.
+            $account->forceFill([
+                'unread_count' => $unread,
+                'last_polled_at' => now(),
+                'last_poll_error' => null,
+            ])->save();
 
-        $this->tray->refreshFromAccounts();
+            $this->log('poll.unread_updated', [
+                'account_id' => (int) $account->getKey(),
+                'previous' => $previousUnread,
+                'unread' => $unread,
+                'changed' => $previousUnread !== $unread,
+            ]);
+
+            $this->tray->refreshFromAccounts();
+        } else {
+            $unread = (int) $account->fresh()->unread_count;
+
+            $this->log('poll.unread_skipped_newer', [
+                'account_id' => (int) $account->getKey(),
+                'stale' => (int) $data['unread'],
+                'current' => $unread,
+            ]);
+        }
 
         foreach ($pendingStreamed as [$folderPath, $found]) {
             $processFolder($folderPath, $found);

@@ -208,8 +208,17 @@ class DesktopActions
                     : strcasecmp($mailbox, 'INBOX') === 0;
 
                 if ($counted) {
-                    $account->unread_count = max(0, (int) $account->unread_count - 1);
-                    $account->save();
+                    $account->forceFill([
+                        'unread_count' => max(0, (int) $account->unread_count - 1),
+                        'last_polled_at' => now(),
+                    ])->save();
+
+                    try {
+                        \Illuminate\Support\Facades\Cache::forever('unread_updated_at:' . $account->getKey(), (string) microtime(true));
+                    } catch (\Throwable) {
+                        // Cache unavailable.
+                    }
+
                     app(TrayManager::class)->refreshFromAccounts();
                 }
             } catch (\Throwable $e) {

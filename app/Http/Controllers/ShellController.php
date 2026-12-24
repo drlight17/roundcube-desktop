@@ -17,6 +17,7 @@ use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
 use App\Services\Roundcube\RoundcubeManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -812,57 +813,26 @@ class ShellController extends Controller
         TrayManager $tray,
         ImapAccountClient $imap,
     ) {
-        $changes = $request->input('changes', []);
-        $changes = is_array($changes) ? $changes : [];
+        // Always recount from IMAP instead of trusting client-side deltas:
+        // deltas can be based on a stale Roundcube folder count and double
+        // count messages already picked up by the background watcher.
+        try {
+            $unread = $imap->countUnreadNow($account, $preferences->countsAllFolders());
+            $account->forceFill([
+                'unread_count' => max(0, $unread),
+                'last_polled_at' => now(),
+                'last_poll_error' => null,
+            ])->save();
+            Cache::forever('unread_updated_at:' . $account->getKey(), (string) microtime(true));
+            $tray->refreshFromAccounts();
+        } catch (Throwable $e) {
+            report($e);
 
-        if ($changes !== []) {
-            $allFolders = $preferences->countsAllFolders();
-            $delta = 0;
-
-            foreach ($changes as $change) {
-                if (!is_array($change)) {
-                    continue;
-                }
-
-                $mailbox = trim((string) ($change['mailbox'] ?? ''));
-
-                if ($mailbox === '') {
-                    continue;
-                }
-
-                if ($allFolders) {
-                    if ($imap->isExcludedFolderName($mailbox)) {
-                        continue;
-                    }
-                } elseif (strcasecmp($mailbox, 'INBOX') !== 0) {
-                    continue;
-                }
-
-                $delta += (int) ($change['new'] ?? 0) - (int) ($change['old'] ?? 0);
-            }
-
-            if ($delta !== 0) {
-                $account->unread_count = max(0, (int) $account->unread_count + $delta);
-                $account->save();
-                $tray->refreshFromAccounts();
-            }
-        } else {
-            try {
-                $unread = $imap->countUnreadNow($account, $preferences->countsAllFolders());
-                $account->forceFill([
-                    'unread_count' => max(0, $unread),
-                    'last_polled_at' => now(),
-                ])->save();
-                $tray->refreshFromAccounts();
-            } catch (Throwable $e) {
-                report($e);
-
-                return response()->json([
-                    'ok' => false,
-                    'unread' => (int) $account->unread_count,
-                    'total' => $this->unreadTotal(),
-                ]);
-            }
+            return response()->json([
+                'ok' => false,
+                'unread' => (int) $account->unread_count,
+                'total' => $this->unreadTotal(),
+            ]);
         }
 
         return response()->json([
