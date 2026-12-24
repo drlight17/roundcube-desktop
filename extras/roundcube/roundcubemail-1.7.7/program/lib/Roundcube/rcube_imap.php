@@ -226,14 +226,14 @@ class rcube_imap extends rcube_storage
      * @return bool connection state
      */
     #[\Override]
-    public function check_connection()
+    public function check_connection($force = false)
     {
         // Establish connection if it wasn't done yet
         if (!$this->connect_done && !empty($this->options['user'])) {
             $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
             $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
 
-            if (in_array($action, $readActions, true)) {
+            if (!$force && in_array($action, $readActions, true)) {
                 return false;
             }
 
@@ -398,6 +398,10 @@ class rcube_imap extends rcube_storage
         $sess_key = "STORAGE_{$cap}";
 
         if (!isset($_SESSION[$sess_key])) {
+            if ($cap == 'QUOTA' && $this->offlineQuotaCacheGet() !== null) {
+                return true;
+            }
+
             if (!$this->check_connection()) {
                 return false;
             }
@@ -1319,7 +1323,7 @@ class rcube_imap extends rcube_storage
 
         if (!$force && ($mcache = $this->get_mcache_engine())) {
             $headers = $mcache->get_messages($folder, $msgs);
-        } elseif (!$this->check_connection()) {
+        } elseif (!$this->check_connection(true)) {
             return [];
         } else {
             // fetch requested headers from server
@@ -3364,11 +3368,60 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function get_quota($folder = null)
     {
-        if ($this->get_capability('QUOTA') && $this->check_connection()) {
-            return $this->conn->getQuota($folder);
+        if ($this->check_connection() && $this->get_capability('QUOTA')) {
+            $quota = $this->conn->getQuota($folder);
+
+            if ($quota !== false) {
+                $this->offlineQuotaCachePut($quota);
+
+                return $quota;
+            }
         }
 
-        return false;
+        $cached = $this->offlineQuotaCacheGet();
+
+        return $cached ?? false;
+    }
+
+    protected function offlineQuotaCachePath(): ?string
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return null;
+        }
+
+        return rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'quota-cache.json';
+    }
+
+    protected function offlineQuotaCacheGet()
+    {
+        $path = $this->offlineQuotaCachePath();
+
+        if ($path === null || !is_file($path)) {
+            return null;
+        }
+
+        $data = json_decode((string) @file_get_contents($path), true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    protected function offlineQuotaCachePut($quota): void
+    {
+        $path = $this->offlineQuotaCachePath();
+
+        if ($path === null) {
+            return;
+        }
+
+        $tmp = $path . '.' . getmypid() . '.tmp';
+
+        if (@file_put_contents($tmp, json_encode($quota), LOCK_EX) !== false) {
+            @rename($tmp, $path);
+        } else {
+            @unlink($tmp);
+        }
     }
 
     /**

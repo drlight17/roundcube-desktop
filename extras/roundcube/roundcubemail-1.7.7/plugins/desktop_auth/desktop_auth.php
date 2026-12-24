@@ -158,6 +158,7 @@ class desktop_auth extends rcube_plugin
 
             if ($mode === 'folders') {
                 $this->replayOfflineOperations($storage);
+                $storage->get_quota();
                 $folders = $storage->list_folders_subscribed('', '*', 'mail');
                 $result = ['ok' => true, 'folders' => array_values((array) $folders)];
             } else {
