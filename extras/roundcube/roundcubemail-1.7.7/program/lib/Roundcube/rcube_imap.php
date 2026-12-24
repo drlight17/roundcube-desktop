@@ -254,6 +254,27 @@ class rcube_imap extends rcube_storage
     }
 
     /**
+     * Connection check for message read methods: use the cached offline status
+     * to avoid blocking when offline, but allow live IMAP access on cache miss
+     * when the server is reachable.
+     */
+    protected function check_read_connection(): bool
+    {
+        $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+        $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
+
+        if (in_array($action, $readActions, true)) {
+            if ($this->is_offline_cached()) {
+                return false;
+            }
+
+            return $this->check_connection(true);
+        }
+
+        return $this->check_connection();
+    }
+
+    /**
      * Checks IMAP connection.
      *
      * @return bool True on success, False on failure
@@ -1327,7 +1348,7 @@ class rcube_imap extends rcube_storage
 
         if (!$force && ($mcache = $this->get_mcache_engine())) {
             $headers = $mcache->get_messages($folder, $msgs);
-        } elseif (!$this->check_connection(true)) {
+        } elseif (!$this->check_read_connection()) {
             return [];
         } else {
             // fetch requested headers from server
@@ -1916,7 +1937,7 @@ class rcube_imap extends rcube_storage
         // get cached headers
         if (!$force && $uid && ($mcache = $this->get_mcache_engine())) {
             $headers = $mcache->get_message($folder, $uid);
-        } elseif (!$this->check_connection()) {
+        } elseif (!$this->check_read_connection()) {
             $headers = false;
         } else {
             $headers = $this->conn->fetchHeader(
@@ -1975,7 +1996,7 @@ class rcube_imap extends rcube_storage
 
         $this->msg_uid = $uid;
 
-        if (!$this->check_connection()) {
+        if (!$this->check_read_connection()) {
             return $headers;
         }
 
@@ -2387,15 +2408,15 @@ class rcube_imap extends rcube_storage
     {
         $offlineCache = (!$print && !$fp) ? $this->offlineBodyCachePath($uid, $part, $formatted, $max_bytes) : null;
 
-        if (!$this->check_connection()) {
-            if ($offlineCache !== null) {
-                $cached = $this->offlineBodyCacheGet($offlineCache);
+        if ($offlineCache !== null) {
+            $cached = $this->offlineBodyCacheGet($offlineCache);
 
-                if ($cached !== null) {
-                    return $cached;
-                }
+            if ($cached !== null) {
+                return $cached;
             }
+        }
 
+        if (!$this->check_read_connection()) {
             return false;
         }
 
@@ -2509,18 +2530,19 @@ class rcube_imap extends rcube_storage
     {
         $cachePath = $part === null ? $this->offlineRawCachePath($uid) : null;
 
-        if (!$this->check_connection()) {
-            if ($cachePath !== null) {
-                $cached = $this->offlineBodyCacheGet($cachePath);
+        if ($cachePath !== null) {
+            $cached = $this->offlineBodyCacheGet($cachePath);
 
-                if ($cached !== null) {
-                    if ($fp) {
-                        fwrite($fp, $cached);
-                        return true;
-                    }
-                    return $cached;
+            if ($cached !== null) {
+                if ($fp) {
+                    fwrite($fp, $cached);
+                    return true;
                 }
+                return $cached;
             }
+        }
+
+        if (!$this->check_read_connection()) {
             return false;
         }
 
@@ -2589,7 +2611,7 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function get_raw_headers($uid, $part = null)
     {
-        if (!$this->check_connection()) {
+        if (!$this->check_read_connection()) {
             return false;
         }
 
@@ -2605,13 +2627,16 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function print_raw_body($uid, $formatted = true)
     {
-        if (!$this->check_connection()) {
-            $cached = $this->offlineBodyCacheGet((string) $this->offlineRawCachePath($uid));
+        $cachePath = $this->offlineRawCachePath($uid);
+        $cached = $cachePath !== null ? $this->offlineBodyCacheGet($cachePath) : null;
 
-            if ($cached !== null) {
-                echo $formatted ? preg_replace('/\r?\n/', "\r\n", $cached) : $cached;
-            }
+        if ($cached !== null) {
+            echo $formatted ? preg_replace('/\r?\n/', "\r\n", $cached) : $cached;
 
+            return;
+        }
+
+        if (!$this->check_read_connection()) {
             return;
         }
 
