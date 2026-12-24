@@ -71,47 +71,48 @@ if (!gotSingleInstanceLock) {
     process.exit(0);
 } else {
     app.on('second-instance', () => {
-        const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
-        const mainWindow = windows.find((window) => window.isVisible()) || windows[0] || null;
+        const stateWindows = (state as any).windows || {};
+        const mainWindow = stateWindows.main && !stateWindows.main.isDestroyed()
+            ? stateWindows.main
+            : BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) || null;
+
+        // Explicitly allow showing even when the app was started hidden.
+        (state as any).startHidden = false;
 
         if (mainWindow) {
             if (mainWindow.isMinimized()) {
                 mainWindow.restore();
             }
 
-            if (!mainWindow.isVisible()) {
-                mainWindow.show();
+            try {
+                mainWindow.setAlwaysOnTop(true);
+            } catch (error) {
+                // Not supported on every window manager.
             }
 
+            mainWindow.show();
             mainWindow.focus();
-        }
+            mainWindow.moveTop();
 
-        try {
-            if (process.platform === 'darwin') {
-                app.show();
+            try {
+                if (process.platform === 'darwin') {
+                    app.dock?.show();
+                }
+
+                app.focus({ steal: true });
+            } catch (error) {
+                // app.focus() options are platform specific.
             }
-        } catch (error) {
-            // app.show() is platform specific.
-        }
 
-        const russian = String(app.getLocale() || '').toLowerCase().startsWith('ru');
-        const options = {
-            type: 'info' as const,
-            title: 'Roundcube Desktop',
-            message: russian ? 'Roundcube Desktop уже запущен' : 'Roundcube Desktop is already running',
-            detail: russian ? 'Переключено на уже открытое окно приложения.' : 'Switched to the existing application window.',
-            buttons: ['OK'],
-            noLink: true,
-        };
-
-        try {
-            const result = mainWindow
-                ? dialog.showMessageBox(mainWindow, options)
-                : dialog.showMessageBox(options);
-
-            result.catch(() => {});
-        } catch (error) {
-            // The dialog is a best-effort notification.
+            setTimeout(() => {
+                if (!mainWindow.isDestroyed()) {
+                    try {
+                        mainWindow.setAlwaysOnTop(false);
+                    } catch (error) {
+                        // Ignore.
+                    }
+                }
+            }, 250);
         }
     });
 }

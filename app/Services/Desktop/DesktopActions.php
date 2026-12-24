@@ -192,6 +192,31 @@ class DesktopActions
             return;
         }
 
+        // Opening the message from a notification marks it read, so the mailbox
+        // view and unread counters update everywhere.
+        try {
+            $changed = app(\App\Services\Imap\ImapAccountClient::class)->markReadIfUnread($account, $mailbox, $uid);
+        } catch (\Throwable $e) {
+            $changed = false;
+        }
+
+        if ($changed) {
+            try {
+                $preferences = app(UnreadPreferences::class);
+                $counted = $preferences->countsAllFolders()
+                    ? !app(\App\Services\Imap\ImapAccountClient::class)->isExcludedFolderName($mailbox)
+                    : strcasecmp($mailbox, 'INBOX') === 0;
+
+                if ($counted) {
+                    $account->unread_count = max(0, (int) $account->unread_count - 1);
+                    $account->save();
+                    app(TrayManager::class)->refreshFromAccounts();
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         // Notifications open the message as a shell tab, labelled from the
         // stored reference so it is not briefly "(no subject)".
         $tab = app(\App\Services\Desktop\TabManager::class)->openMessage(

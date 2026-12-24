@@ -236,6 +236,22 @@ class ImapAccountClient
     }
 
     /**
+     * Mark a message read only when it was unread; returns true if it changed.
+     */
+    public function markReadIfUnread(Account $account, string $folder, int $uid): bool
+    {
+        return $this->withMessage($account, $folder, $uid, function (\Webklex\PHPIMAP\Message $message) {
+            if ($message->hasFlag('Seen')) {
+                return false;
+            }
+
+            $message->setFlag('Seen');
+
+            return true;
+        });
+    }
+
+    /**
      * Whether a message still exists in a folder. Throws when the server cannot
      * be reached, so callers can distinguish "missing" from "unknown".
      */
