@@ -403,6 +403,31 @@
                     return;
                 }
 
+                if (data.type === 'desktop-tab-message-deleted') {
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+                    let accountId = String(currentAccountId);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
+                    const mailboxFrame = panels.get('account:' + accountId);
+
+                    mailboxFrame?.contentWindow?.postMessage({
+                        type: 'desktop-refresh-mailbox',
+                        mailbox: data.mailbox || 'INBOX',
+                        uid: Number(data.uid) || 0,
+                    }, '*');
+
+                    return;
+                }
+
                 if (data.type === 'desktop-messages-deleted' && Array.isArray(data.uids) && data.uids.length) {
                     let accountId = String(currentAccountId);
                     const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
@@ -1985,6 +2010,60 @@
                 setTimeout(resolve, 190);
             });
 
+            const focusShellDocument = () => {
+                try {
+                    document.body.tabIndex = -1;
+                    document.body.focus({ preventScroll: true });
+                } catch (error) {
+                    // Ignore focus errors.
+                }
+            };
+
+            const parseMessageTabKey = (key) => {
+                if (!String(key || '').startsWith('message:')) {
+                    return null;
+                }
+
+                const parts = String(key).split(':');
+
+                if (parts.length < 4) {
+                    return null;
+                }
+
+                return {
+                    accountId: parts[1] || '',
+                    mailbox: parts.slice(2, -1).join(':') || 'INBOX',
+                    uid: Number(parts[parts.length - 1]) || 0,
+                };
+            };
+
+            const refreshDeletedMessages = (keys) => {
+                const accounts = new Set();
+
+                (keys || []).forEach((key) => {
+                    const info = parseMessageTabKey(key);
+
+                    if (!info) {
+                        return;
+                    }
+
+                    const mailboxFrame = panels.get('account:' + info.accountId);
+
+                    mailboxFrame?.contentWindow?.postMessage({
+                        type: 'desktop-refresh-mailbox',
+                        mailbox: info.mailbox,
+                        uid: info.uid,
+                    }, '*');
+
+                    if (info.accountId) {
+                        accounts.add(info.accountId);
+                    }
+                });
+
+                accounts.forEach((accountId) => requestUnreadRecount(accountId));
+                focusShellDocument();
+            };
+
             const closeTab = async (key, deleted = false) => {
                 await animateTabClose([key]);
 
@@ -2011,6 +2090,10 @@
                         // Return to the mailbox of the account whose tab was closed,
                         // even when other tabs remain.
                         await showMailbox(accountId);
+                    }
+
+                    if (deleted) {
+                        refreshDeletedMessages([key]);
                     }
                 } catch (error) {
                     // Ignore transient failures.
@@ -2277,6 +2360,8 @@
                     if (wasActive) {
                         await showMailbox(String(data.account_id || currentAccountId));
                     }
+
+                    refreshDeletedMessages([key]);
                 } catch (error) {
                     // The tab stays open on failure.
                     Array.from(tabbarTabs?.querySelectorAll('.tab-closing') || []).forEach((item) => item.classList.remove('tab-closing'));
@@ -2346,6 +2431,7 @@
                 let lastTabs = null;
                 let lastAccount = String(currentAccountId);
                 let activeClosed = false;
+                const deletedKeys = [];
 
                 for (const key of keys) {
                     try {
@@ -2362,6 +2448,7 @@
                         const data = await response.json();
                         removePanel(key);
                         markedTabs.delete(key);
+                        deletedKeys.push(key);
 
                         if (data.tabs) {
                             lastTabs = data.tabs;
@@ -2388,6 +2475,8 @@
                 if (activeClosed) {
                     await showMailbox(lastAccount);
                 }
+
+                refreshDeletedMessages(deletedKeys);
             };
 
             const closeAllTabs = async () => {

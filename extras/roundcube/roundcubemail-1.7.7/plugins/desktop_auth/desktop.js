@@ -138,6 +138,15 @@ function desktopMessageDeleted(uid) {
     }
 
     let closing = false;
+    let suppressDeleteUntil = 0;
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-suppress-delete') {
+            return;
+        }
+
+        suppressDeleteUntil = Date.now() + Math.max(100, Number(event.data?.duration) || 1500);
+    });
 
     const isDeleteResponse = (response) => Boolean(response && (response.action === 'move' || response.action === 'delete'));
 
@@ -162,6 +171,11 @@ function desktopMessageDeleted(uid) {
             return;
         }
 
+        window.parent.postMessage({
+            type: 'desktop-tab-message-deleted',
+            mailbox: rcmail.env?.mailbox || 'INBOX',
+            uid: Number(rcmail.env?.uid) || 0,
+        }, '*');
         window.parent.postMessage({ type: 'desktop-close-tab' }, '*');
     };
 
@@ -279,6 +293,10 @@ function desktopMessageDeleted(uid) {
 
         event.preventDefault();
         event.stopImmediatePropagation();
+
+        if (Date.now() < suppressDeleteUntil || (isTab && closing)) {
+            return;
+        }
 
         if (isPreview) {
             // The mailbox list owns the selection; delete the focused message
@@ -2633,6 +2651,61 @@ function desktopMessageDeleted(uid) {
                 type: 'desktop-unread-recount',
                 mailbox: rcmail.env?.mailbox || 'INBOX',
             }, '*');
+        }
+    });
+})();
+
+/* Refresh the mailbox view when a message was deleted from one of its tabs. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail' || rcmail.env?.extwin
+        || rcmail.env?.action === 'preview' || window.parent === window) {
+        return;
+    }
+
+    let suppressDeleteUntil = 0;
+
+    // A held Shift+Delete key can auto-repeat after the tab closes and focus
+    // returns to the mailbox list, which would open a second confirmation.
+    document.addEventListener('keydown', (event) => {
+        if ((event.key === 'Delete' || event.key === 'Backspace') && Date.now() < suppressDeleteUntil) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-refresh-mailbox') {
+            return;
+        }
+
+        suppressDeleteUntil = Date.now() + 1500;
+
+        // The mailbox preview iframe may receive focus back and auto-repeat
+        // the held Delete key; silence it there too.
+        document.querySelectorAll('iframe').forEach((frame) => {
+            try {
+                frame.contentWindow?.postMessage({ type: 'desktop-suppress-delete', duration: 1500 }, '*');
+            } catch (error) {
+                // Ignore frames that are not ready.
+            }
+        });
+
+        const targetMailbox = String(event.data?.mailbox || '');
+        const currentMailbox = String(rcmail.env?.mailbox || '');
+        const sameFolder = targetMailbox === '' || targetMailbox.toLowerCase() === currentMailbox.toLowerCase();
+
+        try {
+            if (sameFolder) {
+                rcmail.command('list');
+            } else if (typeof rcmail.refresh === 'function') {
+                rcmail.refresh();
+            }
+        } catch (error) {
+            // The mailbox is not ready to refresh right now.
         }
     });
 })();
