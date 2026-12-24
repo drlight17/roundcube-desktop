@@ -273,7 +273,9 @@ class SettingsController extends Controller
 
         app(AppLocale::class)->apply();
         app(WindowPreferences::class)->apply();
-        app(StartupPreferences::class)->applyAll();
+        // Only apply the login-item preference here; re-arming window/start-hidden
+        // on a running window would make the next navigation (Back to mail) hide/minimize it.
+        app(StartupPreferences::class)->applyRunAtStartup();
 
         try {
             System::theme(SystemThemesEnum::from(app(AppTheme::class)->preference()));
