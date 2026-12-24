@@ -13,6 +13,15 @@ use Throwable;
  */
 class RoundcubeAccountData
 {
+    /** @var array<string, mixed> */
+    public const DEFAULT_PREFERENCES = [
+        'show_images' => 2,
+        'skip_deleted' => true,
+        'check_all_folders' => true,
+        'reply_mode' => 1,
+        'htmleditor' => 3,
+    ];
+
     public function __construct(
         protected AppPaths $paths,
         protected RoundcubeDatabase $database,
@@ -126,6 +135,7 @@ class RoundcubeAccountData
             $this->replaceDictionary($pdo, $userId, $data);
 
             $pdo->commit();
+            $this->applyDefaultPreferences($account);
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -133,6 +143,69 @@ class RoundcubeAccountData
 
             throw $e;
         }
+    }
+
+    /**
+     * Merge application default preferences into the Roundcube user row when
+     * the user has not saved their own values yet.
+     */
+    public function applyDefaultPreferences(Account $account): void
+    {
+        $path = $this->paths->accountDatabase($account);
+
+        if (!is_file($path)) {
+            return;
+        }
+
+        try {
+            $pdo = $this->open($path);
+            $user = $this->findUser($pdo, $account);
+
+            if (!$user) {
+                return;
+            }
+
+            $raw = (string) ($user['preferences'] ?? '');
+            $prefs = $raw !== '' ? @unserialize($raw, ['allowed_classes' => false]) : [];
+
+            if ($raw !== '' && !is_array($prefs)) {
+                return;
+            }
+
+            if (!is_array($prefs)) {
+                $prefs = [];
+            }
+
+            $changed = false;
+
+            $dateFormat = $this->defaultDateFormat();
+            $timeFormat = (string) ($prefs['time_format'] ?? 'H:i');
+            $defaults = self::DEFAULT_PREFERENCES + [
+                'date_format' => $dateFormat,
+                'date_long' => $dateFormat . ' ' . $timeFormat,
+            ];
+
+            foreach ($defaults as $key => $value) {
+                if (!array_key_exists($key, $prefs)) {
+                    $prefs[$key] = $value;
+                    $changed = true;
+                }
+            }
+
+            if ($changed) {
+                $this->exec($pdo, 'UPDATE users SET preferences = ? WHERE user_id = ?', [serialize($prefs), (int) $user['user_id']]);
+            }
+        } catch (Throwable) {
+            // Preference seeding is best effort.
+        }
+    }
+
+    protected function defaultDateFormat(): string
+    {
+        return match (app(\App\Services\Desktop\AppLocale::class)->current()) {
+            'ru' => 'd.m.Y',
+            default => 'm/d/Y',
+        };
     }
 
     protected function open(string $path): PDO

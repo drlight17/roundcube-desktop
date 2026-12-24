@@ -52,7 +52,9 @@ class RoundcubeAccountDataTest extends TestCase
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->exec('PRAGMA busy_timeout = 5000');
 
-        $pdo->exec("INSERT INTO users (username, mail_host, created, language, preferences) VALUES ('work@example.com', 'imap.example.com', '2026-01-01 00:00:00', 'en_US', 'a:2:{s:12:\"special_folder\";s:5:\"INBOX\";s:13:\"folder_special\";s:3:\"yes\";}')");
+        $preferences = serialize(['special_folder' => 'INBOX', 'folder_special' => 'yes']);
+        $statement = $pdo->prepare("INSERT INTO users (username, mail_host, created, language, preferences) VALUES ('work@example.com', 'imap.example.com', '2026-01-01 00:00:00', 'en_US', ?)");
+        $statement->execute([$preferences]);
         $userId = (int) $pdo->lastInsertId();
 
         $pdo->exec("INSERT INTO identities (identity_id, user_id, changed, del, standard, name, organization, email, \"reply-to\", bcc, signature, html_signature) VALUES (1, {$userId}, '2026-01-01 00:00:00', 0, 1, 'Work User', 'Example', 'work@example.com', '', '', '-- signature', 0)");

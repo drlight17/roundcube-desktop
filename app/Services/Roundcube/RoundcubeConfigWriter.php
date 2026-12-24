@@ -60,10 +60,15 @@ class RoundcubeConfigWriter
             'product_name' => 'Roundcube Desktop',
             'language' => app(\App\Services\Desktop\AppLocale::class)->roundcubeLocale(),
             'date_format' => $this->dateFormat(),
+            // The mailbox list uses date_long, not date_format.
+            'date_long' => $this->dateFormat() . ' H:i',
             // Hide deleted messages by default unless the user saved a preference.
             'skip_deleted' => true,
             // Check all folders for new mail by default unless overridden by user.
             'check_all_folders' => true,
+            // Reply on top (no indent) and HTML editor always except plain text replies.
+            'reply_mode' => 1,
+            'htmleditor' => 3,
             'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),
             'dont_override' => ['language'],
             'skin' => 'elastic',

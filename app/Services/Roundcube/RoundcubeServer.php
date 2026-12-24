@@ -4,6 +4,7 @@ namespace App\Services\Roundcube;
 
 use App\Models\Account;
 use App\Services\Desktop\CredentialStore;
+use App\Services\Roundcube\RoundcubeAccountData;
 use Illuminate\Support\Facades\Cache;
 use Native\Desktop\Facades\ChildProcess;
 use RuntimeException;
@@ -25,6 +26,7 @@ class RoundcubeServer
             $core = $this->installer->ensureInstalled();
             $this->config->write($account);
             $this->database->ensure($account);
+            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
             $cached = Cache::get($this->cacheKey($account));
 

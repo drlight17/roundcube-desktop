@@ -837,6 +837,8 @@ class desktop_auth extends rcube_plugin
 
     public function on_login_after(array $args): array
     {
+        $this->ensureDefaultPreferences();
+
         // The session is destroyed and regenerated during login, so the target
         // stored in the session by on_startup is gone here. The request copy
         // survives and carries the message the iframe asked for.
@@ -860,6 +862,50 @@ class desktop_auth extends rcube_plugin
         }
 
         return array_merge($args, $query);
+    }
+
+    /**
+     * Persist application default preferences for new Roundcube users / users
+     * who have never saved them, so no manual visit to the Roundcube settings
+     * page is required.
+     */
+    private function ensureDefaultPreferences(): void
+    {
+        $user = $this->rc->user ?? null;
+
+        if (!$user || empty($user->ID)) {
+            return;
+        }
+
+        try {
+            $prefs = (array) $user->get_prefs();
+            $dateFormat = (string) $this->rc->config->get('date_format', 'Y-m-d');
+            $timeFormat = (string) $this->rc->config->get('time_format', 'H:i');
+            $defaults = [
+                'show_images' => 2,
+                'skip_deleted' => true,
+                'check_all_folders' => true,
+                'reply_mode' => 1,
+                'htmleditor' => 3,
+                'date_format' => $dateFormat,
+                'date_long' => (string) $this->rc->config->get('date_long', $dateFormat . ' ' . $timeFormat),
+            ];
+            $changed = false;
+
+            foreach ($defaults as $key => $value) {
+                if (!array_key_exists($key, $prefs)) {
+                    $prefs[$key] = $value;
+                    $changed = true;
+                }
+            }
+
+            if ($changed) {
+                $user->save_prefs($prefs);
+                $this->rc->config->set_user_prefs($prefs);
+            }
+        } catch (Throwable $e) {
+            // Preference seeding is best effort.
+        }
     }
 
     private function applyAppUrl(): void
