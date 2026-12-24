@@ -782,6 +782,25 @@ function rcube_context_menu(p) {
                 });
             });
 
+            // Deduplicate menu entries by command (e.g. duplicated markasjunk
+            // buttons cloned from the toolbar on first mailbox open).
+            var seenCommands = {};
+            rows = $.grep(rows, function(row) {
+                var command = $(row).children('a').first().data('command');
+
+                if (!command) {
+                    return true;
+                }
+
+                if (seenCommands[command]) {
+                    return false;
+                }
+
+                seenCommands[command] = true;
+
+                return true;
+            });
+
             ul.append(rows).appendTo(this.container);
             this.parent_menu.triggerEvent('init', {ref: this});
             this.container.appendTo($('body'));

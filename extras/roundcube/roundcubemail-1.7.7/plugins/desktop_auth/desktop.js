@@ -1178,6 +1178,11 @@ function desktopMessageDeleted(uid) {
 
             rc.desktopInitForced = true;
 
+            // rc.init() re-runs the Elastic UI init, which appends a second
+            // #toolbar-menu (duplicating its buttons in the context menu).
+            document.querySelectorAll('#toolbar-menu').forEach((menu) => menu.remove());
+            document.querySelectorAll('a.toolbar-menu-button[data-popup="toolbar-menu"]').forEach((button) => button.remove());
+
             try {
                 rc.init();
             } catch (error) {
