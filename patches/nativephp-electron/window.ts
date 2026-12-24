@@ -376,7 +376,7 @@ router.post('/open', (req, res) => {
     enable(window.webContents);
 
     window.on('show', () => {
-        if ((state as any).startHidden && id === 'main') {
+        if ((state as any).startHidden && id === 'main' && (state as any).closeToTray !== false) {
             window.hide();
         }
     });
@@ -386,7 +386,7 @@ router.post('/open', (req, res) => {
     }
 
     if (id === 'main') {
-        setMainDockVisible(!(state as any).startHidden, id);
+        setMainDockVisible(!(state as any).startHidden || (state as any).closeToTray === false, id);
     }
 
     if ((state as any).startHidden && id === 'main') {
@@ -485,6 +485,16 @@ router.post('/open', (req, res) => {
             return;
         }
 
+        if (id === 'main' && (state as any).closeToTray === false) {
+            if (state.windows[id]) {
+                delete state.windows[id];
+            }
+
+            app.quit();
+
+            return;
+        }
+
         if (state.windows[id]) {
             delete state.windows[id];
         }
@@ -532,7 +542,32 @@ router.post('/open', (req, res) => {
 
     window.webContents.on('did-finish-load', () => {
         if ((state as any).startHidden && id === 'main') {
-            window.hide();
+            if ((state as any).closeToTray !== false) {
+                window.hide();
+                return;
+            }
+
+            (state as any).startHidden = false;
+            setMainDockVisible(true, id);
+            window.show();
+
+            const minimizeWhenShown = (attempt = 0) => {
+                if (window.isDestroyed() || window.isMinimized()) {
+                    return;
+                }
+
+                try {
+                    window.minimize();
+                } catch (error) {
+                    // Ignore transient window manager errors.
+                }
+
+                if (attempt < 8) {
+                    setTimeout(() => minimizeWhenShown(attempt + 1), 80);
+                }
+            };
+
+            setTimeout(() => minimizeWhenShown(), 30);
             return;
         }
 

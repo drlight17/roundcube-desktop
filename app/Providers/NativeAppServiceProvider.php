@@ -38,6 +38,10 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         // the in-window toolbar and the tray menu.
         Menu::create();
 
+        // Apply close-to-tray first: the window needs to know whether startup
+        // hidden should hide to tray or just minimize.
+        app(\App\Services\Desktop\WindowPreferences::class)->apply();
+
         $startup = app(StartupPreferences::class);
         $startup->applyStartHiddenState();
         $startup->applyRunAtStartup();
@@ -74,7 +78,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         app(WindowPreferences::class)->apply();
 
         try {
-            \App\Models\Setting::set('window.hidden', $startup->startHidden() ? '1' : '0');
+            $startsInTray = $startup->startHidden() && app(\App\Services\Desktop\WindowPreferences::class)->closeToTray();
+            \App\Models\Setting::set('window.hidden', $startsInTray ? '1' : '0');
         } catch (Throwable) {
             // Database may not be ready during first boot.
         }

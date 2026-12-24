@@ -58,6 +58,7 @@ foreach ($sources as $name => $source) {
 
 patchNativeShortcutHandler($base);
 patchNativePhpRuntime($base);
+patchChildProcessQuitting($base);
 
 signDevelopmentElectron($base);
 
@@ -66,6 +67,48 @@ signDevelopmentElectron($base);
  * pending migrations on every launch so old config directories are upgraded
  * even when the application version did not change.
  */
+function patchChildProcessQuitting(string $base): void
+{
+    $files = [
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/childProcess.ts',
+        $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/childProcess.js',
+    ];
+
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+
+        $contents = (string) file_get_contents($file);
+
+        if (str_contains($contents, 'Application is quitting')) {
+            continue;
+        }
+
+        $updated = str_replace(
+            "    if (getProcess(alias) !== undefined) {
+        return state.processes[alias];
+    }
+",
+            "    if (state.quitting) {
+        return { pid: null, proc: null, settings, error: 'Application is quitting' };
+    }
+
+    if (getProcess(alias) !== undefined) {
+        return state.processes[alias];
+    }
+",
+            $contents,
+            $count,
+        );
+
+        if ($count > 0) {
+            file_put_contents($file, $updated);
+            echo 'Patched ' . basename($file) . " for shutdown process guard.\n";
+        }
+    }
+}
+
 function patchNativePhpRuntime(string $base): void
 {
     $files = [

@@ -24,10 +24,27 @@ class TrayManager
     public function __construct(
         protected TrayIcon $icons,
         protected UnreadPreferences $preferences,
+        protected ?WindowPreferences $windows = null,
     ) {}
+
+    protected function closeToTrayEnabled(): bool
+    {
+        try {
+            return ($this->windows ?? app(WindowPreferences::class))->closeToTray();
+        } catch (Throwable) {
+            return true;
+        }
+    }
 
     public function boot(int $unread): void
     {
+        if (!$this->closeToTrayEnabled()) {
+            $this->destroyMenuBar($unread);
+            self::$created = false;
+
+            return;
+        }
+
         if (self::$created) {
             $this->refresh($unread);
 
@@ -72,6 +89,24 @@ class TrayManager
         $this->applyBadge($showTray, $unread);
     }
 
+    protected function destroyMenuBar(int $unread = 0, ?bool $showTray = null): void
+    {
+        $showTray ??= $this->preferences->shows(UnreadPreferences::PLACE_TRAY);
+
+        try {
+            $hadTray = self::$created || Cache::has($this->runKey());
+
+            if ($hadTray) {
+                MenuBar::hide();
+                Cache::forget($this->runKey());
+            }
+        } catch (Throwable) {
+            // Menu bar or cache may be unavailable.
+        }
+
+        $this->applyBadge($showTray, $unread);
+    }
+
     protected function applyBadge(bool $showTray, int $unread): void
     {
         try {
@@ -85,6 +120,14 @@ class TrayManager
 
     public function refresh(int $unread): void
     {
+        if (!$this->closeToTrayEnabled()) {
+            $showTray = $this->preferences->shows(UnreadPreferences::PLACE_TRAY);
+            $this->destroyMenuBar($unread, $showTray);
+            self::$created = false;
+
+            return;
+        }
+
         if (!self::$created) {
             $this->boot($unread);
 

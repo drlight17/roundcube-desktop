@@ -54,6 +54,28 @@ router.post('/show', (req, res) => {
     state.activeMenuBar.showWindow();
 });
 
+router.post('/close', (req, res) => {
+    try {
+        if (state.activeMenuBar) {
+            state.activeMenuBar.tray.destroy();
+            (state as any).activeMenuBar = null;
+        }
+    } catch (error) {
+        // Tray may already be destroyed.
+    }
+
+    try {
+        if (state.tray) {
+            state.tray.destroy();
+            (state as any).tray = null;
+        }
+    } catch (error) {
+        // Tray may already be destroyed.
+    }
+
+    res.sendStatus(200);
+});
+
 router.post('/hide', (req, res) => {
     res.sendStatus(200);
 

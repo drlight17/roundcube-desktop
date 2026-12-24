@@ -238,7 +238,7 @@ router.post('/open', (req, res) => {
     }
     enable(window.webContents);
     window.on('show', () => {
-        if (state.startHidden && id === 'main') {
+        if (state.startHidden && id === 'main' && state.closeToTray !== false) {
             window.hide();
         }
     });
@@ -246,7 +246,7 @@ router.post('/open', (req, res) => {
         windowState === null || windowState === void 0 ? void 0 : windowState.manage(window);
     }
     if (id === 'main') {
-        setMainDockVisible(!state.startHidden, id);
+        setMainDockVisible(!state.startHidden || state.closeToTray === false, id);
     }
     if (state.startHidden && id === 'main') {
         window.hide();
@@ -327,6 +327,13 @@ router.post('/open', (req, res) => {
             window.hide();
             return;
         }
+        if (id === 'main' && state.closeToTray === false) {
+            if (state.windows[id]) {
+                delete state.windows[id];
+            }
+            app.quit();
+            return;
+        }
         if (state.windows[id]) {
             delete state.windows[id];
         }
@@ -363,7 +370,27 @@ router.post('/open', (req, res) => {
     }
     window.webContents.on('did-finish-load', () => {
         if (state.startHidden && id === 'main') {
-            window.hide();
+            if (state.closeToTray !== false) {
+                window.hide();
+                return;
+            }
+            state.startHidden = false;
+            setMainDockVisible(true, id);
+            window.show();
+            const minimizeWhenShown = (attempt = 0) => {
+                if (window.isDestroyed() || window.isMinimized()) {
+                    return;
+                }
+                try {
+                    window.minimize();
+                }
+                catch (error) {
+                }
+                if (attempt < 8) {
+                    setTimeout(() => minimizeWhenShown(attempt + 1), 80);
+                }
+            };
+            setTimeout(() => minimizeWhenShown(), 30);
             return;
         }
         if (state.startHidden) {

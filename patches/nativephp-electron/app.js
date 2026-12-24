@@ -25,7 +25,10 @@ function clearTaskbarBadge() {
     catch (error) {
     }
 }
-app.on('before-quit', clearTaskbarBadge);
+app.on('before-quit', () => {
+    state.quitting = true;
+    clearTaskbarBadge();
+});
 app.on('will-quit', clearTaskbarBadge);
 process.on('exit', clearTaskbarBadge);
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {

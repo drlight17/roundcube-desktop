@@ -21,7 +21,10 @@ function clearTaskbarBadge() {
 
 // Clear the Unity LauncherEntry / taskbar badge on exit so KDE does not keep a
 // stale unread counter after the app is closed or terminated.
-app.on('before-quit', clearTaskbarBadge);
+app.on('before-quit', () => {
+    (state as any).quitting = true;
+    clearTaskbarBadge();
+});
 app.on('will-quit', clearTaskbarBadge);
 process.on('exit', clearTaskbarBadge);
 
