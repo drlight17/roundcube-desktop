@@ -11,6 +11,7 @@ use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\AvatarPriority;
 use App\Services\Desktop\AvatarProgress;
 use App\Services\Desktop\ImapCacheProgress;
+use App\Services\Desktop\ImapCacheSync;
 use App\Services\Desktop\LdapCacheProgress;
 use App\Services\Desktop\ProviderIcon;
 use App\Services\Desktop\TabManager;
@@ -879,7 +880,7 @@ class ShellController extends Controller
         ]);
     }
 
-    public function status(Request $request, UnreadPreferences $preferences, ProviderIcon $icons)
+    public function status(Request $request, UnreadPreferences $preferences, ProviderIcon $icons, ImapCacheSync $imapCache)
     {
         $accounts = $this->accounts();
         $this->rememberAvatarPriority($request);
@@ -910,6 +911,7 @@ class ShellController extends Controller
                 'name' => $account->name,
                 'unread' => (int) $account->unread_count,
                 'icon_ready' => $icons->hasRemoteIcon($account),
+                'offline' => $imapCache->isOffline($account),
                 'last_poll_error' => $account->last_poll_error,
             ])->values(),
         ]);

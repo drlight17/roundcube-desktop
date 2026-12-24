@@ -234,6 +234,7 @@ $labels['mailimportdesc'] = 'You can upload mail using files in <a href="https:/
 $labels['mailimportzip'] = 'Multiple files can be compressed into zip archives.';
 
 $labels['quota'] = 'Disk usage';
+$labels['offline'] = 'Offline';
 $labels['unknown'] = 'unknown';
 $labels['unlimited'] = 'unlimited';
 $labels['quotatype'] = 'Quota type';

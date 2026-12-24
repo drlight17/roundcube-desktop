@@ -2041,10 +2041,18 @@ class rcmail extends rcube
             $pass = $this->decrypt($_SESSION['password']);
 
             if (!$storage->connect($host, $user, $pass, $port, $ssl)) {
+                if (method_exists($storage, 'set_offline_status')) {
+                    $storage->set_offline_status(true);
+                }
+
                 if (!empty($this->output)) {
                     $this->output->show_message('storageerror', 'error');
                 }
             } else {
+                if (method_exists($storage, 'set_offline_status')) {
+                    $storage->set_offline_status(false);
+                }
+
                 $this->set_storage_prop();
             }
         }

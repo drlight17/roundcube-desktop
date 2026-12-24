@@ -154,6 +154,7 @@
             const accountIconUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account.icon', ['account' => $a])]));
             const accountColors = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => app(\App\Services\Desktop\AccountColor::class)->display($a)]));
             let accountState = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => ['unread' => (int) $a->unread_count]]));
+            const accountOfflineStates = new Map();
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
                 closeMany: @json(__('app.tabs.close_many')),
@@ -3470,6 +3471,28 @@
                     total.hidden = !data.display.toolbar;
 
                     updateAccountSwitcher(data.accounts || [], data.display || {});
+
+                    (data.accounts || []).forEach((account) => {
+                        const id = String(account.id ?? '');
+
+                        if (!id) {
+                            return;
+                        }
+
+                        const offline = !!account.offline;
+
+                        if (accountOfflineStates.has(id) && accountOfflineStates.get(id) !== offline) {
+                            const frame = panels.get('account:' + id);
+
+                            try {
+                                frame?.contentWindow?.postMessage({ type: 'desktop-refresh-quota' }, '*');
+                            } catch (error) {
+                                // Cross-origin or detached frame.
+                            }
+                        }
+
+                        accountOfflineStates.set(id, offline);
+                    });
 
                     activeFrame()?.contentWindow?.postMessage({
                         type: 'desktop-accounts',

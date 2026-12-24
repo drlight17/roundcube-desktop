@@ -201,6 +201,7 @@ $labels['importmessages'] = 'Импорт сообщений';
 $labels['mailimportdesc'] = 'Вы можете загрузить почту используя файлы в формате <a href="https://en.wikipedia.org/wiki/Email#Message_format">MIME</a> или <a href="https://en.wikipedia.org/wiki/Mbox">Mbox</a>.';
 $labels['mailimportzip'] = 'Несколько файлов могут быть сжаты в zip-архивы.';
 $labels['quota'] = 'Квота';
+$labels['offline'] = 'Нет сети';
 $labels['unknown'] = 'неизвестно';
 $labels['unlimited'] = 'без ограничений';
 $labels['quotatype'] = 'Тип квоты';

@@ -98,13 +98,17 @@ class ImapCacheSync
      * Quick TLS/TCP reachability probe so the worker never asks the Roundcube
      * GUI server to wait on an unreachable IMAP host.
      */
-    protected function isReachable(Account $account): bool
+    protected function isReachable(Account $account, bool $writeStatus = true): bool
     {
         $host = trim((string) $account->imap_host);
         $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $host) ?? $host;
         $host = preg_replace('#:\d+$#', '', $host) ?? $host;
 
         if ($host === '') {
+            if ($writeStatus) {
+                $this->writeOfflineStatus($account, true);
+            }
+
             return false;
         }
 
@@ -117,17 +121,153 @@ class ImapCacheSync
         ]);
 
         try {
-            $socket = @stream_socket_client($uri, $errno, $errstr, 1.0, STREAM_CLIENT_CONNECT, $context);
+            $socket = @stream_socket_client($uri, $errno, $errstr, 0.8, STREAM_CLIENT_CONNECT, $context);
 
             if (!$socket) {
+                if ($writeStatus) {
+                    $this->writeOfflineStatus($account, true);
+                }
+
                 return false;
             }
 
             fclose($socket);
 
+            if ($writeStatus) {
+                $this->writeOfflineStatus($account, false);
+            }
+
             return true;
         } catch (Throwable) {
+            if ($writeStatus) {
+                $this->writeOfflineStatus($account, true);
+            }
+
             return false;
+        }
+    }
+
+    public function isOffline(Account $account): bool
+    {
+        try {
+            $file = $this->paths->accountTempDir($account) . DIRECTORY_SEPARATOR . 'offline-status.json';
+
+            if (!is_file($file)) {
+                return false;
+            }
+
+            $data = json_decode((string) @file_get_contents($file), true);
+
+            return !empty($data['offline']);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    protected function writeOfflineStatus(Account $account, bool $offline): void
+    {
+        try {
+            $temp = $this->paths->accountTempDir($account);
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($temp, 0700, true);
+            @file_put_contents($temp . DIRECTORY_SEPARATOR . 'offline-status.json', json_encode([
+                'offline' => $offline,
+                'updated_at' => time(),
+            ]), LOCK_EX);
+        } catch (Throwable) {
+            // Status is best effort.
+        }
+    }
+
+    /**
+     * Probe all active accounts and return the ids that just came back online.
+     *
+     * @return array<int, int>
+     */
+    public function probeAll(): array
+    {
+        $online = [];
+
+        foreach (Account::query()->active()->get() as $account) {
+            $wasOffline = $this->isOffline($account);
+
+            if (!$this->isReachable($account, false)) {
+                $this->writeOfflineStatus($account, true);
+
+                continue;
+            }
+
+            if ($wasOffline) {
+                $online[] = (int) $account->getKey();
+            } else {
+                $this->writeOfflineStatus($account, false);
+            }
+        }
+
+        return $online;
+    }
+
+    public function markOnline(int $accountId): void
+    {
+        $account = Account::query()->find($accountId);
+
+        if ($account) {
+            $this->writeOfflineStatus($account, false);
+        }
+    }
+
+    /**
+     * Refresh folders and quota for one account without caching message bodies,
+     * so the quota widget updates as soon as the server becomes reachable.
+     */
+    public function refreshFolders(int $accountId): void
+    {
+        $account = Account::query()->active()->find($accountId);
+
+        if (!$account) {
+            return;
+        }
+
+        if (!$this->isReachable($account, false)) {
+            return;
+        }
+
+        try {
+            $this->fetchFolders($account);
+        } finally {
+            try {
+                app(\App\Services\Roundcube\RoundcubeServer::class)->stopCache($account);
+            } catch (Throwable) {
+                // Best effort cleanup.
+            }
+        }
+    }
+
+    /**
+     * @return array<int, string>|null
+     */
+    protected function fetchFolders(Account $account): ?array
+    {
+        try {
+            $url = $this->roundcube->cacheUrl($account, [
+                '_task' => 'mail',
+                '_action' => 'plugin.desktop_auth.cache_sync',
+                '_mode' => 'folders',
+            ]);
+            $response = Http::timeout(45)->get($url);
+
+            if (!$response->successful()) {
+                return null;
+            }
+
+            $data = $response->json();
+
+            if (empty($data['ok']) || !is_array($data['folders'] ?? null)) {
+                return null;
+            }
+
+            return $data['folders'];
+        } catch (Throwable) {
+            return null;
         }
     }
 
@@ -174,41 +314,26 @@ class ImapCacheSync
         $tasks = [];
 
         foreach ($accounts as $account) {
-            if (!$this->isReachable($account)) {
+            if (!$this->isReachable($account, false)) {
                 continue;
             }
 
-            try {
-                $url = $this->roundcube->cacheUrl($account, [
-                    '_task' => 'mail',
-                    '_action' => 'plugin.desktop_auth.cache_sync',
-                    '_mode' => 'folders',
-                ]);
-                $response = Http::timeout(45)->get($url);
+            $folders = $this->fetchFolders($account);
 
-                if (!$response->successful()) {
+            if ($folders === null) {
+                continue;
+            }
+
+            foreach ($folders as $folder) {
+                if (!is_string($folder) || $folder === '') {
                     continue;
                 }
 
-                $data = $response->json();
-
-                if (empty($data['ok']) || !is_array($data['folders'] ?? null)) {
+                if ($onlyFolder !== null && $onlyFolder !== '' && $folder !== $onlyFolder) {
                     continue;
                 }
 
-                foreach ($data['folders'] as $folder) {
-                    if (!is_string($folder) || $folder === '') {
-                        continue;
-                    }
-
-                    if ($onlyFolder !== null && $onlyFolder !== '' && $folder !== $onlyFolder) {
-                        continue;
-                    }
-
-                    $tasks[] = ['account' => $account, 'folder' => $folder];
-                }
-            } catch (\Throwable) {
-                // Skip unavailable account.
+                $tasks[] = ['account' => $account, 'folder' => $folder];
             }
         }
 
@@ -236,7 +361,7 @@ class ImapCacheSync
                     break;
                 }
 
-                if (!$this->isReachable($account)) {
+                if (!$this->isReachable($account, false)) {
                     break;
                 }
 

@@ -2683,6 +2683,20 @@ function desktopMessageDeleted(uid) {
     }, true);
 
     window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-refresh-quota') {
+            return;
+        }
+
+        try {
+            if (typeof rcmail.refresh === 'function') {
+                rcmail.refresh();
+            }
+        } catch (error) {
+            // The mailbox is not ready to refresh right now.
+        }
+    });
+
+    window.addEventListener('message', (event) => {
         if (event.source !== window.parent || event.data?.type !== 'desktop-refresh-mailbox') {
             return;
         }

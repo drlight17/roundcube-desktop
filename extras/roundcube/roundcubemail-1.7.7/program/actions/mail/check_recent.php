@@ -101,6 +101,10 @@ class rcmail_action_mail_check_recent extends rcmail_action_mail_index
 
             self::send_unread_count($mbox_name, true, null, (!$is_current && ($status & 1)) ? 'recent' : '');
 
+            if ($is_current && !empty($_POST['_quota'])) {
+                $rcmail->output->command('set_quota', self::quota_content(null, $mbox_name));
+            }
+
             if ($status && $is_current) {
                 // refresh saved search set
                 if (!empty($search_request) && isset($_SESSION['search'])) {
@@ -109,10 +113,6 @@ class rcmail_action_mail_check_recent extends rcmail_action_mail_index
                     if (!empty($_SESSION['search'][1]->multi)) {
                         $mbox_name = '';
                     }
-                }
-
-                if (!empty($_POST['_quota'])) {
-                    $rcmail->output->command('set_quota', self::quota_content(null, $mbox_name));
                 }
 
                 $rcmail->output->set_env('exists', $rcmail->storage->count($mbox_name, 'EXISTS', true));

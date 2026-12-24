@@ -185,14 +185,33 @@ abstract class rcmail_action
         $rcmail = rcmail::get_instance();
         $quota = $rcmail->storage->get_quota($folder);
         $quota = $rcmail->plugins->exec_hook('quota', $quota ?: []);
+        $offline = method_exists($rcmail->storage, 'is_offline_cached')
+            ? $rcmail->storage->is_offline_cached()
+            : false;
+        $offline_text = $rcmail->gettext('offline');
 
         if (empty($quota['total']) || $quota['total'] <= 0) {
-            return [];
+            if (!$offline) {
+                return [];
+            }
+
+            return [
+                'total' => 0,
+                'used' => 0,
+                'percent' => 0,
+                'type' => $_SESSION['quota_display'] ?? '',
+                'folder' => $folder !== null && $folder !== '' ? $folder : 'INBOX',
+                'offline' => true,
+                'offline_text' => $offline_text,
+                'title' => $offline_text,
+            ];
         }
 
         $quota_result = $quota;
         $quota_result['type'] = $_SESSION['quota_display'] ?? '';
         $quota_result['folder'] = $folder !== null && $folder !== '' ? $folder : 'INBOX';
+        $quota_result['offline'] = $offline;
+        $quota_result['offline_text'] = $offline_text;
 
         if (!isset($quota['percent'])) {
             $quota_result['percent'] = min(100, round(($quota['used'] / max(1, $quota['total'])) * 100));

@@ -27,7 +27,7 @@
 			class="treelist listing folderlist iconized" role="listbox" data-list="subscription_list" data-label-msg="listempty" />
 	</div>
 	<div class="footer small">
-		<roundcube:if condition="env:quota" />
+		<roundcube:if condition="env:quota || config:desktop_auth" />
 			<div id="quotadisplay" class="quota-widget hidden">
 				<span class="voice"><roundcube:label name="quota"></span>
 				<roundcube:object name="quotaDisplay" class="count" display="text" />

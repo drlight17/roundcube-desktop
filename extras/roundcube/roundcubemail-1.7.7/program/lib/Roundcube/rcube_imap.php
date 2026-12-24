@@ -237,13 +237,17 @@ class rcube_imap extends rcube_storage
                 return false;
             }
 
-            return $this->connect(
+            $connected = $this->connect(
                 $this->options['host'],
                 $this->options['user'],
                 $this->options['password'],
                 $this->options['port'],
                 $this->options['ssl']
             );
+
+            $this->set_offline_status(!$connected);
+
+            return $connected;
         }
 
         return $this->is_connected();
@@ -398,7 +402,7 @@ class rcube_imap extends rcube_storage
         $sess_key = "STORAGE_{$cap}";
 
         if (!isset($_SESSION[$sess_key])) {
-            if ($cap == 'QUOTA' && $this->offlineQuotaCacheGet() !== null) {
+            if ($cap == 'QUOTA' && ($this->offlineQuotaCacheGet() !== null || $this->is_offline_cached())) {
                 return true;
             }
 
@@ -3368,7 +3372,7 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function get_quota($folder = null)
     {
-        if ($this->check_connection() && $this->get_capability('QUOTA')) {
+        if (!$this->is_offline_cached() && $this->check_connection() && $this->get_capability('QUOTA')) {
             $quota = $this->conn->getQuota($folder);
 
             if ($quota !== false) {
@@ -3381,6 +3385,41 @@ class rcube_imap extends rcube_storage
         $cached = $this->offlineQuotaCacheGet();
 
         return $cached ?? false;
+    }
+
+    public function set_offline_status(bool $offline): void
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return;
+        }
+
+        if (!is_dir($temp)) {
+            @mkdir($temp, 0700, true);
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-status.json';
+        @file_put_contents($file, json_encode(['offline' => $offline, 'updated_at' => time()]), LOCK_EX);
+    }
+
+    public function is_offline_cached(): bool
+    {
+        $temp = (string) rcube::get_instance()->config->get('temp_dir');
+
+        if ($temp === '') {
+            return false;
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-status.json';
+
+        if (!is_file($file)) {
+            return false;
+        }
+
+        $data = json_decode((string) @file_get_contents($file), true);
+
+        return !empty($data['offline']);
     }
 
     protected function offlineQuotaCachePath(): ?string

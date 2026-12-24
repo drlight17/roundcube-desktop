@@ -8956,11 +8956,15 @@ function rcube_webmail() {
 
     // replace content of quota display
     this.set_quota = function (content) {
-        if (!content || !content.total) {
+        if (!content || (!content.total && !content.offline)) {
             return;
         }
         if (this.gui_objects.quotadisplay && content.type == 'text') {
-            $(this.gui_objects.quotadisplay).text((content.percent || 0) + '%').attr('title', content.title || '');
+            var quotaText = content.total ? (content.percent || 0) + '%' : '';
+            if (content.offline) {
+                quotaText = (quotaText ? quotaText + ' ' : '') + (content.offline_text || 'Offline');
+            }
+            $(this.gui_objects.quotadisplay).text(quotaText).attr('title', content.title || '');
         }
 
         this.triggerEvent('setquota', content);

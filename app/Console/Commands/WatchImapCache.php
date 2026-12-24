@@ -15,6 +15,7 @@ class WatchImapCache extends Command
     public function handle(ImapCacheSync $sync): int
     {
         $lastRun = 0;
+        $lastProbe = 0;
         $lastSignature = null;
         $forcedInterval = max(0, (int) $this->option('interval'));
 
@@ -22,6 +23,23 @@ class WatchImapCache extends Command
             $sleep = 2;
 
             try {
+                if (time() - $lastProbe >= 5) {
+                    $online = $sync->probeAll();
+                    $lastProbe = time();
+
+                    if ($online !== []) {
+                        foreach ($online as $accountId) {
+                            try {
+                                $sync->refreshFolders($accountId);
+                            } finally {
+                                $sync->markOnline($accountId);
+                            }
+                        }
+
+                        $lastSignature = null;
+                    }
+                }
+
                 $force = $sync->consumeForceRequest();
 
                 if ($force !== null) {

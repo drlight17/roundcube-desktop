@@ -309,6 +309,26 @@ fieldset.image-attachment {
             background-color: @color-quota-value-warning;
         }
     }
+
+    &.offline {
+        color: @color-error;
+        font-weight: 600;
+        animation: quota-offline-blink 1.6s ease-in-out infinite;
+
+        .count {
+            font-weight: 700;
+        }
+    }
+}
+
+@keyframes quota-offline-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: .35;
+    }
 }
 
 .image-tools {
