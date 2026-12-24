@@ -86,13 +86,13 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 
         try {
             // Keep unread counts and tray badges current between UI refreshes.
-            ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true);
+            ChildProcess::artisan(['mail:watch', '--interval=5'], 'mail-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
             // Drain avatar cache markers independently of slow IMAP polls.
-            ChildProcess::artisan(['avatars:watch', '--interval=2'], 'avatars-watch', persistent: true);
+            ChildProcess::artisan(['avatars:watch', '--interval=2'], 'avatars-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
             // Keep LDAP address book snapshots fresh without blocking Roundcube.
-            ChildProcess::artisan(['ldap:watch'], 'ldap-watch', persistent: true);
+            ChildProcess::artisan(['ldap:watch'], 'ldap-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
             // Check GitHub releases after startup and once an hour afterwards.
-            ChildProcess::artisan(['updates:watch'], 'updates-watch', persistent: true);
+            ChildProcess::artisan(['updates:watch'], 'updates-watch', persistent: true, iniSettings: ['max_execution_time' => '0']);
         } catch (Throwable $e) {
             report($e);
         }

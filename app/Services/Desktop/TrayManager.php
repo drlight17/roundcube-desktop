@@ -2,6 +2,7 @@
 
 namespace App\Services\Desktop;
 
+use App\Events\Desktop\CheckAccount;
 use App\Events\Desktop\OpenAbout;
 use App\Events\Desktop\OpenSettings;
 use App\Events\Desktop\ClearLatestNotifications;
@@ -173,9 +174,14 @@ class TrayManager
 
             foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
                 $suffix = $showAccountCounts && $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '';
-                $accounts[] = Menu::label($account->name . $suffix)
-                    ->id('account:' . $account->getKey())
-                    ->event(SwitchAccount::class);
+                $accounts[] = Menu::make(
+                    Menu::label(__('app.tray.open_account'))
+                        ->id('account:' . $account->getKey())
+                        ->event(SwitchAccount::class),
+                    Menu::label(__('app.tray.check_account'))
+                        ->id('check-account:' . $account->getKey())
+                        ->event(CheckAccount::class),
+                )->label($account->name . $suffix);
             }
         } catch (Throwable) {
             // The database may not be ready during the very first boot.

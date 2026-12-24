@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
 use App\Models\WindowTab;
@@ -799,6 +800,41 @@ class ShellController extends Controller
         $notifier->test($account, $data);
 
         return response()->noContent();
+    }
+
+    public function checkAccount(Account $account)
+    {
+        try {
+            app(\App\Services\Mail\MailActivityLog::class)->log('check.now', [
+                'source' => 'ui-account',
+                'account_id' => (int) $account->getKey(),
+            ]);
+        } catch (Throwable) {
+            // Logging is best effort.
+        }
+
+        PollAccountsJob::dispatch($account->getKey());
+
+        return response()->json([
+            'ok' => true,
+            'message' => __('app.flash.mail_check_queued_account', ['account' => $account->name]),
+        ]);
+    }
+
+    public function checkAllMail()
+    {
+        try {
+            app(\App\Services\Mail\MailActivityLog::class)->log('check.now', ['source' => 'ui']);
+        } catch (Throwable) {
+            // Logging is best effort.
+        }
+
+        PollAccountsJob::dispatch();
+
+        return response()->json([
+            'ok' => true,
+            'message' => __('app.flash.mail_check_queued'),
+        ]);
     }
 
     /**

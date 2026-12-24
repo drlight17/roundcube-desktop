@@ -59,6 +59,7 @@ foreach ($sources as $name => $source) {
 patchNativeShortcutHandler($base);
 patchNativePhpRuntime($base);
 patchChildProcessQuitting($base);
+patchNativeQueueWorker($base);
 
 signDevelopmentElectron($base);
 
@@ -67,6 +68,36 @@ signDevelopmentElectron($base);
  * pending migrations on every launch so old config directories are upgraded
  * even when the application version did not change.
  */
+function patchNativeQueueWorker(string $base): void
+{
+    $file = $base . '/vendor/nativephp/desktop/src/QueueWorker.php';
+
+    if (!is_file($file)) {
+        return;
+    }
+
+    $contents = (string) file_get_contents($file);
+
+    if (str_contains($contents, "'max_execution_time'")) {
+        return;
+    }
+
+    $updated = str_replace(
+        "                'memory_limit' => \"{\$config->memoryLimit}M\",
+",
+        "                'memory_limit' => \"{\$config->memoryLimit}M\",
+                'max_execution_time' => '0',
+",
+        $contents,
+        $count,
+    );
+
+    if ($count > 0) {
+        file_put_contents($file, $updated);
+        echo "Patched QueueWorker.php for unlimited queue execution time.\n";
+    }
+}
+
 function patchChildProcessQuitting(string $base): void
 {
     $files = [

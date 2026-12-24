@@ -22,23 +22,23 @@ class PollAccounts extends Command
             'silent' => (bool) $this->option('silent'),
         ]);
 
-        $lock = new MailPollLock();
+        $accountId = $this->option('account');
 
-        if (!$lock->acquire(max(0, (int) $this->option('wait')))) {
-            $activity->log('command.poll.lock_busy');
-            $this->components->warn('Another mail poll is already running.');
+        $accounts = $accountId
+            ? Account::query()->whereKey($accountId)->get()
+            : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
 
-            return self::SUCCESS;
-        }
+        foreach ($accounts as $account) {
+            $lock = new MailPollLock('account-' . $account->getKey());
 
-        try {
-            $accountId = $this->option('account');
+            if (!$lock->acquire(max(0, (int) $this->option('wait')))) {
+                $activity->log('command.poll.lock_busy', ['account_id' => (int) $account->getKey()]);
+                $this->components->warn("[{$account->name}] Another mail poll is already running.");
 
-            $accounts = $accountId
-                ? Account::query()->whereKey($accountId)->get()
-                : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
+                continue;
+            }
 
-            foreach ($accounts as $account) {
+            try {
                 $result = $poller->poll($account, !$this->option('silent'));
 
                 if ($result['error']) {
@@ -46,9 +46,9 @@ class PollAccounts extends Command
                 } else {
                     $this->components->info("[{$account->name}] unread: {$result['unread']}, new: {$result['new']}, notified: {$result['notified']}");
                 }
+            } finally {
+                $lock->release();
             }
-        } finally {
-            $lock->release();
         }
 
         return self::SUCCESS;

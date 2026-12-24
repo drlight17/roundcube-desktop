@@ -16,47 +16,84 @@ use Throwable;
 class MailPollRunner
 {
     /**
-     * @return array{account: int, exit: ?int, timeout: bool, output: string, error: ?string}
+     * @param  array<int, string>  $command
      */
-    public function pollAccount(Account $account, bool $silent = false, int $timeout = 45): array
+    protected function commandFor(Account $account, bool $silent = false): array
     {
         $command = [
             PHP_BINARY,
             base_path('artisan'),
             'mail:poll',
             '--account=' . $account->getKey(),
-            '--wait=35',
+            '--wait=25',
         ];
 
         if ($silent) {
             $command[] = '--silent';
         }
 
-        $process = new Process($command, base_path(), null, null, null);
-        $process->setTimeout(max(5, $timeout));
+        return $command;
+    }
+
+    /**
+     * Start one account poll without waiting for it to finish.
+     *
+     * @return array{process: Process, started: float, account: Account}
+     */
+    public function startAccount(Account $account, bool $silent = false): array
+    {
+        $process = new Process($this->commandFor($account, $silent), base_path());
+        $process->disableOutput();
+        $process->setTimeout(null);
+        $process->start();
+
+        return [
+            'process' => $process,
+            'started' => microtime(true),
+            'account' => $account,
+        ];
+    }
+
+    /**
+     * Check a running account poll; returns a result when finished/timed out, null while still running.
+     *
+     * @param  array{process: Process, started: float, account: Account}  $job
+     * @return array{account: int, exit: ?int, timeout: bool, output: string, error: ?string}|null
+     */
+    public function reapAccount(array $job, int $timeout = 45): ?array
+    {
+        $process = $job['process'];
+        $account = $job['account'];
 
         try {
-            $process->run();
-            $output = trim($process->getOutput() . "\n" . $process->getErrorOutput());
+            if ($process->isRunning()) {
+                if (microtime(true) - (float) $job['started'] <= max(5, $timeout)) {
+                    return null;
+                }
+
+                $this->killProcess($process);
+
+                return [
+                    'account' => (int) $account->getKey(),
+                    'exit' => null,
+                    'timeout' => true,
+                    'output' => '',
+                    'error' => 'IMAP poll timed out after ' . max(5, $timeout) . 's',
+                ];
+            }
+
+            $process->wait();
 
             return [
                 'account' => (int) $account->getKey(),
                 'exit' => $process->getExitCode(),
                 'timeout' => false,
-                'output' => $output,
-                'error' => $process->isSuccessful() ? null : ($output !== '' ? $output : 'mail:poll exited with '.$process->getExitCode()),
-            ];
-        } catch (ProcessTimedOutException $e) {
-            $process->stop(0);
-
-            return [
-                'account' => (int) $account->getKey(),
-                'exit' => null,
-                'timeout' => true,
                 'output' => '',
-                'error' => 'IMAP poll timed out after ' . max(5, $timeout) . 's',
+                'error' => $process->isSuccessful() ? null : 'mail:poll exited with ' . $process->getExitCode(),
             ];
         } catch (Throwable $e) {
+            $this->killProcess($process);
+
             return [
                 'account' => (int) $account->getKey(),
                 'exit' => null,
@@ -64,6 +101,93 @@ class MailPollRunner
                 'output' => '',
                 'error' => $e->getMessage(),
             ];
+        }
+    }
+
+    /**
+     * Poll all given accounts concurrently.
+     *
+     * @param  iterable<Account>  $accounts
+     * @return array<int, array{account: int, exit: ?int, timeout: bool, output: string, error: ?string}>
+     */
+    public function pollAccounts(iterable $accounts, bool $silent = false, int $timeout = 45): array
+    {
+        $jobs = [];
+        $results = [];
+
+        foreach ($accounts as $account) {
+            try {
+                $jobs[$account->getKey()] = $this->startAccount($account, $silent);
+            } catch (Throwable $e) {
+                $results[$account->getKey()] = [
+                    'account' => (int) $account->getKey(),
+                    'exit' => null,
+                    'timeout' => false,
+                    'output' => '',
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        while ($jobs !== []) {
+            foreach ($jobs as $id => $job) {
+                $result = $this->reapAccount($job, $timeout);
+
+                if ($result !== null) {
+                    $results[$id] = $result;
+                    unset($jobs[$id]);
+                }
+            }
+
+            if ($jobs !== []) {
+                usleep(100000);
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * @return array{account: int, exit: ?int, timeout: bool, output: string, error: ?string}
+     */
+    public function pollAccount(Account $account, bool $silent = false, int $timeout = 45): array
+    {
+        $job = $this->startAccount($account, $silent);
+        $deadline = microtime(true) + max(5, $timeout) + 5;
+
+        while (microtime(true) < $deadline) {
+            $result = $this->reapAccount($job, $timeout);
+
+            if ($result !== null) {
+                return $result;
+            }
+
+            usleep(100000);
+        }
+
+        $this->killProcess($job['process']);
+
+        return [
+            'account' => (int) $account->getKey(),
+            'exit' => null,
+            'timeout' => true,
+            'output' => '',
+            'error' => 'IMAP poll timed out after ' . max(5, $timeout) . 's',
+        ];
+    }
+
+    protected function killProcess(Process $process): void
+    {
+        try {
+            if ($process->isRunning()) {
+                $process->stop(0);
+
+                if ($process->isRunning()) {
+                    $process->signal(9);
+                }
+            }
+        } catch (Throwable) {
+            // Process already exited.
         }
     }
 }

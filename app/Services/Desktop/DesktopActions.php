@@ -291,6 +291,28 @@ class DesktopActions
      * "check now" actions. The poll is queued so IMAP round-trips never run on
      * the tray/menu event path, which must stay responsive.
      */
+    public function checkAccountMailNow(int $accountId): void
+    {
+        if (!Account::query()->whereKey($accountId)->exists()) {
+            return;
+        }
+
+        app(\App\Services\Mail\MailActivityLog::class)->log('check.now', [
+            'source' => 'tray-account',
+            'account_id' => $accountId,
+        ]);
+
+        try {
+            PollAccountsJob::dispatch($accountId);
+        } catch (Throwable $e) {
+            app(\App\Services\Mail\MailActivityLog::class)->log('check.failed', [
+                'account_id' => $accountId,
+                'error' => $e->getMessage(),
+            ]);
+            report($e);
+        }
+    }
+
     public function checkMailNow(): void
     {
         app(\App\Services\Mail\MailActivityLog::class)->log('check.now', ['source' => 'tray']);

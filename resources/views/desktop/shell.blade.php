@@ -63,7 +63,14 @@
                 </nav>
 
 
-                <span class="pill" id="unread-total" @if (! $showToolbarCounter) hidden @endif>{{ __('app.unread', ['count' => $unreadTotal]) }}</span>
+                <button
+                    type="button"
+                    class="pill"
+                    id="unread-total"
+                    data-check-url="{{ route('desktop.check_all') }}"
+                    style="cursor:pointer; border:0; font-family:inherit"
+                    @if (! $showToolbarCounter) hidden @endif
+                >{{ __('app.unread', ['count' => $unreadTotal]) }}</button>
 
                 <span class="zoom-controls">
                     <button type="button" class="btn small ghost" data-zoom="out" aria-label="{{ __('app.zoom_out') }}" title="{{ __('app.zoom_out') }}">−</button>
@@ -3469,6 +3476,36 @@
             if (activePanelKey.startsWith('account:')) {
                 requestUnreadRecount(activePanelKey.slice('account:'.length));
             }
+
+            document.getElementById('unread-total')?.addEventListener('click', (event) => {
+                const button = event.currentTarget;
+                event.preventDefault();
+                event.stopPropagation();
+
+                window.DesktopActionDropdown?.open(button, [{
+                    label: @json(__('app.check_new_email')),
+                    onClick: async () => {
+                        try {
+                            const response = await fetch(button.dataset.checkUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'X-CSRF-TOKEN': csrf,
+                                    'Accept': 'application/json',
+                                },
+                            });
+                            const data = await response.json().catch(() => null);
+
+                            if (response.ok && data?.ok) {
+                                window.AppNotify?.(data.message || @json(__('app.flash.mail_check_queued')), 'success');
+                            } else {
+                                window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                            }
+                        } catch (error) {
+                            window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                        }
+                    },
+                }]);
+            });
 
             refreshStatus();
             setInterval(refreshStatus, 2000);

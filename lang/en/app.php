@@ -212,6 +212,7 @@ return [
         'avatars_cache_failed' => 'Could not clear the avatar cache.',
         'open_log_failed' => 'Could not open the log file: :error',
         'mail_check_queued' => 'Mail check queued.',
+        'mail_check_queued_account' => 'Checking :account for new mail…',
     ],
 
     'validation' => [
@@ -504,12 +505,15 @@ return [
         'open_settings' => 'Open settings',
     ],
 
+    'check_new_email' => 'Check new email',
     'tray' => [
         'show_hide' => 'Show / Hide Roundcube Desktop',
         'accounts' => 'Accounts',
         'no_accounts' => 'No accounts configured',
         'add_account' => 'Add account…',
         'check_now' => 'Check mail now',
+        'open_account' => 'Open account',
+        'check_account' => 'Check new email',
         'latest' => 'Latest notifications',
         'latest_empty' => 'No notifications yet',
         'latest_clear' => 'Clear notifications',

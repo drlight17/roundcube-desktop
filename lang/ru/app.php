@@ -212,6 +212,7 @@ return [
         'avatars_cache_failed' => 'Не удалось очистить кэш аватаров.',
         'open_log_failed' => 'Не удалось открыть файл лога: :error',
         'mail_check_queued' => 'Проверка почты поставлена в очередь.',
+        'mail_check_queued_account' => 'Проверка почты: :account…',
     ],
 
     'validation' => [
@@ -504,12 +505,15 @@ return [
         'open_settings' => 'Открыть настройки',
     ],
 
+    'check_new_email' => 'Проверить новую почту',
     'tray' => [
         'show_hide' => 'Показать / скрыть Roundcube Desktop',
         'accounts' => 'Аккаунты',
         'no_accounts' => 'Аккаунты не настроены',
         'add_account' => 'Добавить аккаунт…',
         'check_now' => 'Проверить почту сейчас',
+        'open_account' => 'Открыть аккаунт',
+        'check_account' => 'Проверить новую почту',
         'latest' => 'Последние уведомления',
         'latest_empty' => 'Уведомлений пока нет',
         'latest_clear' => 'Очистить уведомления',

@@ -39,12 +39,16 @@ class PollAccountsJob implements ShouldQueue
             'silent' => $this->silent,
         ]);
 
-        foreach ($accounts as $account) {
-            $result = $runner->pollAccount($account, $this->silent, 75);
+        if ($accounts->count() === 1) {
+            $results = [$runner->pollAccount($accounts->first(), $this->silent, 75)];
+        } else {
+            $results = array_values($runner->pollAccounts($accounts, $this->silent, 75));
+        }
 
+        foreach ($results as $result) {
             if (!empty($result['error'])) {
                 $activity->log('job.account_error', [
-                    'account_id' => (int) $account->getKey(),
+                    'account_id' => (int) ($result['account'] ?? 0),
                     'error' => $result['error'],
                 ]);
             }

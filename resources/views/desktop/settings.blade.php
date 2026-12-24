@@ -47,11 +47,21 @@
                             >{{ $account->last_poll_error ? __('app.settings_page.last_check') . ' ' . $account->last_poll_error : '' }}</div>
                         </div>
 
-                        <span
-                            class="pill unread-pill"
-                            data-account-id="{{ $account->getKey() }}"
-                            @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
-                        >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</span>
+                        <details class="unread-actions">
+                            <summary
+                                class="pill unread-pill"
+                                data-unread-pill
+                                data-account-id="{{ $account->getKey() }}"
+                                style="cursor:pointer; border:0; font-family:inherit"
+                                @if (! in_array('settings', $unreadDisplays, true)) hidden @endif
+                            >{{ __('app.unread', ['count' => (int) $account->unread_count]) }}</summary>
+                            <div class="unread-actions-menu">
+                                <button
+                                    type="button"
+                                    data-check-account-url="{{ route('desktop.account.check', ['account' => $account]) }}"
+                                >{{ __('app.check_new_email') }}</button>
+                            </div>
+                        </details>
 
                         <form method="POST" action="{{ route('desktop.accounts.exclude_unread', ['account' => $account]) }}" class="account-exclude" data-autosave>
                             @csrf
@@ -382,6 +392,37 @@
                 }
             });
 
+            document.addEventListener('click', async (event) => {
+                const button = event.target.closest?.('[data-check-account-url]');
+
+                if (!button) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                button.closest('details')?.removeAttribute('open');
+
+                try {
+                    const response = await fetch(button.dataset.checkAccountUrl, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                        },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (response.ok && data?.ok) {
+                        window.AppNotify?.(data.message || @json(__('app.flash.mail_check_queued')), 'success');
+                    } else {
+                        window.AppNotify?.(@json(__('app.settings_page.update_check_failed')), 'error');
+                    }
+                } catch (error) {
+                    window.AppNotify?.(@json(__('app.settings_page.update_check_failed')), 'error');
+                }
+            });
+
             const refreshUnread = async () => {
                 try {
                     const response = await fetch('{{ route('desktop.status') }}', {
@@ -489,6 +530,12 @@
             .list-item.account-sortable .account-exclude { min-width: 0; max-width: 100%; }
             .list-item.account-sortable .account-exclude .check { margin: 0; white-space: normal; }
             .list-item.account-sortable form { margin: 0; }
+            .unread-actions { position: relative; display: inline-flex; }
+            .unread-actions summary { list-style: none; }
+            .unread-actions summary::-webkit-details-marker { display: none; }
+            .unread-actions-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10040; min-width: 190px; padding: 6px; background: var(--panel, #1f2937); color: var(--text, #f3f4f6); border: 1px solid var(--border, #374151); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); }
+            .unread-actions-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+            .unread-actions-menu button:hover { background: rgba(127, 127, 127, .18); }
             @media (max-width: 900px) {
                 .list-item.account-sortable .grow { flex-basis: 100%; order: 3; }
                 .list-item.account-sortable .unread-pill { order: 2; margin-left: auto; }

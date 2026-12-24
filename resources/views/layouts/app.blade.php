@@ -2054,5 +2054,100 @@
             }).catch(() => {});
         })();
     </script>
+    <style>
+        .desktop-action-dropdown { position: fixed; z-index: 10050; min-width: 190px; padding: 6px; background: var(--panel, #1f2937); color: var(--text, #f3f4f6); border: 1px solid var(--border, #374151); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); }
+        .desktop-action-dropdown button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .desktop-action-dropdown button:hover { background: rgba(127, 127, 127, .18); }
+    </style>
+    <script>
+        window.DesktopActionDropdown = (() => {
+            let current = null;
+
+            const close = () => {
+                if (!current) {
+                    return;
+                }
+
+                current.menu.remove();
+                current.cleanup();
+                current = null;
+            };
+
+            const open = (anchor, items) => {
+                close();
+
+                const menu = document.createElement('div');
+                menu.className = 'desktop-action-dropdown';
+                menu.setAttribute('role', 'menu');
+
+                (items || []).forEach((item) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.setAttribute('role', 'menuitem');
+                    button.textContent = String(item.label || '');
+                    button.addEventListener('click', async (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        close();
+
+                        try {
+                            await item.onClick?.();
+                        } catch (error) {
+                            // Action errors are reported by the handler.
+                        }
+                    });
+                    menu.appendChild(button);
+                });
+
+                document.body.appendChild(menu);
+
+                const rect = anchor.getBoundingClientRect();
+                const width = menu.offsetWidth;
+                const height = menu.offsetHeight;
+                let left = Math.min(window.innerWidth - width - 8, Math.max(8, rect.right - width));
+                let top = rect.bottom + 6;
+
+                if (top + height > window.innerHeight - 8) {
+                    top = Math.max(8, rect.top - height - 6);
+                }
+
+                menu.style.left = `${Math.round(left)}px`;
+                menu.style.top = `${Math.round(top)}px`;
+
+                const onPointer = (event) => {
+                    if (!menu.contains(event.target) && !anchor.contains(event.target)) {
+                        close();
+                    }
+                };
+                const onKey = (event) => {
+                    if (event.key === 'Escape') {
+                        close();
+                    }
+                };
+                const onViewportChange = () => close();
+
+                window.setTimeout(() => {
+                    document.addEventListener('pointerdown', onPointer, true);
+                }, 0);
+                document.addEventListener('keydown', onKey, true);
+                window.addEventListener('resize', onViewportChange);
+                window.addEventListener('blur', onViewportChange);
+
+                current = {
+                    menu,
+                    cleanup: () => {
+                        document.removeEventListener('pointerdown', onPointer, true);
+                        document.removeEventListener('keydown', onKey, true);
+                        window.removeEventListener('resize', onViewportChange);
+                        window.removeEventListener('blur', onViewportChange);
+                    },
+                };
+
+                return menu;
+            };
+
+            return { open, close };
+        })();
+    </script>
 </body>
 </html>

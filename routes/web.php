@@ -46,6 +46,8 @@ Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->wh
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
 Route::post('/accounts/{account}/mailbox-state', [ShellController::class, 'rememberMailbox'])->name('desktop.account.mailbox_state');
 Route::post('/accounts/{account}/unread', [ShellController::class, 'adjustUnread'])->name('desktop.account.unread');
+Route::post('/accounts/{account}/check', [ShellController::class, 'checkAccount'])->name('desktop.account.check');
+Route::post('/check-mail', [ShellController::class, 'checkAllMail'])->name('desktop.check_all');
 Route::post('/accounts/{account}/message-window', [ShellController::class, 'messageWindow'])->name('desktop.account.message_window');
 Route::get('/desktop/accounts/{account}/icon', [DesktopController::class, 'accountIcon'])->name('desktop.account.icon');
 Route::get('/desktop/accounts/{account}/icon/{key}', [DesktopController::class, 'accountIconCandidate'])->name('desktop.account.icon.candidate');
