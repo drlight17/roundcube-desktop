@@ -3485,7 +3485,7 @@
                             const frame = panels.get('account:' + id);
 
                             try {
-                                frame?.contentWindow?.postMessage({ type: 'desktop-refresh-quota' }, '*');
+                                frame?.contentWindow?.postMessage({ type: 'desktop-refresh-quota', offline }, '*');
                             } catch (error) {
                                 // Cross-origin or detached frame.
                             }

@@ -33,6 +33,12 @@ class rcmail_action_settings_folders extends rcmail_action_settings_index
         $rcmail = rcmail::get_instance();
         $storage = $rcmail->get_storage();
 
+        if (method_exists($storage, 'is_offline_cached') && $storage->is_offline_cached()) {
+            $rcmail->output->redirect(['_task' => 'settings', '_action' => 'preferences']);
+
+            return;
+        }
+
         $rcmail->output->set_pagetitle($rcmail->gettext('folders'));
         $rcmail->output->set_env('prefix_ns', $storage->get_namespace('prefix'));
         $rcmail->output->set_env('quota', (bool) $storage->get_capability('QUOTA'));
@@ -65,7 +71,11 @@ class rcmail_action_settings_folders extends rcmail_action_settings_index
         }
 
         // get folders from server
-        $storage->clear_cache('mailboxes', true);
+        $offline = method_exists($storage, 'is_offline_cached') && $storage->is_offline_cached();
+
+        if (!$offline) {
+            $storage->clear_cache('mailboxes', true);
+        }
 
         $a_unsubscribed = $storage->list_folders();
         $a_subscribed = $storage->list_folders_subscribed('', '*', null, null, true); // unsorted

@@ -3116,7 +3116,7 @@ class rcube_imap extends rcube_storage
      */
     public function list_folders_subscribed_direct($root = '', $name = '*')
     {
-        if (!$this->check_connection()) {
+        if ($this->is_offline_cached() || !$this->check_read_connection()) {
             return null;
         }
 
@@ -3258,7 +3258,7 @@ class rcube_imap extends rcube_storage
      */
     public function list_folders_direct($root = '', $name = '*')
     {
-        if (!$this->check_connection()) {
+        if ($this->is_offline_cached() || !$this->check_read_connection()) {
             return null;
         }
 

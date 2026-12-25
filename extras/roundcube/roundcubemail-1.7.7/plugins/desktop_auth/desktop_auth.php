@@ -85,6 +85,7 @@ class desktop_auth extends rcube_plugin
         $this->add_hook('render_page', [$this, 'on_render_page']);
         $this->add_hook('addressbooks_list', [$this, 'on_addressbooks_list']);
         $this->add_hook('preferences_list', [$this, 'on_preferences_list']);
+        $this->add_hook('settings_actions', [$this, 'on_settings_actions']);
         $this->add_hook('desktop_imap_folder_selected', [$this, 'on_imap_folder_selected']);
         $this->register_action('plugin.desktop_keepalive', [$this, 'keepalive_action']);
         $this->register_action('plugin.desktop_auth.ldap_sync', [$this, 'ldap_sync_action']);
@@ -320,6 +321,44 @@ class desktop_auth extends rcube_plugin
         }
 
         return $args;
+    }
+
+    /**
+     * Folder management talks to IMAP directly and clears the cached folder
+     * list, so it must not be reachable while the account is offline.
+     */
+    public function on_settings_actions(array $args): array
+    {
+        if (!$this->isOfflineCached()) {
+            return $args;
+        }
+
+        foreach ((array) ($args['actions'] ?? []) as $idx => $action) {
+            if (($action['action'] ?? '') === 'folders') {
+                $args['actions'][$idx]['class'] = trim(($action['class'] ?? '') . ' hidden');
+            }
+        }
+
+        return $args;
+    }
+
+    private function isOfflineCached(): bool
+    {
+        $temp = (string) $this->rc->config->get('temp_dir');
+
+        if ($temp === '') {
+            return false;
+        }
+
+        $file = rtrim($temp, '/\\') . DIRECTORY_SEPARATOR . 'offline-status.json';
+
+        if (!is_file($file)) {
+            return false;
+        }
+
+        $data = json_decode((string) @file_get_contents($file), true);
+
+        return !empty($data['offline']);
     }
 
     public function on_addressbooks_list(array $args): array

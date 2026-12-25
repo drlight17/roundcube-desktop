@@ -2660,6 +2660,28 @@ function desktopMessageDeleted(uid) {
     });
 })();
 
+/* Hide the folder management settings tab while the account is offline: it
+   talks to IMAP directly and would clear the cached mailbox folder list. */
+(function () {
+    'use strict';
+
+    if (window.parent === window) {
+        return;
+    }
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-refresh-quota') {
+            return;
+        }
+
+        const tab = document.getElementById('settingstabfolders');
+
+        if (tab) {
+            tab.classList.toggle('hidden', !!event.data.offline);
+        }
+    });
+})();
+
 /* Refresh the mailbox view when a message was deleted from one of its tabs. */
 (function () {
     'use strict';
