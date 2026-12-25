@@ -166,6 +166,7 @@ return [
     'tabs' => [
         'no_subject' => '(no subject)',
         'close' => 'Close tab',
+        'go_to_email' => 'Go to this email',
         'close_many' => 'Close tabs',
         'close_selected' => 'Close selected tabs',
         'close_others' => 'Close other tabs',

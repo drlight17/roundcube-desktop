@@ -47,7 +47,7 @@
                                 data-tab-key="{{ $tab['key'] }}"
                                 draggable="true"
                                 @if (! empty($tab['color'])) style="--tab-color: {{ $tab['color'] }}" @endif
-                                title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}"
+                                title="{{ $tab['title'] }}{{ $tab['subtitle'] ? ' — ' . $tab['subtitle'] : '' }}{{ ! empty($tab['folder']) ? ' — ' . $tab['folder'] : '' }}"
                             >
                                 @if (! empty($tab['sender_icon']))
                                     <img class="tab-sender-icon" src="{{ $tab['sender_icon'] }}" alt="" onerror="this.remove()">
@@ -158,6 +158,7 @@
             const accountOfflineStates = new Map();
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
+                goToEmail: @json(__('app.tabs.go_to_email')),
                 closeMany: @json(__('app.tabs.close_many')),
                 closeOthers: @json(__('app.tabs.close_others')),
                 closeSelected: @json(__('app.tabs.close_selected')),
@@ -1752,13 +1753,15 @@
                 }
             };
 
+            const tabTooltip = (tab) => [tab?.title, tab?.subtitle, tab?.folder].filter((part) => part !== null && part !== undefined && String(part) !== '').join(' — ');
+
             const createTabElement = (tab, animate = false) => {
                 const link = document.createElement('a');
                 link.className = 'tab';
                 link.href = tab.url;
                 link.dataset.tabKey = tab.key;
                 link.draggable = true;
-                link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+                link.title = tabTooltip(tab);
 
                 if (tab.color) {
                     link.style.setProperty('--tab-color', tab.color);
@@ -1981,6 +1984,66 @@
                     await switchIframe(key, data.url, token);
                 } catch (error) {
                     window.location.href = '/tabs/' + encodeURIComponent(key);
+                }
+            };
+
+            const showMailboxEmail = async (accountId, mailbox, uid, token = beginNav()) => {
+                const accountUrl = accountUrls[String(accountId)] || accountUrls[currentAccountId];
+
+                if (!accountUrl) {
+                    return;
+                }
+
+                currentAccountId = String(accountId);
+                syncAccountToggle();
+                setActiveTab('');
+                rememberHistory('/');
+
+                const targetUrl = new URL(accountUrl, window.location.href);
+                targetUrl.searchParams.set('mailbox', mailbox || 'INBOX');
+
+                if (Number(uid) > 0) {
+                    targetUrl.searchParams.set('uid', String(uid));
+                }
+
+                const panelKey = 'account:' + String(accountId);
+                const cachedPanel = panels.get(panelKey);
+                window.showPageLoader?.();
+
+                try {
+                    const response = await fetch(targetUrl.href, {
+                        headers: { 'X-NativePHP-Partial': '1', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (!isCurrentNav(token)) {
+                        window.hidePageLoader?.();
+
+                        return;
+                    }
+
+                    const iframeUrl = data?.iframe_url;
+
+                    if (!iframeUrl) {
+                        window.hidePageLoader?.();
+
+                        return;
+                    }
+
+                    if (cachedPanel) {
+                        showPanel(cachedPanel);
+                        const finish = () => window.hidePageLoader?.();
+                        cachedPanel.addEventListener('load', finish, { once: true });
+                        setTimeout(finish, 15000);
+                        cachedPanel.src = iframeUrl;
+                    } else {
+                        await switchIframe(panelKey, iframeUrl, token);
+                    }
+                } catch (error) {
+                    if (isCurrentNav(token)) {
+                        window.hidePageLoader?.();
+                        window.location.href = targetUrl.href;
+                    }
                 }
             };
 
@@ -2258,6 +2321,11 @@
                 if (key) {
                     const targets = targetsFor(key);
                     const multiple = targets.length > 1;
+                    const messageInfo = parseMessageTabKey(key);
+
+                    if (messageInfo) {
+                        addAction(tabLabels.goToEmail, () => showMailboxEmail(messageInfo.accountId, messageInfo.mailbox, messageInfo.uid));
+                    }
 
                     addAction(multiple ? tabLabels.closeMany : tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
                     addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
@@ -2564,7 +2632,7 @@
                     title.textContent = tab.title;
                 }
 
-                link.title = tab.subtitle ? `${tab.title} — ${tab.subtitle}` : tab.title;
+                link.title = tabTooltip(tab);
 
                 if (tab.color) {
                     link.style.setProperty('--tab-color', tab.color);

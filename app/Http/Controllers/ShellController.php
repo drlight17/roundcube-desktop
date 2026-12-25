@@ -71,9 +71,20 @@ class ShellController extends Controller
      * URL of an account's mailbox view, restored to the folder the user last
      * viewed in that account.
      */
-    protected function mailboxUrl(Account $account): string
+    protected function mailboxUrl(Account $account, ?string $mailboxOverride = null, ?int $uidOverride = null): string
     {
         $params = ['_task' => 'mail'];
+
+        if ($mailboxOverride !== null && $mailboxOverride !== '') {
+            $params['_mbox'] = $mailboxOverride;
+
+            if ($uidOverride !== null && $uidOverride > 0) {
+                $params['_uid'] = $uidOverride;
+            }
+
+            return $this->withAppUrl($this->roundcube->url($account, $params));
+        }
+
         $state = Setting::get('mailbox_state.' . $account->getKey());
         $data = is_string($state) ? json_decode($state, true) : null;
 
@@ -151,8 +162,13 @@ class ShellController extends Controller
         session(['current_account_id' => $account->getKey()]);
 
         if ($request->header('X-NativePHP-Partial')) {
+            $mailbox = $request->query('mailbox');
+            $uid = (int) $request->query('uid', 0);
+
             return response()->json([
-                'iframe_url' => $this->mailboxUrl($account),
+                'iframe_url' => is_string($mailbox) && $mailbox !== ''
+                    ? $this->mailboxUrl($account, $mailbox, $uid > 0 ? $uid : null)
+                    : $this->mailboxUrl($account),
             ]);
         }
 
@@ -1191,6 +1207,7 @@ class ShellController extends Controller
             'key' => $tab->key,
             'title' => $tab->title ?: __('app.tabs.no_subject'),
             'subtitle' => $tab->subtitle,
+            'folder' => (string) ($tab->params['mailbox'] ?? ''),
             'account_id' => (int) $tab->account_id,
             'url' => route('desktop.tab', ['key' => $tab->key]),
             'color' => $account ? app(\App\Services\Desktop\AccountColor::class)->display($account) : null,
