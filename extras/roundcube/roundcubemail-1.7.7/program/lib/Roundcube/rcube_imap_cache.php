@@ -246,6 +246,45 @@ class rcube_imap_cache
             $modseq = null;
         }
 
+        // Sort field changed: re-sort cached headers locally when available
+        // (works offline and avoids an IMAP round-trip for a warm cache).
+        if ($data === null && !empty($index['object']) && !$index['object']->is_empty()
+            && $sort_field != ($index['sort_field'] ?? '')
+        ) {
+            $sorted = $this->sort_cached_index($mailbox, $index['object'], $sort_field, $sort_order);
+
+            if ($sorted !== null) {
+                $this->icache[$mailbox]['index'] = [
+                    'validated' => true,
+                    'object' => $sorted,
+                    'sort_field' => $sort_field,
+                    'modseq' => $modseq ?? null,
+                ];
+
+                return $sorted;
+            }
+        }
+
+        // Recover an empty/corrupt cached index from cached message headers.
+        if ($data === null) {
+            $cachedUids = $this->cached_message_uids($mailbox);
+
+            if (!empty($cachedUids)) {
+                $sorted = $this->sort_cached_index_from_uids($mailbox, $cachedUids, $sort_field, $sort_order);
+
+                if ($sorted !== null) {
+                    $this->icache[$mailbox]['index'] = [
+                        'validated' => true,
+                        'object' => $sorted,
+                        'sort_field' => $sort_field,
+                        'modseq' => $modseq ?? null,
+                    ];
+
+                    return $sorted;
+                }
+            }
+        }
+
         // Index not found, not valid or sort field changed, get index from IMAP server
         if ($data === null) {
             // Get mailbox data (UIDVALIDITY, counters, etc.) for status check
@@ -840,6 +879,12 @@ class rcube_imap_cache
             return false;
         }
 
+        if (!$is_thread && $object->is_empty() && !empty($this->cached_message_uids($mailbox))) {
+            unset($this->icache[$mailbox]['index']);
+
+            return false;
+        }
+
         $index['validated'] = true;
 
         // Desktop cache-first behaviour: serve the cached index immediately
@@ -1231,6 +1276,77 @@ class rcube_imap_cache
                 $this->message_object_prepare($part, $size);
             }
         }
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function cached_message_uids($mailbox)
+    {
+        if (!($this->mode & self::MODE_MESSAGE)) {
+            return [];
+        }
+
+        $uids = [];
+
+        try {
+            $sql_result = $this->db->query(
+                'SELECT `uid` FROM ' . $this->messages_table
+                . ' WHERE `user_id` = ? AND `mailbox` = ? ORDER BY `uid` ASC',
+                $this->userid, $mailbox
+            );
+
+            while ($sql_arr = $this->db->fetch_assoc($sql_result)) {
+                if (isset($sql_arr['uid']) && is_numeric($sql_arr['uid'])) {
+                    $uids[] = (int) $sql_arr['uid'];
+                }
+            }
+
+            $this->db->reset();
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return $uids;
+    }
+
+    /**
+     * @param  array<int, int|string>  $uids
+     */
+    private function sort_cached_index_from_uids($mailbox, array $uids, $sort_field, $sort_order)
+    {
+        if (empty($uids)) {
+            return null;
+        }
+
+        $headers = $this->get_messages($mailbox, $uids);
+
+        if (count($headers) < count($uids)) {
+            return null;
+        }
+
+        $headers = rcube_imap_generic::sortHeaders($headers, $sort_field, $sort_order);
+        $sorted = [];
+
+        foreach ($headers as $header) {
+            if (isset($header->uid)) {
+                $sorted[] = (string) $header->uid;
+            }
+        }
+
+        if (count($sorted) < count($uids)) {
+            return null;
+        }
+
+        return new rcube_result_index($mailbox, "* SORT\r\n" . implode(' ', $sorted), $sort_order);
+    }
+
+    /**
+     * Re-sort an existing cached index using cached message headers.
+     */
+    private function sort_cached_index($mailbox, $index, $sort_field, $sort_order)
+    {
+        return $this->sort_cached_index_from_uids($mailbox, $index->get(), $sort_field, $sort_order);
     }
 
     /**

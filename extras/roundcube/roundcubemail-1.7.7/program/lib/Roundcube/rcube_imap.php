@@ -231,7 +231,7 @@ class rcube_imap extends rcube_storage
         // Establish connection if it wasn't done yet
         if (!$this->connect_done && !empty($this->options['user'])) {
             $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
-            $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
+            $readActions = ['', 'list', 'search', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
 
             if (!$force && in_array($action, $readActions, true)) {
                 return false;
@@ -261,7 +261,7 @@ class rcube_imap extends rcube_storage
     protected function check_read_connection(): bool
     {
         $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
-        $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
+        $readActions = ['', 'list', 'search', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
 
         if (in_array($action, $readActions, true)) {
             if ($action === 'refresh' || $this->is_offline_cached()) {
@@ -1802,9 +1802,21 @@ class rcube_imap extends rcube_storage
      */
     protected function search_index($folder, $criteria = 'ALL', $charset = null, $sort_field = null)
     {
-        if (!$this->check_connection()) {
+        if (!$this->check_read_connection()) {
             if ($this->threading) {
                 return new rcube_result_thread();
+            }
+
+            if (is_array($folder)) {
+                $folder = count($folder) === 1 ? reset($folder) : '';
+            }
+
+            if ($folder !== '') {
+                $cached = $this->search_cached_offline($folder, $criteria, $sort_field);
+
+                if ($cached !== null) {
+                    return $cached;
+                }
             }
 
             return new rcube_result_index();
@@ -1861,6 +1873,211 @@ class rcube_imap extends rcube_storage
         $this->search_sorted = false;
 
         return $messages;
+    }
+
+    /**
+     * Evaluate simple IMAP search criteria locally against cached message headers.
+     */
+    protected function search_cached_offline($folder, $criteria, $sort_field = null)
+    {
+        $index = $this->index($folder, $sort_field, $sort_field ? $this->sort_order : null);
+        $uids = $index->get();
+
+        if (empty($uids)) {
+            return new rcube_result_index($folder);
+        }
+
+        $mcache = $this->get_mcache_engine();
+        $headers = $mcache ? $mcache->get_messages($folder, $uids) : [];
+
+        if (empty($headers)) {
+            return new rcube_result_index($folder);
+        }
+
+        if ($this->options['skip_deleted'] && !preg_match('/UNDELETED/i', $criteria)) {
+            $criteria = 'UNDELETED ' . $criteria;
+        }
+
+        $tokens = preg_split('/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/', trim($criteria), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $matched = [];
+
+        foreach ($uids as $uid) {
+            $header = $headers[$uid] ?? $headers[(int) $uid] ?? null;
+
+            if (!$header) {
+                continue;
+            }
+
+            $pos = 0;
+            $result = true;
+
+            while ($pos < count($tokens)) {
+                $token = strtoupper($tokens[$pos]);
+
+                if ($token === 'AND') {
+                    $pos++;
+                    continue;
+                }
+
+                if (!$this->parse_offline_search_key($tokens, $pos, $header)) {
+                    $result = false;
+                    break;
+                }
+            }
+
+            if ($result) {
+                $matched[] = (string) $uid;
+            }
+        }
+
+        return new rcube_result_index($folder, "* SORT\r\n" . implode(' ', $matched), $this->sort_order);
+    }
+
+    protected function parse_offline_search_key(array $tokens, int &$pos, $header): bool
+    {
+        if ($pos >= count($tokens)) {
+            return false;
+        }
+
+        $token = strtoupper((string) $tokens[$pos++]);
+
+        if ($token === 'OR') {
+            $left = $this->parse_offline_search_key($tokens, $pos, $header);
+            $right = $this->parse_offline_search_key($tokens, $pos, $header);
+
+            return $left || $right;
+        }
+
+        if ($token === 'NOT') {
+            return !$this->parse_offline_search_key($tokens, $pos, $header);
+        }
+
+        switch ($token) {
+            case 'ALL':
+                return true;
+            case 'SEEN':
+                return !empty($header->flags['seen']);
+            case 'UNSEEN':
+                return empty($header->flags['seen']);
+            case 'FLAGGED':
+                return !empty($header->flags['flagged']);
+            case 'UNFLAGGED':
+                return empty($header->flags['flagged']);
+            case 'ANSWERED':
+                return !empty($header->flags['answered']);
+            case 'UNANSWERED':
+                return empty($header->flags['answered']);
+            case 'DELETED':
+                return !empty($header->flags['deleted']);
+            case 'UNDELETED':
+                return empty($header->flags['deleted']);
+            case 'DRAFT':
+                return !empty($header->flags['draft']);
+            case 'UNDRAFT':
+                return empty($header->flags['draft']);
+            case 'KEYWORD':
+                $kw = strtolower((string) ($tokens[$pos++] ?? ''));
+
+                return $this->offline_search_keyword($header, $kw);
+            case 'UNKEYWORD':
+                $kw = strtolower((string) ($tokens[$pos++] ?? ''));
+
+                return !$this->offline_search_keyword($header, $kw);
+            case 'HEADER':
+                $field = strtolower((string) ($tokens[$pos++] ?? ''));
+                $value = (string) ($tokens[$pos++] ?? '');
+
+                return $this->offline_search_header_match($header, $field, $value);
+            case 'SUBJECT':
+            case 'FROM':
+            case 'TO':
+            case 'CC':
+            case 'BCC':
+                $value = (string) ($tokens[$pos++] ?? '');
+
+                return $this->offline_search_field_contains($header, strtolower($token), $value);
+            case 'TEXT':
+            case 'BODY':
+                $pos++;
+
+                return true;
+            case 'LARGER':
+                $size = (int) ($tokens[$pos++] ?? 0);
+
+                return (int) ($header->size ?? 0) > $size;
+            case 'SMALLER':
+                $size = (int) ($tokens[$pos++] ?? 0);
+
+                return (int) ($header->size ?? 0) < $size;
+            default:
+                return false;
+        }
+    }
+
+    protected function offline_search_keyword($header, string $keyword): bool
+    {
+        $keyword = strtolower(ltrim($keyword, '$'));
+
+        if ($keyword === 'hasattachment') {
+            return $this->offline_header_has_attachment($header);
+        }
+
+        if ($keyword === 'hasnoattachment') {
+            return !$this->offline_header_has_attachment($header);
+        }
+
+        foreach ((array) ($header->flags ?? []) as $flag => $val) {
+            if ($val && strtolower((string) $flag) === $keyword) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function offline_search_header_match($header, string $field, string $value): bool
+    {
+        $field = str_replace('-', '_', $field);
+        $actual = '';
+
+        if ($field === 'content_type' || $field === 'contenttype') {
+            $actual = (string) ($header->ctype ?? '');
+        } elseif (isset($header->{$field})) {
+            $actual = (string) $header->{$field};
+        } elseif (isset($header->others[$field])) {
+            $actual = (string) $header->others[$field];
+        } elseif (isset($header->others[str_replace('_', '-', $field)])) {
+            $actual = (string) $header->others[str_replace('_', '-', $field)];
+        }
+
+        $needle = trim($value, "\"'");
+
+        return $needle === '' || stripos($actual, $needle) !== false;
+    }
+
+    protected function offline_search_field_contains($header, string $field, string $value): bool
+    {
+        $actual = (string) ($header->{$field} ?? '');
+        $needle = trim($value, "\"'");
+
+        return $needle === '' || stripos($actual, $needle) !== false;
+    }
+
+    protected function offline_header_has_attachment($header): bool
+    {
+        $ctype = strtolower((string) ($header->ctype ?? ''));
+
+        if ($ctype === '') {
+            return !empty($header->flags['attachment']);
+        }
+
+        foreach (['application/', 'multipart/mixed', 'multipart/signed', 'multipart/report'] as $needle) {
+            if (str_contains($ctype, $needle)) {
+                return true;
+            }
+        }
+
+        return !empty($header->flags['attachment']);
     }
 
     /**
