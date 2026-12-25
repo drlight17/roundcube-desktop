@@ -33,8 +33,19 @@ class WatchMail extends Command
                 // path, before the (possibly slow) IMAP polls.
                 \App\Jobs\WarmAvatarCacheJob::dispatch();
 
-                // Reap finished/timed-out polls without blocking other accounts.
+                // Stop polls for disabled/removed accounts and reap finished
+                // or timed-out polls without blocking other accounts.
+                $activeIds = $accounts->pluck('id')->map(fn ($id) => (int) $id)->all();
+
                 foreach ($jobs as $id => $job) {
+                    if (!in_array((int) $id, $activeIds, true)) {
+                        $runner->stopAccount($job);
+                        unset($jobs[$id]);
+                        $activity->log('watcher.account_stopped', ['account_id' => (int) $id]);
+
+                        continue;
+                    }
+
                     $result = $runner->reapAccount($job, 25);
 
                     if ($result === null) {

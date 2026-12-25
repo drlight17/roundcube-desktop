@@ -26,7 +26,17 @@ class WatchImapCache extends Command
             $sleep = 2;
 
             try {
+                $schedules = $sync->activeAccountSchedules();
+
                 foreach ($jobs as $id => $job) {
+                    if (!isset($schedules[$id])) {
+                        $runner->stop($job);
+                        unset($jobs[$id], $lastRunByAccount[$id], $retryAfter[$id]);
+                        $sync->clearProgressById((int) $id);
+
+                        continue;
+                    }
+
                     $result = $runner->reap($job);
 
                     if ($result !== null) {
@@ -65,7 +75,6 @@ class WatchImapCache extends Command
                     $folder = isset($force['folder']) && is_string($force['folder']) && $force['folder'] !== ''
                         ? $force['folder']
                         : null;
-                    $schedules = $sync->activeAccountSchedules();
                     $targets = $accountId !== null ? [$accountId] : array_keys($schedules);
 
                     foreach ($targets as $id) {
@@ -101,7 +110,6 @@ class WatchImapCache extends Command
                     continue;
                 }
 
-                $schedules = $sync->activeAccountSchedules();
                 $signature = $sync->signature();
                 $now = time();
                 $lastRunByAccount = array_intersect_key($lastRunByAccount, $schedules);

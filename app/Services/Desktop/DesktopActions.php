@@ -94,6 +94,10 @@ class DesktopActions
 
     public function openAccount(Account $account): void
     {
+        if (!$account->is_active) {
+            return;
+        }
+
         $this->openMainWindow(route('desktop.account', ['account' => $account->getKey()]));
     }
 
@@ -125,7 +129,7 @@ class DesktopActions
             return;
         }
 
-        $account = Account::query()->find($payload['account_id']);
+        $account = Account::query()->active()->find($payload['account_id']);
 
         if (!$account) {
             return;
@@ -158,7 +162,7 @@ class DesktopActions
             return;
         }
 
-        $account = Account::query()->find($payload['account_id']);
+        $account = Account::query()->active()->find($payload['account_id']);
 
         if (!$account) {
             return;
@@ -293,7 +297,7 @@ class DesktopActions
      */
     public function checkAccountMailNow(int $accountId): void
     {
-        if (!Account::query()->whereKey($accountId)->exists()) {
+        if (!Account::query()->active()->whereKey($accountId)->exists()) {
             return;
         }
 

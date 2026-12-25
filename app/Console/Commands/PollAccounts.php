@@ -25,7 +25,7 @@ class PollAccounts extends Command
         $accountId = $this->option('account');
 
         $accounts = $accountId
-            ? Account::query()->whereKey($accountId)->get()
+            ? Account::query()->active()->whereKey($accountId)->get()
             : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
 
         foreach ($accounts as $account) {

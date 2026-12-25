@@ -172,7 +172,7 @@ class TrayManager
         try {
             $showAccountCounts = $this->preferences->shows(UnreadPreferences::PLACE_ACCOUNTS);
 
-            foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
+            foreach (Account::query()->active()->orderBy('sort_order')->orderBy('id')->get() as $account) {
                 $suffix = $showAccountCounts && $account->unread_count > 0 ? ' (' . $account->unread_count . ')' : '';
                 $accounts[] = Menu::make(
                     Menu::label(__('app.tray.open_account'))
@@ -200,7 +200,7 @@ class TrayManager
         try {
             $notifier = app(\App\Services\Mail\MailNotifier::class);
 
-            foreach (Account::query()->orderBy('sort_order')->orderBy('id')->get() as $account) {
+            foreach (Account::query()->active()->orderBy('sort_order')->orderBy('id')->get() as $account) {
                 $stored = $notifier->latest($account);
 
                 if (!$stored) {

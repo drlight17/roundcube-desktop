@@ -279,6 +279,24 @@ class ImapCacheSync
         }
     }
 
+    /**
+     * Clear only the live progress state (used when an account is disabled);
+     * the resumable checkpoint is kept.
+     */
+    public function clearProgress(Account $account): void
+    {
+        @unlink($this->progressPath($account));
+    }
+
+    public function clearProgressById(int $accountId): void
+    {
+        $account = Account::query()->find($accountId);
+
+        if ($account) {
+            $this->clearProgress($account);
+        }
+    }
+
     public function clearAccount(Account $account): void
     {
         $temp = $this->paths->accountTempDir($account);

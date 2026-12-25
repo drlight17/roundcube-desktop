@@ -26,7 +26,7 @@ class FetchProviderIconsJob implements ShouldQueue
 
     public function handle(ProviderIcon $icons): void
     {
-        $account = Account::query()->find($this->accountId);
+        $account = Account::query()->active()->find($this->accountId);
 
         if (!$account) {
             return;

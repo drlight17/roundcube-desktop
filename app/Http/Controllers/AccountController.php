@@ -103,6 +103,68 @@ class AccountController extends Controller
     }
 
     /**
+     * Enable or disable an account. Disabled accounts are skipped by all
+     * background workers and cannot be selected from the account switcher.
+     */
+    public function toggleActive(Request $request, Account $account, RoundcubeServer $server)
+    {
+        $active = $request->boolean('is_active');
+        $account->forceFill(['is_active' => $active])->save();
+
+        if ($active) {
+            try {
+                $server->ensureRunning($account);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
+            try {
+                PollAccountsJob::dispatch($account->getKey(), true);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        } else {
+            try {
+                $server->stop($account);
+            } catch (Throwable) {
+                // Best effort stop.
+            }
+
+            try {
+                $server->stopCache($account);
+            } catch (Throwable) {
+                // Best effort stop.
+            }
+
+            try {
+                app(\App\Services\Desktop\ImapCacheSync::class)->clearProgress($account);
+            } catch (Throwable) {
+                // Best effort cleanup.
+            }
+        }
+
+        app(\App\Services\Desktop\TrayManager::class)->refreshFromAccounts();
+
+        $message = $active
+            ? __('app.flash.account_enabled')
+            : __('app.flash.account_disabled');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'active' => $active,
+                'message' => $message,
+            ]);
+        }
+
+        $target = $request->input('return') === 'settings'
+            ? route('desktop.settings')
+            : route('desktop.account', ['account' => $account]);
+
+        return redirect($target)->with('status', $message);
+    }
+
+    /**
      * Toggle whether an account counts towards the summary unread total.
      */
     public function excludeUnread(Request $request, Account $account)

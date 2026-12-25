@@ -55,6 +55,24 @@ class MailPollRunner
     }
 
     /**
+     * Stop a running account poll immediately (account disabled/deleted).
+     *
+     * @param  array{process: Process, started: float, account: Account}  $job
+     */
+    public function stopAccount(array $job): void
+    {
+        try {
+            $process = $job['process'] ?? null;
+
+            if ($process instanceof Process && $process->isRunning()) {
+                $this->killProcess($process);
+            }
+        } catch (Throwable) {
+            // Process already gone.
+        }
+    }
+
+    /**
      * Check a running account poll; returns a result when finished/timed out, null while still running.
      *
      * @param  array{process: Process, started: float, account: Account}  $job

@@ -49,6 +49,24 @@ class ImapCacheWorkerRunner
     }
 
     /**
+     * Stop a running worker immediately (account disabled/deleted).
+     *
+     * @param  array{process: Process, started: float, account_id: int, folder: ?string}  $job
+     */
+    public function stop(array $job): void
+    {
+        try {
+            $process = $job['process'] ?? null;
+
+            if ($process instanceof Process && $process->isRunning()) {
+                $process->stop(0);
+            }
+        } catch (Throwable) {
+            // Process already gone.
+        }
+    }
+
+    /**
      * @param  array{process: Process, started: float, account_id: int, folder: ?string}  $job
      * @return array{account_id: int, exit: ?int, success: bool, error: ?string}|null
      */

@@ -44,7 +44,12 @@ class ShellController extends Controller
             return redirect()->route('desktop.setup');
         }
 
-        $account = $accounts->firstWhere('id', (int) session('current_account_id')) ?? $accounts->first();
+        $activeAccounts = $accounts->where('is_active', true)->values();
+        $account = $activeAccounts->firstWhere('id', (int) session('current_account_id')) ?? $activeAccounts->first();
+
+        if (!$account) {
+            return redirect()->route('desktop.settings');
+        }
 
         // Reopen the tab that was active when the app last closed.
         $lastKey = (string) Setting::get('last_tab_key', '');
@@ -52,7 +57,7 @@ class ShellController extends Controller
         if ($lastKey !== '') {
             $tab = WindowTab::query()->where('key', $lastKey)->first();
 
-            if ($tab && $tab->account) {
+            if ($tab && $tab->account && $tab->account->is_active) {
                 return redirect()->route('desktop.tab', ['key' => $tab->key]);
             }
 
@@ -135,6 +140,14 @@ class ShellController extends Controller
 
     public function account(Request $request, Account $account)
     {
+        if (!$account->is_active) {
+            if ($request->header('X-NativePHP-Partial')) {
+                return response()->json(['error' => __('app.flash.account_disabled')], 422);
+            }
+
+            return redirect()->route('desktop.home');
+        }
+
         session(['current_account_id' => $account->getKey()]);
 
         if ($request->header('X-NativePHP-Partial')) {
@@ -153,7 +166,7 @@ class ShellController extends Controller
     {
         $tab = WindowTab::query()->where('key', $key)->first();
 
-        if (!$tab || !$tab->account) {
+        if (!$tab || !$tab->account || !$tab->account->is_active) {
             if ($tab) {
                 $this->tabs->close($tab);
             }
@@ -886,7 +899,7 @@ class ShellController extends Controller
         $this->rememberAvatarPriority($request);
 
         return response()->json([
-            'total' => (int) $accounts->where('exclude_from_unread', false)->sum('unread_count'),
+            'total' => (int) $accounts->where('is_active', true)->where('exclude_from_unread', false)->sum('unread_count'),
             'scope' => $preferences->scope(),
             'locale' => app(AppLocale::class)->current(),
             'theme' => app(AppTheme::class)->preference(),
@@ -909,11 +922,12 @@ class ShellController extends Controller
             'accounts' => $accounts->map(fn (Account $account) => [
                 'id' => $account->getKey(),
                 'name' => $account->name,
+                'active' => (bool) $account->is_active,
                 'unread' => (int) $account->unread_count,
                 'icon_ready' => $icons->hasRemoteIcon($account),
                 'offline' => $imapCache->isOffline($account),
                 'cache_full' => (bool) $account->imap_cache_full,
-                'cache_progress' => $account->imap_cache_full ? $imapCache->accountProgress($account) : null,
+                'cache_progress' => $account->imap_cache_full && $account->is_active ? $imapCache->accountProgress($account) : null,
                 'last_poll_error' => $account->last_poll_error,
             ])->values(),
         ]);
@@ -1141,7 +1155,7 @@ class ShellController extends Controller
             'accounts' => $accounts,
             'currentAccount' => $account,
             'iframeUrl' => $iframeUrl,
-            'unreadTotal' => (int) $accounts->where('exclude_from_unread', false)->sum('unread_count'),
+            'unreadTotal' => (int) $accounts->where('is_active', true)->where('exclude_from_unread', false)->sum('unread_count'),
             'showToolbarCounter' => $preferences->shows(UnreadPreferences::PLACE_TOOLBAR),
             'showAccountCounts' => $preferences->shows(UnreadPreferences::PLACE_ACCOUNTS),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
@@ -1220,6 +1234,6 @@ class ShellController extends Controller
 
     protected function unreadTotal(): int
     {
-        return (int) Account::query()->countedUnread()->sum('unread_count');
+        return (int) Account::query()->active()->countedUnread()->sum('unread_count');
     }
 }

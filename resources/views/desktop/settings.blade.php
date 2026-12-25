@@ -21,7 +21,20 @@
 
             <div class="list">
                 @forelse ($accounts as $account)
-                    <div class="list-item account-sortable" draggable="true" data-account-row="{{ $account->getKey() }}"@if ($account->account_color) style="--account-color: {{ $account->account_color }}"@endif>
+                    <div class="list-item account-sortable @if (! $account->is_active) account-disabled @endif" draggable="{{ $account->is_active ? 'true' : 'false' }}" data-account-row="{{ $account->getKey() }}"@if ($account->account_color) style="--account-color: {{ $account->account_color }}"@endif @if (! $account->is_active) aria-disabled="true" @endif>
+                        <form method="POST" action="{{ route('desktop.accounts.toggle_active', ['account' => $account]) }}" class="account-active-toggle">
+                            @csrf
+                            <input type="hidden" name="is_active" value="0">
+                            <input
+                                type="checkbox"
+                                name="is_active"
+                                value="1"
+                                @checked($account->is_active)
+                                title="{{ __('app.settings_page.account_active') }}"
+                                aria-label="{{ __('app.settings_page.account_active') }}"
+                                data-account-active-input
+                            >
+                        </form>
                         <span class="account-drag" title="{{ __('app.settings_page.accounts_drag_hint') }}">☰</span>
                         <a
                             class="account-icon-link"
@@ -547,6 +560,60 @@
                 }
             });
 
+            document.addEventListener('change', async (event) => {
+                const activeInput = event.target.closest?.('[data-account-active-input]');
+
+                if (!activeInput) {
+                    return;
+                }
+
+                const form = activeInput.closest('form');
+                const row = form?.closest('[data-account-row]');
+                const active = activeInput.checked;
+                const body = new FormData(form);
+
+                activeInput.disabled = true;
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body,
+                    });
+                    const data = await response.json().catch(() => null);
+
+                    if (response.ok && data?.ok) {
+                        if (row) {
+                            row.classList.toggle('account-disabled', !active);
+                            row.draggable = active;
+                            row.toggleAttribute('aria-disabled', !active);
+                        }
+
+                        if (!active) {
+                            const progressEl = row?.querySelector('[data-account-cache-progress]');
+
+                            if (progressEl) {
+                                progressEl.hidden = true;
+                            }
+                        }
+
+                        window.AppNotify?.(data.message || @json(__('app.flash.settings_saved')), 'success');
+                    } else {
+                        activeInput.checked = !active;
+                        window.AppNotify?.(data?.message || @json(__('app.flash.save_failed')), 'error');
+                    }
+                } catch (error) {
+                    activeInput.checked = !active;
+                    window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                } finally {
+                    activeInput.disabled = false;
+                }
+            });
+
             const refreshUnread = async () => {
                 try {
                     const response = await fetch('{{ route('desktop.status') }}', {
@@ -700,6 +767,10 @@
             .list-item.account-sortable .account-cache-progress-track { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(127, 127, 127, .25); }
             .list-item.account-sortable .account-cache-progress-fill { height: 100%; border-radius: 999px; background: var(--accent, #3b82f6); transition: width .25s ease; }
             .list-item.account-sortable form { margin: 0; }
+            .list-item.account-sortable.account-disabled { opacity: .5; cursor: default; }
+            .list-item.account-sortable.account-disabled > *:not(.account-active-toggle) { pointer-events: none; user-select: none; }
+            .list-item.account-sortable .account-active-toggle { display: inline-flex; align-items: center; margin: 0; flex: 0 0 auto; }
+            .list-item.account-sortable .account-active-toggle input { width: auto; margin: 0; cursor: pointer; }
             .unread-actions { position: relative; display: inline-flex; }
             .unread-actions summary { list-style: none; }
             .unread-actions summary::-webkit-details-marker { display: none; }

@@ -28,6 +28,7 @@ Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('d
 Route::post('/accounts/{account}/exclude-unread', [AccountController::class, 'excludeUnread'])->name('desktop.accounts.exclude_unread');
 Route::post('/accounts/{account}/cache', [AccountController::class, 'updateCache'])->name('desktop.accounts.cache');
 Route::post('/accounts/{account}/cache/clear', [AccountController::class, 'clearCache'])->name('desktop.accounts.cache.clear');
+Route::post('/accounts/{account}/active', [AccountController::class, 'toggleActive'])->name('desktop.accounts.toggle_active');
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
 
 Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->name('desktop.tabs.store');

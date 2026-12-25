@@ -69,7 +69,7 @@ class SettingsController extends Controller
         return Account::query()->orderBy('sort_order')->orderBy('id')->get()
             ->each(function (Account $account) use ($colors, $sync) {
                 $account->account_color = $colors->display($account);
-                $account->cache_progress = $account->imap_cache_full ? $sync->accountProgress($account) : null;
+                $account->cache_progress = $account->imap_cache_full && $account->is_active ? $sync->accountProgress($account) : null;
             });
     }
 

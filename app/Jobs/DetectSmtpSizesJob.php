@@ -23,7 +23,7 @@ class DetectSmtpSizesJob implements ShouldQueue
 
     public function handle(SmtpConnectionTester $tester, RoundcubeConfigWriter $writer): void
     {
-        $accounts = Account::query()
+        $accounts = Account::query()->active()
             ->where(fn ($query) => $query->whereNull('smtp_max_message_size')->orWhere('smtp_max_message_size', 0))
             ->get();
 

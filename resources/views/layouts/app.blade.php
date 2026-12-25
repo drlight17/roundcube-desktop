@@ -586,6 +586,17 @@
             font-weight: 600;
         }
 
+        .desktop-accounts-slot .desktop-account-item.disabled {
+            opacity: .45;
+            pointer-events: none;
+            cursor: default;
+            filter: grayscale(.3);
+        }
+
+        .desktop-accounts-slot .desktop-account-item.disabled:hover {
+            background: transparent;
+        }
+
         .desktop-accounts-slot .desktop-account-icon {
             width: 26px;
             height: 26px;

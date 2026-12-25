@@ -23,7 +23,7 @@
 
                         <div class="desktop-accounts-menu" hidden>
                             @foreach ($accounts as $account)
-                                <a class="desktop-account-item @if ($account->is($currentAccount)) selected @endif" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link @if ($account->is($currentAccount)) aria-current="true" @endif @if ($color = app(\App\Services\Desktop\AccountColor::class)->display($account)) style="--account-color: {{ $color }}" @endif>
+                                <a class="desktop-account-item @if ($account->is($currentAccount)) selected @endif @if (! $account->is_active) disabled @endif" href="{{ route('desktop.account', ['account' => $account]) }}" data-account-link @if ($account->is($currentAccount)) aria-current="true" @endif @if (! $account->is_active) aria-disabled="true" tabindex="-1" @endif @if ($color = app(\App\Services\Desktop\AccountColor::class)->display($account)) style="--account-color: {{ $color }}" @endif>
                                     <img class="desktop-account-icon" src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
                                     <span class="desktop-account-name">{{ $account->name }}</span>
                                     @if ($showAccountCounts && $account->unread_count > 0)
@@ -922,6 +922,12 @@
                             return;
                         }
 
+                        if (link.classList.contains('disabled') || link.getAttribute('aria-disabled') === 'true') {
+                            event.preventDefault();
+
+                            return;
+                        }
+
                         event.preventDefault();
 
                         const id = new URL(link.href, window.location.href).pathname.split('/').pop();
@@ -1017,11 +1023,23 @@
                         return;
                     }
 
+                    const isDisabled = account.active === false;
+
+                    link.classList.toggle('disabled', isDisabled);
+
+                    if (isDisabled) {
+                        link.setAttribute('aria-disabled', 'true');
+                        link.tabIndex = -1;
+                    } else {
+                        link.removeAttribute('aria-disabled');
+                        link.removeAttribute('tabindex');
+                    }
+
                     link.querySelector('.desktop-account-name').textContent = account.name;
 
                     let count = link.querySelector('.desktop-account-count');
 
-                    if (showCounts && account.unread > 0) {
+                    if (showCounts && !isDisabled && account.unread > 0) {
                         if (!count) {
                             count = document.createElement('span');
                             count.className = 'desktop-account-count';

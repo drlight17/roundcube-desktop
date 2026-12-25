@@ -205,6 +205,8 @@ return [
         'keychain_cleaned' => 'Хранилище проверено: удалено :count лишних записей.',
         'account_added' => 'Аккаунт добавлен.',
         'account_updated' => 'Аккаунт обновлён.',
+        'account_enabled' => 'Аккаунт включён.',
+        'account_disabled' => 'Аккаунт отключён.',
         'account_removed' => 'Аккаунт удалён.',
         'save_failed' => 'Не удалось сохранить изменения.',
         'settings_saved' => 'Настройки сохранены.',
@@ -397,6 +399,7 @@ return [
 
     'settings_page' => [
         'exclude_unread' => 'Не учитывать в общем счётчике',
+        'account_active' => 'Аккаунт включён',
         'accounts_drag_hint' => 'Перетащите, чтобы изменить порядок аккаунтов',
         'last_check' => 'Последняя проверка:',
         'appearance' => 'Внешний вид',

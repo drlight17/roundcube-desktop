@@ -205,6 +205,8 @@ return [
         'keychain_cleaned' => 'Keychain checked: :count orphaned entries removed.',
         'account_added' => 'Account added.',
         'account_updated' => 'Account updated.',
+        'account_enabled' => 'Account enabled.',
+        'account_disabled' => 'Account disabled.',
         'account_removed' => 'Account removed.',
         'save_failed' => 'Could not save changes.',
         'settings_saved' => 'Settings saved.',
@@ -397,6 +399,7 @@ return [
 
     'settings_page' => [
         'exclude_unread' => 'Exclude from summary',
+        'account_active' => 'Account enabled',
         'accounts_drag_hint' => 'Drag to change the account order',
         'last_check' => 'Last check:',
         'appearance' => 'Appearance',

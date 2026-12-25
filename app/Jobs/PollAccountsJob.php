@@ -31,7 +31,7 @@ class PollAccountsJob implements ShouldQueue
         ]);
 
         $accounts = $this->accountId
-            ? Account::query()->whereKey($this->accountId)->get()
+            ? Account::query()->active()->whereKey($this->accountId)->get()
             : Account::query()->active()->orderBy('sort_order')->orderBy('id')->get();
 
         $activity->log('job.accounts', [

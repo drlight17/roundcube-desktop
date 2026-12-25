@@ -48,7 +48,7 @@ class WarmAvatarCacheJob implements ShouldQueue
         try {
             $context = app(AvatarPriority::class)->context();
             $activeAccountId = (int) ($context['account_id'] ?? 0);
-            $accounts = Account::query()->orderBy('sort_order')->orderBy('id')->get()->all();
+            $accounts = Account::query()->active()->orderBy('sort_order')->orderBy('id')->get()->all();
 
             if ($activeAccountId > 0) {
                 usort($accounts, function ($a, $b) use ($activeAccountId) {
