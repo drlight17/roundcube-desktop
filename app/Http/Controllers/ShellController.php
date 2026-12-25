@@ -1005,7 +1005,17 @@ class ShellController extends Controller
             return null;
         }
 
-        return ['left' => (float) $data['left'], 'top' => (float) $data['top']];
+        $result = ['left' => (float) $data['left'], 'top' => (float) $data['top']];
+
+        if (isset($data['width']) && is_numeric($data['width'])) {
+            $result['width'] = (float) $data['width'];
+        }
+
+        if (isset($data['height']) && is_numeric($data['height'])) {
+            $result['height'] = (float) $data['height'];
+        }
+
+        return $result;
     }
 
     public function saveAvatarProgressPosition(Request $request)
@@ -1013,12 +1023,29 @@ class ShellController extends Controller
         $data = $request->validate([
             'left' => ['required', 'numeric'],
             'top' => ['required', 'numeric'],
+            'width' => ['nullable', 'numeric'],
+            'height' => ['nullable', 'numeric'],
         ]);
 
-        Setting::set('avatar_progress_position', json_encode([
+        $current = $this->avatarProgressPosition() ?? [];
+        $payload = [
             'left' => round((float) $data['left'], 1),
             'top' => round((float) $data['top'], 1),
-        ]));
+        ];
+
+        if (isset($data['width']) && is_numeric($data['width'])) {
+            $payload['width'] = round((float) $data['width'], 1);
+        } elseif (isset($current['width'])) {
+            $payload['width'] = $current['width'];
+        }
+
+        if (isset($data['height']) && is_numeric($data['height'])) {
+            $payload['height'] = round((float) $data['height'], 1);
+        } elseif (isset($current['height'])) {
+            $payload['height'] = $current['height'];
+        }
+
+        Setting::set('avatar_progress_position', json_encode($payload));
 
         return response()->noContent();
     }

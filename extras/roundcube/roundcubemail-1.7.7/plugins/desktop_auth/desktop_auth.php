@@ -160,8 +160,10 @@ class desktop_auth extends rcube_plugin
             if ($mode === 'folders') {
                 $this->replayOfflineOperations($storage);
                 $storage->get_quota();
-                $folders = $storage->list_folders_subscribed('', '*', 'mail');
-                $result = ['ok' => true, 'folders' => array_values((array) $folders)];
+                $folders = (array) $storage->list_folders_subscribed('', '*', 'mail');
+                $allFolders = (array) $storage->list_folders('', '*', 'mail');
+                $folders = array_values(array_unique(array_merge($folders, $allFolders)));
+                $result = ['ok' => true, 'folders' => $folders];
             } else {
                 if ($folder === '') {
                     throw new \RuntimeException('Folder is required');
@@ -829,6 +831,16 @@ class desktop_auth extends rcube_plugin
         if ($target !== null) {
             $_SESSION['desktop_target'] = $target;
             $_GET['_desktop_target'] = $target;
+        }
+
+        // These requests may do slow remote work (external CSS fetch, photo
+        // lookup, etc.). Release the PHP session lock immediately so they
+        // cannot serialize/block the mailbox and other GUI requests. This must
+        // happen before the desktop-token authorization check: regular GUI
+        // requests rely on the Roundcube session cookie and have no token.
+        $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+        if (in_array($action, ['modcss', 'photo', 'plugin.desktop_avatar_state'], true) && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
         }
 
         if (!$this->isAuthorizedRequest()) {

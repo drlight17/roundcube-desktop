@@ -77,9 +77,24 @@ class WatchImapCache extends Command
                         : null;
                     $targets = $accountId !== null ? [$accountId] : array_keys($schedules);
 
+                    $restart = !empty($force['restart']);
+
                     foreach ($targets as $id) {
-                        if ($id <= 0 || isset($jobs[$id]) || ($accountId !== null && !isset($schedules[$id]))) {
+                        if ($id <= 0 || ($accountId !== null && !isset($schedules[$id]))) {
                             continue;
+                        }
+
+                        if (isset($jobs[$id])) {
+                            if (!$restart) {
+                                continue;
+                            }
+
+                            $runner->stop($jobs[$id]);
+                            unset($jobs[$id]);
+
+                            if ($folder !== null && $sync->isFullCacheAccount($id)) {
+                                // Full sync will restart below on its normal path.
+                            }
                         }
 
                         if (isset($retryAfter[$id]) && time() < $retryAfter[$id]) {

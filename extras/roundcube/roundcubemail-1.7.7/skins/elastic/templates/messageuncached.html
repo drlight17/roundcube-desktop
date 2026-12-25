@@ -1,0 +1,19 @@
+<roundcube:include file="includes/layout.html" />
+<roundcube:include file="includes/menu.html" condition="!env:framed && !env:extwin" />
+
+<h1 class="voice"><roundcube:label name="arialabelmailpreviewframe" /></h1>
+
+<div id="layout-content" class="selected" role="main">
+	<div class="content frame-content" role="main">
+		<div id="message-content">
+			<div class="rightcol" role="region" aria-labelledby="aria-label-messagebody">
+				<h2 id="aria-label-messagebody" class="voice"><roundcube:label name="arialabelmessagebody" /></h2>
+				<div class="message-part">
+					<div class="notice"><roundcube:label name="desktop_auth.desktop_not_cached" /></div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<roundcube:include file="includes/footer.html" />

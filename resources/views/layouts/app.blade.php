@@ -1643,6 +1643,38 @@
         html[data-theme="light"] .app-notification.success { border-color: rgba(21, 128, 61, .5); }
         html[data-theme="light"] .app-notification.error { border-color: rgba(220, 38, 38, .55); }
         html[data-theme="light"] .app-notification.warning { border-color: rgba(180, 83, 9, .5); }
+
+        /* Resizable floating popups (progress bar, notifications stack, dialogs). */
+        .app-notifications { overflow-y: auto; }
+        .app-dialog-panel { position: relative; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; }
+        .popup-resize-handle {
+            position: absolute;
+            right: 3px;
+            bottom: 3px;
+            width: 15px;
+            height: 15px;
+            z-index: 20;
+            cursor: nwse-resize;
+            touch-action: none;
+            opacity: .38;
+            color: var(--muted);
+            background: repeating-linear-gradient(135deg, currentColor 0 1px, transparent 1px 4px);
+            border-bottom-right-radius: 9px;
+            transition: opacity .15s ease;
+        }
+
+        .popup-resize-handle:hover,
+        .avatar-progress.resizing .popup-resize-handle,
+        .app-notifications.resizing .popup-resize-handle,
+        .app-dialog-panel.resizing .popup-resize-handle {
+            opacity: .9;
+        }
+
+        .avatar-progress.resizing,
+        .app-notifications.resizing,
+        .app-dialog-panel.resizing {
+            user-select: none;
+        }
 </style>
     @stack('styles')
 </head>
@@ -1725,7 +1757,7 @@
         }
     @endphp
 
-    <div id="app-notifications" class="app-notifications" hidden aria-live="polite"></div>
+    <div id="app-notifications" class="app-notifications" hidden aria-live="polite" data-resize-url="{{ route('desktop.notifications.position') }}"></div>
 
     <script>
         (() => {
@@ -1753,6 +1785,14 @@
                 }
 
                 let next;
+
+                if (saved && Number.isFinite(Number(saved.width)) && Number(saved.width) > 0) {
+                    container.style.width = `${Math.round(Number(saved.width))}px`;
+                }
+
+                if (saved && Number.isFinite(Number(saved.height)) && Number(saved.height) > 0) {
+                    container.style.height = `${Math.round(Number(saved.height))}px`;
+                }
 
                 if (saved && Number.isFinite(Number(saved.left)) && Number.isFinite(Number(saved.top))) {
                     next = clampPosition(Number(saved.left), Number(saved.top));
@@ -1870,7 +1910,12 @@
                 drag = null;
                 container.classList.remove('dragging');
                 const rect = container.getBoundingClientRect();
-                const next = { left: Math.round(rect.left), top: Math.round(rect.top) };
+                const next = {
+                    left: Math.round(rect.left),
+                    top: Math.round(rect.top),
+                    width: Math.round(rect.width),
+                    height: Math.round(rect.height),
+                };
                 position = next;
                 current = next;
 
@@ -1888,6 +1933,11 @@
                 if (container && !container.hidden) {
                     applyPosition(current || position);
                 }
+            });
+
+            container?.addEventListener('popup-resized', (event) => {
+                position = event.detail;
+                current = event.detail;
             });
 
             (window.__initialNotifications || @json($initialNotifications)).forEach((entry) => {
@@ -2206,6 +2256,141 @@
             };
 
             return { open, close };
+        })();
+    </script>
+
+    <script>
+        (() => {
+            const selector = '.avatar-progress, .app-notifications, .app-dialog-panel';
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+            const initPopupResize = (element) => {
+                if (!element || element.dataset.resizeReady === '1') {
+                    return;
+                }
+
+                element.dataset.resizeReady = '1';
+
+                if (getComputedStyle(element).position === 'static') {
+                    element.style.position = 'relative';
+                }
+
+                const handle = document.createElement('div');
+                handle.className = 'popup-resize-handle';
+                handle.setAttribute('aria-hidden', 'true');
+                element.appendChild(handle);
+
+                const minWidth = Number(element.dataset.resizeMinWidth) || 220;
+                const minHeight = Number(element.dataset.resizeMinHeight) || 56;
+                let state = null;
+
+                const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+
+                handle.addEventListener('pointerdown', (event) => {
+                    if (event.pointerType !== 'touch' && event.button !== 0) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const rect = element.getBoundingClientRect();
+                    state = {
+                        pointerId: event.pointerId,
+                        startX: event.clientX,
+                        startY: event.clientY,
+                        width: rect.width,
+                        height: rect.height,
+                        left: rect.left,
+                        top: rect.top,
+                    };
+
+                    element.classList.add('resizing');
+                    try { handle.setPointerCapture(event.pointerId); } catch (error) {}
+                });
+
+                handle.addEventListener('pointermove', (event) => {
+                    if (!state) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const maxWidth = Math.max(minWidth, window.innerWidth - state.left - 4);
+                    const maxHeight = Math.max(minHeight, window.innerHeight - state.top - 4);
+                    const width = clamp(state.width + event.clientX - state.startX, minWidth, maxWidth);
+                    const height = clamp(state.height + event.clientY - state.startY, minHeight, maxHeight);
+
+                    element.style.maxWidth = 'none';
+                    element.style.maxHeight = 'none';
+                    element.style.width = `${Math.round(width)}px`;
+                    element.style.height = `${Math.round(height)}px`;
+                });
+
+                const finish = (event) => {
+                    if (!state) {
+                        return;
+                    }
+
+                    event?.stopPropagation?.();
+                    const drag = state;
+                    state = null;
+                    element.classList.remove('resizing');
+                    try { handle.releasePointerCapture(drag.pointerId); } catch (error) {}
+
+                    const rect = element.getBoundingClientRect();
+                    const payload = {
+                        left: Math.round(rect.left),
+                        top: Math.round(rect.top),
+                        width: Math.round(rect.width),
+                        height: Math.round(rect.height),
+                    };
+                    element.dispatchEvent(new CustomEvent('popup-resized', { detail: payload, bubbles: true }));
+                    const url = element.dataset.resizeUrl;
+
+                    if (url) {
+                        fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrf,
+                            },
+                            body: JSON.stringify(payload),
+                        }).catch(() => {});
+                    }
+                };
+
+                handle.addEventListener('pointerup', finish);
+                handle.addEventListener('pointercancel', finish);
+            };
+
+            const initAll = (root = document) => {
+                root.querySelectorAll?.(selector).forEach(initPopupResize);
+            };
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => initAll());
+            } else {
+                initAll();
+            }
+
+            new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    mutation.addedNodes.forEach((node) => {
+                        if (node.nodeType !== Node.ELEMENT_NODE) {
+                            return;
+                        }
+
+                        if (node.matches?.(selector)) {
+                            initPopupResize(node);
+                        }
+
+                        initAll(node);
+                    });
+                });
+            }).observe(document.body, { childList: true, subtree: true });
         })();
     </script>
 </body>

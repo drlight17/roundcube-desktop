@@ -53,7 +53,9 @@ class rcmail_action_utils_modcss extends rcmail_action
             // Be strict, and limit the response size
             $options = [
                 'allow_redirects' => false,
-                'read_timeout' => 10,
+                'connect_timeout' => 2,
+                'timeout' => 5,
+                'read_timeout' => 3,
                 'stream' => true,
             ];
 

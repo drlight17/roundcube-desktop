@@ -17,3 +17,4 @@ $labels['desktop_ctx_copy_image'] = 'Копировать изображение
 $labels['desktop_ctx_copy_image_url'] = 'Копировать адрес изображения';
 $labels['desktop_ldap_sync_now'] = 'Синхронизировать сейчас';
 $labels['desktop_ldap_sync_started'] = 'Синхронизация адресной книги LDAP запущена';
+$labels['desktop_not_cached'] = 'Письмо ещё не кэшировано. Подключитесь к сети, чтобы загрузить его.';

@@ -31,6 +31,26 @@ class ImapCacheSync
     /**
      * @return array<string, mixed>|null
      */
+    /**
+     * Queue an immediate sync (optionally for one account/folder).
+     */
+    public function requestSync(?int $accountId = null, ?string $folder = null, bool $restart = false): void
+    {
+        $file = self::forceSyncPath();
+
+        try {
+            File::ensureDirectoryExists(dirname($file), 0700, true);
+            @file_put_contents($file, json_encode([
+                'account_id' => $accountId !== null && $accountId > 0 ? $accountId : null,
+                'folder' => $folder !== null && $folder !== '' ? $folder : null,
+                'restart' => $restart,
+                'requested_at' => time(),
+            ]), LOCK_EX);
+        } catch (Throwable) {
+            // Force sync is best effort.
+        }
+    }
+
     public function consumeForceRequest(): ?array
     {
         $file = self::forceSyncPath();

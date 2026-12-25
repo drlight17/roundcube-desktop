@@ -68,6 +68,16 @@ class rcmail_action_mail_show extends rcmail_action_mail_index
 
             // if message not found (wrong UID)...
             if (empty($MESSAGE->headers)) {
+                $offline = method_exists($rcmail->storage, 'is_offline_cached') && $rcmail->storage->is_offline_cached();
+
+                if ($offline && $rcmail->output->template_exists('messageuncached')) {
+                    $rcmail->output->set_env('uid', $msg_id);
+                    $rcmail->output->set_env('mailbox', $mbox_name);
+                    $rcmail->output->set_env('uncached_message', $rcmail->gettext('desktop_auth.desktop_not_cached'));
+                    $rcmail->output->send('messageuncached', false);
+                    $rcmail->output->sendExit();
+                }
+
                 self::message_error();
             }
 
@@ -595,12 +605,43 @@ class rcmail_action_mail_show extends rcmail_action_mail_index
      *
      * @return string HTML content showing the message body
      */
+    protected static function is_offline_cached(): bool
+    {
+        $rcmail = rcmail::get_instance();
+
+        return method_exists($rcmail->storage, 'is_offline_cached') && $rcmail->storage->is_offline_cached();
+    }
+
+    protected static function uncached_notice(): string
+    {
+        $rcmail = rcmail::get_instance();
+        $label = $rcmail->gettext('desktop_auth.desktop_not_cached');
+
+        if (!$label || $label === 'desktop_auth.desktop_not_cached') {
+            $label = $rcmail->gettext('desktop_not_cached');
+        }
+
+        if (!$label || $label === 'desktop_not_cached') {
+            $label = 'Not cached yet. Connect to the network to download this email.';
+        }
+
+        return html::div('message-part', html::div('notice', rcube::Q($label)));
+    }
+
     public static function message_body($attrib)
     {
         // Exit early if there's no content to be shown anyway.
         // `mime_parts` also includes a message's body, even if it originally
         // was the only part of the message.
-        if (empty(self::$MESSAGE) || empty(self::$MESSAGE->mime_parts)) {
+        if (empty(self::$MESSAGE)) {
+            return '';
+        }
+
+        if (empty(self::$MESSAGE->mime_parts)) {
+            if (self::is_offline_cached()) {
+                return self::uncached_notice();
+            }
+
             return '';
         }
 
@@ -659,6 +700,10 @@ class rcmail_action_mail_show extends rcmail_action_mail_index
 
                     // message is cached but not exists (#1485443), or other error
                     if ($body === false) {
+                        if (!strlen($out) && self::is_offline_cached()) {
+                            return self::uncached_notice();
+                        }
+
                         // Don't bail out if it is only one-of-many part of the message (#6854)
                         if (strlen($out)) {
                             $out .= html::span('part-notice', $rcmail->gettext('messageopenerror'));
@@ -702,6 +747,8 @@ class rcmail_action_mail_show extends rcmail_action_mail_index
             // #1487424: we need up to 10x more memory than the body
             if (isset(self::$MESSAGE->body) && !rcube_utils::mem_check(strlen(self::$MESSAGE->body) * 10)) {
                 $out .= self::part_too_big_message(self::$MESSAGE, 0);
+            } elseif ((self::$MESSAGE->body === false || self::$MESSAGE->body === null || self::$MESSAGE->body === '') && self::is_offline_cached() && !strlen($out)) {
+                return self::uncached_notice();
             } else {
                 $plugin = $rcmail->plugins->exec_hook('message_body_prefix',
                     ['part' => self::$MESSAGE, 'prefix' => '']);

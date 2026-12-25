@@ -100,7 +100,7 @@
                 ></iframe>
             </div>
 
-            <div id="avatar-progress" class="avatar-progress" hidden aria-live="polite">
+            <div id="avatar-progress" class="avatar-progress" hidden aria-live="polite" data-resize-url="{{ route('desktop.avatar_progress.position') }}">
                 <div class="avatar-progress-head">
                     <span class="avatar-progress-title" id="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
                     <span class="avatar-progress-percent" id="avatar-progress-percent">0%</span>
@@ -3317,6 +3317,14 @@
                             const saved = position || avatarProgressPos || avatarProgressPosition;
                             let next;
 
+                            if (saved && Number.isFinite(Number(saved.width)) && Number(saved.width) > 0) {
+                                avatarProgressEl.style.width = `${Math.round(Number(saved.width))}px`;
+                            }
+
+                            if (saved && Number.isFinite(Number(saved.height)) && Number(saved.height) > 0) {
+                                avatarProgressEl.style.height = `${Math.round(Number(saved.height))}px`;
+                            }
+
                             if (saved && Number.isFinite(Number(saved.left)) && Number.isFinite(Number(saved.top))) {
                                 next = clampAvatarProgressPosition(Number(saved.left), Number(saved.top));
                             } else {
@@ -3489,7 +3497,12 @@
                                 }
 
                                 const rect = avatarProgressEl.getBoundingClientRect();
-                                const pos = { left: Math.round(rect.left), top: Math.round(rect.top) };
+                                const pos = {
+                                    left: Math.round(rect.left),
+                                    top: Math.round(rect.top),
+                                    width: Math.round(rect.width),
+                                    height: Math.round(rect.height),
+                                };
                                 avatarProgressPosition = pos;
                                 avatarProgressPos = pos;
 
@@ -3506,6 +3519,10 @@
 
                             avatarProgressEl.addEventListener('pointerup', finishAvatarProgressDrag);
                             avatarProgressEl.addEventListener('pointercancel', finishAvatarProgressDrag);
+                            avatarProgressEl.addEventListener('popup-resized', (event) => {
+                                avatarProgressPosition = event.detail;
+                                avatarProgressPos = { left: event.detail.left, top: event.detail.top };
+                            });
 
                             window.addEventListener('resize', () => {
                                 if (avatarProgressEl.hidden) {

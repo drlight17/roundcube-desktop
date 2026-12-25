@@ -231,7 +231,7 @@ class rcube_imap extends rcube_storage
         // Establish connection if it wasn't done yet
         if (!$this->connect_done && !empty($this->options['user'])) {
             $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
-            $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
+            $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
 
             if (!$force && in_array($action, $readActions, true)) {
                 return false;
@@ -261,17 +261,48 @@ class rcube_imap extends rcube_storage
     protected function check_read_connection(): bool
     {
         $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
-        $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'check-recent', 'checkrecent'];
+        $readActions = ['', 'list', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
 
         if (in_array($action, $readActions, true)) {
-            if ($this->is_offline_cached()) {
+            if ($action === 'refresh' || $this->is_offline_cached()) {
                 return false;
+            }
+
+            if (in_array($action, ['list', 'show', 'preview', 'print', 'get', 'getunread'], true)) {
+                $this->release_session_lock();
             }
 
             return $this->check_connection(true);
         }
 
         return $this->check_connection();
+    }
+
+    /**
+     * Release the PHP session lock before a potentially slow live IMAP fetch,
+     * so other GUI requests are not blocked behind this one.
+     */
+    protected function release_session_lock(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        try {
+            if (class_exists('rcmail')) {
+                $rcmail = rcmail::get_instance();
+
+                if (isset($rcmail->session) && is_object($rcmail->session)) {
+                    $rcmail->session->write_close();
+
+                    return;
+                }
+            }
+        } catch (\Throwable) {
+            // Fall back to PHP's native session close below.
+        }
+
+        @session_write_close();
     }
 
     /**
@@ -782,23 +813,16 @@ class rcube_imap extends rcube_storage
             }
         }
         // Prefer cached index/count immediately without blocking on IMAP.
-        elseif (($mode === 'ALL' || $mode === 'EXISTS') && ($mcache = $this->get_mcache_engine())) {
-            $index = $mcache->get_index($folder, $this->sort_field, $this->sort_order, true);
+        elseif (($mode === 'ALL' || $mode === 'EXISTS') && ($mcache = $this->get_mcache_engine())
+            && ($index = $mcache->get_index($folder, $this->sort_field, $this->sort_order, true))) {
+            $count = (int) $index->count();
+            $a_folder_cache[$folder][$mode] = $count;
+            $this->update_cache('messagecount', $a_folder_cache);
 
-            if ($index) {
-                $count = (int) $index->count();
-                $a_folder_cache[$folder][$mode] = $count;
-                $this->update_cache('messagecount', $a_folder_cache);
-
-                return $count;
-            }
-
-            if (!$this->check_connection()) {
-                return isset($a_folder_cache[$folder][$mode]) ? (int) $a_folder_cache[$folder][$mode] : 0;
-            }
+            return $count;
         }
         // Need connection here; offline fall back to cached counts/index
-        elseif (!$this->check_connection()) {
+        elseif (!$this->check_read_connection()) {
             if (isset($a_folder_cache[$folder][$mode])) {
                 return (int) $a_folder_cache[$folder][$mode];
             }
@@ -1558,7 +1582,7 @@ class rcube_imap extends rcube_storage
                 && $this->icache['undeleted_idx']->get_parameters('MAILBOX') == $folder
             ) {
                 $index = $this->icache['undeleted_idx'];
-            } elseif (!$this->check_connection()) {
+            } elseif (!$this->check_read_connection()) {
                 return new rcube_result_index();
             } else {
                 $query = $this->options['skip_deleted'] ? 'UNDELETED' : '';
@@ -1568,7 +1592,7 @@ class rcube_imap extends rcube_storage
 
                 $index = $this->conn->search($folder, $query, true);
             }
-        } elseif (!$this->check_connection()) {
+        } elseif (!$this->check_read_connection()) {
             return new rcube_result_index();
         }
         // fetch complete message index
@@ -4007,7 +4031,7 @@ class rcube_imap extends rcube_storage
         }
 
         if ($this->conn->selected != $folder) {
-            if (!$this->check_connection()) {
+            if (!$this->check_read_connection()) {
                 return [];
             }
 

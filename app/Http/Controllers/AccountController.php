@@ -224,6 +224,12 @@ class AccountController extends Controller
     {
         $sync->clearAccount($account);
 
+        try {
+            $sync->requestSync((int) $account->getKey(), null, true);
+        } catch (\Throwable) {
+            // Best effort immediate resync.
+        }
+
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,

@@ -507,12 +507,31 @@ class SettingsController extends Controller
         $data = $request->validate([
             'left' => ['required', 'numeric'],
             'top' => ['required', 'numeric'],
+            'width' => ['nullable', 'numeric'],
+            'height' => ['nullable', 'numeric'],
         ]);
 
-        Setting::set('notification_position', json_encode([
+        $raw = Setting::get('notification_position', '');
+        $current = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        $current = is_array($current) ? $current : [];
+        $payload = [
             'left' => round((float) $data['left'], 1),
             'top' => round((float) $data['top'], 1),
-        ]));
+        ];
+
+        if (isset($data['width']) && is_numeric($data['width'])) {
+            $payload['width'] = round((float) $data['width'], 1);
+        } elseif (isset($current['width']) && is_numeric($current['width'])) {
+            $payload['width'] = round((float) $current['width'], 1);
+        }
+
+        if (isset($data['height']) && is_numeric($data['height'])) {
+            $payload['height'] = round((float) $data['height'], 1);
+        } elseif (isset($current['height']) && is_numeric($current['height'])) {
+            $payload['height'] = round((float) $current['height'], 1);
+        }
+
+        Setting::set('notification_position', json_encode($payload));
 
         return response()->noContent();
     }
