@@ -16,11 +16,7 @@ use Illuminate\Support\Facades\File;
  */
 class ImapCacheSync
 {
-    public const INTERVAL_SETTING = 'imap_cache_sync_interval';
-
     public const PROGRESS_SETTING = 'show_imap_cache_progress';
-
-    public const LIMIT_SETTING = 'imap_cache_message_limit';
 
     public function __construct(
         protected ImapCacheProgress $progress,
@@ -51,26 +47,30 @@ class ImapCacheSync
         return is_array($data) ? $data : [];
     }
 
-    public function messageLimit(): int
+    public function messageLimit(Account $account): int
     {
-        try {
-            $value = (int) Setting::get(self::LIMIT_SETTING, 15);
-        } catch (\Throwable) {
-            $value = 15;
-        }
-
-        return max(1, min(100, $value ?: 15));
+        return max(1, min(100, (int) ($account->imap_cache_message_limit ?: 15)));
     }
 
-    public function intervalMinutes(): int
+    public function fullCache(Account $account): bool
     {
-        try {
-            $value = (int) Setting::get(self::INTERVAL_SETTING, 15);
-        } catch (\Throwable) {
-            $value = 15;
-        }
+        return (bool) $account->imap_cache_full;
+    }
 
-        return max(1, min(1440, $value ?: 15));
+    public function intervalMinutes(Account $account): int
+    {
+        return max(1, min(1440, (int) ($account->imap_cache_sync_interval ?: 15)));
+    }
+
+    /**
+     * @return array<int, int> Account id => sync interval in minutes
+     */
+    public function activeAccountSchedules(): array
+    {
+        return Account::query()->active()->orderBy('sort_order')->orderBy('id')
+            ->get(['id', 'imap_cache_sync_interval'])
+            ->mapWithKeys(fn (Account $account) => [(int) $account->getKey() => $this->intervalMinutes($account)])
+            ->all();
     }
 
     public function showProgress(): bool
@@ -84,13 +84,15 @@ class ImapCacheSync
 
     public function signature(): string
     {
-        $accounts = Account::query()->active()->orderBy('id')->get(['id', 'imap_host', 'imap_username', 'desktop_token']);
+        $accounts = Account::query()->active()->orderBy('id')->get(['id', 'imap_host', 'imap_username', 'desktop_token', 'imap_cache_message_limit', 'imap_cache_full', 'imap_cache_sync_interval']);
 
         return hash('sha256', json_encode($accounts->map(fn ($a) => [
             'id' => $a->getKey(),
             'host' => $a->imap_host,
             'user' => $a->imap_username,
             'token' => $a->desktop_token,
+            'limit' => $this->fullCache($a) ? 'full' : $this->messageLimit($a),
+            'interval' => $this->intervalMinutes($a),
         ])->all()));
     }
 
@@ -271,35 +273,40 @@ class ImapCacheSync
         }
     }
 
+    public function clearAccount(Account $account): void
+    {
+        $temp = $this->paths->accountTempDir($account);
+
+        if (is_dir($temp . DIRECTORY_SEPARATOR . 'offline-messages')) {
+            File::deleteDirectory($temp . DIRECTORY_SEPARATOR . 'offline-messages');
+        }
+
+        @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cached.json');
+
+        $db = $this->paths->accountDatabase($account);
+
+        if (is_file($db)) {
+            try {
+                $pdo = new \PDO('sqlite:' . $db);
+                $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+                $pdo->exec('PRAGMA busy_timeout = 5000');
+                foreach (['cache_index', 'cache_thread', 'cache_messages', 'cache'] as $table) {
+                    try {
+                        $pdo->exec('DELETE FROM ' . $table);
+                    } catch (\Throwable) {
+                        // Table may not exist yet.
+                    }
+                }
+            } catch (\Throwable) {
+                // Skip unavailable database.
+            }
+        }
+    }
+
     public function clearAll(): void
     {
         foreach (Account::query()->get() as $account) {
-            $temp = $this->paths->accountTempDir($account);
-
-            if (is_dir($temp . DIRECTORY_SEPARATOR . 'offline-messages')) {
-                File::deleteDirectory($temp . DIRECTORY_SEPARATOR . 'offline-messages');
-            }
-
-            @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cached.json');
-
-            $db = $this->paths->accountDatabase($account);
-
-            if (is_file($db)) {
-                try {
-                    $pdo = new \PDO('sqlite:' . $db);
-                    $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-                    $pdo->exec('PRAGMA busy_timeout = 5000');
-                    foreach (['cache_index', 'cache_thread', 'cache_messages', 'cache'] as $table) {
-                        try {
-                            $pdo->exec('DELETE FROM ' . $table);
-                        } catch (\Throwable) {
-                            // Table may not exist yet.
-                        }
-                    }
-                } catch (\Throwable) {
-                    // Skip unavailable database.
-                }
-            }
+            $this->clearAccount($account);
         }
 
         $this->progress->clear();
@@ -352,11 +359,12 @@ class ImapCacheSync
             $label = $account->name . ' — ' . $folder;
             $this->progress->update($index, $total, $label, (int) floor($index / $total * 100));
 
-            $limit = $this->messageLimit();
+            $full = $this->fullCache($account);
+            $limit = $full ? null : $this->messageLimit($account);
             $chunk = 5;
             $folderCount = null;
 
-            for ($offset = 0; $offset < $limit; $offset += $chunk) {
+            for ($offset = 0; $full || $offset < $limit; $offset += $chunk) {
                 if ($folderCount !== null && $offset >= $folderCount) {
                     break;
                 }
@@ -371,7 +379,7 @@ class ImapCacheSync
                         '_action' => 'plugin.desktop_auth.cache_sync',
                         '_mode' => 'folder',
                         '_folder' => $folder,
-                        '_limit' => min($chunk, $limit - $offset),
+                        '_limit' => $full ? $chunk : min($chunk, $limit - $offset),
                         '_offset' => $offset,
                     ]);
                     $response = Http::timeout(45)->get($url);

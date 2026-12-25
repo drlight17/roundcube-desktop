@@ -122,6 +122,60 @@ class AccountController extends Controller
         return redirect($target);
     }
 
+    /**
+     * Save per-account offline mail cache settings.
+     */
+    public function updateCache(Request $request, Account $account)
+    {
+        $data = $request->validate([
+            'imap_cache_message_limit' => ['nullable', 'integer', 'between:1,100'],
+            'imap_cache_full' => ['nullable'],
+            'imap_cache_sync_interval' => ['nullable', 'integer', 'between:1,1440'],
+        ]);
+
+        $full = $request->boolean('imap_cache_full');
+        $limit = isset($data['imap_cache_message_limit'])
+            ? max(1, min(100, (int) $data['imap_cache_message_limit']))
+            : max(1, min(100, (int) ($account->imap_cache_message_limit ?: 15)));
+        $interval = isset($data['imap_cache_sync_interval'])
+            ? max(1, min(1440, (int) $data['imap_cache_sync_interval']))
+            : max(1, min(1440, (int) ($account->imap_cache_sync_interval ?: 15)));
+
+        $account->forceFill([
+            'imap_cache_full' => $full,
+            'imap_cache_message_limit' => $limit,
+            'imap_cache_sync_interval' => $interval,
+        ])->save();
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => __('app.flash.settings_saved')]);
+        }
+
+        $target = $request->input('return') === 'settings'
+            ? route('desktop.settings')
+            : route('desktop.account', ['account' => $account]);
+
+        return redirect($target);
+    }
+
+    public function clearCache(Request $request, Account $account, \App\Services\Desktop\ImapCacheSync $sync)
+    {
+        $sync->clearAccount($account);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => __('app.settings_page.clear_imap_cache_done'),
+            ]);
+        }
+
+        $target = $request->input('return') === 'settings'
+            ? route('desktop.settings')
+            : route('desktop.account', ['account' => $account]);
+
+        return redirect($target)->with('status', __('app.settings_page.clear_imap_cache_done'));
+    }
+
     public function destroy(Request $request, Account $account, RoundcubeServer $server)
     {
         $server->stop($account);

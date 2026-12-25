@@ -21,6 +21,9 @@ class Account extends Model
     {
         return [
             'exclude_from_unread' => 'boolean',
+            'imap_cache_message_limit' => 'integer',
+            'imap_cache_full' => 'boolean',
+            'imap_cache_sync_interval' => 'integer',
             'imap_verify_tls' => 'boolean',
             'smtp_verify_tls' => 'boolean',
             'is_active' => 'boolean',

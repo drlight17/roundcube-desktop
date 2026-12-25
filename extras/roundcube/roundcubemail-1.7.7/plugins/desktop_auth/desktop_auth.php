@@ -176,9 +176,11 @@ class desktop_auth extends rcube_plugin
 
                 $manifest = $this->offlineCachedManifest();
                 $folderCached = is_array($manifest[$folder] ?? null) ? $manifest[$folder] : [];
-                $headersAll = (array) $storage->list_messages($folder, null, null, null);
-                $count = count($headersAll);
-                $headers = array_slice($headersAll, $offset, $limit);
+                $index = $storage->index($folder);
+                $uids = $index->get();
+                $count = count($uids);
+                $sliceUids = array_slice($uids, $offset, $limit);
+                $headers = $sliceUids !== [] ? $storage->fetch_headers($folder, $sliceUids, false) : [];
                 $cached = 0;
 
                 foreach ($headers as $header) {

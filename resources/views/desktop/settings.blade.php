@@ -73,6 +73,45 @@
                             </label>
                         </form>
 
+                        <form method="POST" action="{{ route('desktop.accounts.cache', ['account' => $account]) }}" class="account-cache" data-autosave>
+                            @csrf
+                            <input type="hidden" name="return" value="settings">
+                            <label class="account-cache-limit" title="{{ __('app.settings_page.imap_cache_interval_help') }}">
+                                <span>{{ __('app.settings_page.imap_cache_interval_short') }}</span>
+                                <input
+                                    type="number"
+                                    name="imap_cache_sync_interval"
+                                    min="1"
+                                    max="1440"
+                                    value="{{ (int) ($account->imap_cache_sync_interval ?: 15) }}"
+                                >
+                            </label>
+                            <label class="account-cache-limit" title="{{ __('app.settings_page.imap_cache_message_limit_help') }}">
+                                <span>{{ __('app.settings_page.imap_cache_message_limit') }}</span>
+                                <input
+                                    type="number"
+                                    name="imap_cache_message_limit"
+                                    min="1"
+                                    max="100"
+                                    value="{{ (int) ($account->imap_cache_message_limit ?: 15) }}"
+                                    @disabled($account->imap_cache_full)
+                                    data-cache-limit-input
+                                >
+                            </label>
+                            <label class="check" title="{{ __('app.settings_page.imap_cache_full_help') }}">
+                                <input type="hidden" name="imap_cache_full" value="0">
+                                <input type="checkbox" name="imap_cache_full" value="1" @checked($account->imap_cache_full) data-cache-full-input>
+                                {{ __('app.settings_page.imap_cache_full') }}
+                            </label>
+                        </form>
+
+                        <button
+                            type="button"
+                            class="btn small"
+                            data-clear-account-cache-url="{{ route('desktop.accounts.cache.clear', ['account' => $account]) }}"
+                            title="{{ __('app.settings_page.clear_imap_cache_help') }}"
+                        >{{ __('app.settings_page.clear_account_cache') }}</button>
+
                         <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
                         <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.confirm_remove_account') }}">
@@ -178,24 +217,6 @@
                     {{ __('app.settings_page.start_hidden') }}
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.start_hidden_help') }}</p>
-
-                <div class="grid two" style="max-width:660px; margin-top:18px">
-                    <label class="field">
-                        <span>{{ __('app.settings_page.imap_cache_interval') }}</span>
-                        <input type="number" name="imap_cache_sync_interval" min="1" max="1440" value="{{ $imapCacheInterval }}">
-                        <p class="small muted">{{ __('app.settings_page.imap_cache_interval_help') }}</p>
-                    </label>
-                    <label class="field">
-                        <span>{{ __('app.settings_page.imap_cache_message_limit') }}</span>
-                        <input type="number" name="imap_cache_message_limit" min="1" max="100" value="{{ $imapCacheMessageLimit }}">
-                        <p class="small muted">{{ __('app.settings_page.imap_cache_message_limit_help') }}</p>
-                    </label>
-                </div>
-
-                <div class="actions" style="margin-top:8px">
-                    <button type="button" class="btn small" id="clear-imap-cache-button">{{ __('app.settings_page.clear_imap_cache') }}</button>
-                </div>
-                <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.clear_imap_cache_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
                     <input type="hidden" name="show_imap_cache_progress" value="0">
@@ -336,33 +357,6 @@
 
             multi?.addEventListener('change', updateSummary);
 
-            const clearImapCacheButton = document.getElementById('clear-imap-cache-button');
-
-            clearImapCacheButton?.addEventListener('click', async () => {
-                clearImapCacheButton.disabled = true;
-
-                try {
-                    const response = await fetch(@json(route('desktop.settings.imap_cache_clear')), {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRF-TOKEN': @json(csrf_token()),
-                            'Accept': 'application/json',
-                        },
-                    });
-                    const data = await response.json().catch(() => null);
-
-                    if (response.ok && data?.ok) {
-                        window.AppNotify?.(data.message || @json(__('app.settings_page.clear_imap_cache_done')), 'success');
-                    } else {
-                        window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
-                    }
-                } catch (error) {
-                    window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
-                } finally {
-                    clearImapCacheButton.disabled = false;
-                }
-            });
-
             const keychainCleanupButton = document.getElementById('keychain-cleanup-button');
 
             keychainCleanupButton?.addEventListener('click', async () => {
@@ -445,6 +439,35 @@
             });
 
             document.addEventListener('click', async (event) => {
+                const clearCacheButton = event.target.closest?.('[data-clear-account-cache-url]');
+
+                if (clearCacheButton) {
+                    clearCacheButton.disabled = true;
+
+                    try {
+                        const response = await fetch(clearCacheButton.dataset.clearAccountCacheUrl, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': @json(csrf_token()),
+                                'Accept': 'application/json',
+                            },
+                        });
+                        const data = await response.json().catch(() => null);
+
+                        if (response.ok && data?.ok) {
+                            window.AppNotify?.(data.message || @json(__('app.settings_page.clear_imap_cache_done')), 'success');
+                        } else {
+                            window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
+                        }
+                    } catch (error) {
+                        window.AppNotify?.(@json(__('app.settings_page.clear_imap_cache_failed')), 'error');
+                    } finally {
+                        clearCacheButton.disabled = false;
+                    }
+
+                    return;
+                }
+
                 const button = event.target.closest?.('[data-check-account-url]');
 
                 if (!button) {
@@ -472,6 +495,19 @@
                     }
                 } catch (error) {
                     window.AppNotify?.(@json(__('app.settings_page.update_check_failed')), 'error');
+                }
+            });
+
+            document.addEventListener('change', (event) => {
+                const fullInput = event.target.closest?.('[data-cache-full-input]');
+
+                if (fullInput) {
+                    const form = fullInput.closest('.account-cache');
+                    const limitInput = form?.querySelector('[data-cache-limit-input]');
+
+                    if (limitInput) {
+                        limitInput.disabled = fullInput.checked;
+                    }
                 }
             });
 
@@ -581,6 +617,11 @@
             .list-item.account-sortable .grow { flex: 1 1 240px; min-width: 0; }
             .list-item.account-sortable .account-exclude { min-width: 0; max-width: 100%; }
             .list-item.account-sortable .account-exclude .check { margin: 0; white-space: normal; }
+            .list-item.account-sortable .account-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; max-width: 100%; }
+            .list-item.account-sortable .account-cache-limit { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+            .list-item.account-sortable .account-cache-limit input { width: 64px; }
+            .list-item.account-sortable .account-cache-limit input:disabled { opacity: .45; cursor: not-allowed; }
+            .list-item.account-sortable .account-cache .check { margin: 0; white-space: normal; }
             .list-item.account-sortable form { margin: 0; }
             .unread-actions { position: relative; display: inline-flex; }
             .unread-actions summary { list-style: none; }
@@ -592,8 +633,9 @@
                 .list-item.account-sortable .grow { flex-basis: 100%; order: 3; }
                 .list-item.account-sortable .unread-pill { order: 2; margin-left: auto; }
                 .list-item.account-sortable .account-exclude { order: 4; flex: 1 1 100%; }
+                .list-item.account-sortable .account-cache { order: 5; flex: 1 1 100%; }
                 .list-item.account-sortable > .btn,
-                .list-item.account-sortable > form:last-child { order: 5; }
+                .list-item.account-sortable > form:last-child { order: 6; }
             }
         </style>
     @endpush

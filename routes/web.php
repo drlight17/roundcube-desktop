@@ -26,6 +26,8 @@ Route::post('/accounts/{account}/color/reset', [AccountLogoController::class, 'r
 Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('desktop.accounts.edit');
 Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('desktop.accounts.update');
 Route::post('/accounts/{account}/exclude-unread', [AccountController::class, 'excludeUnread'])->name('desktop.accounts.exclude_unread');
+Route::post('/accounts/{account}/cache', [AccountController::class, 'updateCache'])->name('desktop.accounts.cache');
+Route::post('/accounts/{account}/cache/clear', [AccountController::class, 'clearCache'])->name('desktop.accounts.cache.clear');
 Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('desktop.accounts.destroy');
 
 Route::post('/accounts/{account}/tabs', [ShellController::class, 'storeTab'])->name('desktop.tabs.store');
@@ -72,7 +74,6 @@ Route::post('/avatar-progress/position', [ShellController::class, 'saveAvatarPro
 Route::post('/settings/open-log', [SettingsController::class, 'openLog'])->name('desktop.settings.open_log');
 Route::post('/settings/devtools', [SettingsController::class, 'toggleDevTools'])->name('desktop.settings.devtools');
 Route::post('/settings/check-update', [SettingsController::class, 'checkUpdate'])->name('desktop.settings.check_update');
-Route::post('/settings/imap-cache/clear', [SettingsController::class, 'clearImapCache'])->name('desktop.settings.imap_cache_clear');
 Route::post('/notifications/position', [SettingsController::class, 'saveNotificationPosition'])->name('desktop.notifications.position');
 Route::post('/settings/accounts/reorder', [SettingsController::class, 'reorderAccounts'])->name('desktop.settings.accounts.reorder');
 Route::post('/settings/notifications/example', [SettingsController::class, 'exampleNotification'])->name('desktop.settings.notification_example');
