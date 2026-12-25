@@ -1452,8 +1452,68 @@
             align-items: center;
             justify-content: space-between;
             gap: 10px;
+            padding-right: 16px;
             font-size: 12px;
             font-weight: 600;
+        }
+
+        .avatar-progress-minimize {
+            position: absolute;
+            top: 4px;
+            right: 5px;
+            z-index: 12;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            padding: 0;
+            margin: 0;
+            border: 0;
+            background: transparent;
+            color: inherit;
+            font-size: 15px;
+            line-height: 1;
+            opacity: .55;
+            cursor: pointer;
+        }
+
+        .avatar-progress-minimize:hover {
+            opacity: 1;
+        }
+
+        .avatar-progress.minimized {
+            width: auto !important;
+            height: auto !important;
+            max-width: min(260px, calc(100vw - 16px));
+            padding: 6px 10px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .avatar-progress.snapping {
+            transition: left .18s ease, top .18s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+
+        .avatar-progress.minimized .avatar-progress-head {
+            margin: 0;
+            padding-right: 0;
+            gap: 8px;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .avatar-progress.minimized .avatar-progress-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .avatar-progress.minimized .avatar-progress-track,
+        .avatar-progress.minimized .avatar-progress-current,
+        .avatar-progress.minimized .avatar-progress-workers,
+        .avatar-progress.minimized .avatar-progress-minimize,
+        .avatar-progress.minimized .popup-resize-handle {
+            display: none !important;
         }
 
         .avatar-progress-percent {

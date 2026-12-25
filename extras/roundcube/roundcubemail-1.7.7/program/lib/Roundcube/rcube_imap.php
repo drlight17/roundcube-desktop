@@ -1956,25 +1956,25 @@ class rcube_imap extends rcube_storage
             case 'ALL':
                 return true;
             case 'SEEN':
-                return !empty($header->flags['seen']);
+                return $this->offline_header_flag($header, 'SEEN');
             case 'UNSEEN':
-                return empty($header->flags['seen']);
+                return !$this->offline_header_flag($header, 'SEEN');
             case 'FLAGGED':
-                return !empty($header->flags['flagged']);
+                return $this->offline_header_flag($header, 'FLAGGED');
             case 'UNFLAGGED':
-                return empty($header->flags['flagged']);
+                return !$this->offline_header_flag($header, 'FLAGGED');
             case 'ANSWERED':
-                return !empty($header->flags['answered']);
+                return $this->offline_header_flag($header, 'ANSWERED');
             case 'UNANSWERED':
-                return empty($header->flags['answered']);
+                return !$this->offline_header_flag($header, 'ANSWERED');
             case 'DELETED':
-                return !empty($header->flags['deleted']);
+                return $this->offline_header_flag($header, 'DELETED');
             case 'UNDELETED':
-                return empty($header->flags['deleted']);
+                return !$this->offline_header_flag($header, 'DELETED');
             case 'DRAFT':
-                return !empty($header->flags['draft']);
+                return $this->offline_header_flag($header, 'DRAFT');
             case 'UNDRAFT':
-                return empty($header->flags['draft']);
+                return !$this->offline_header_flag($header, 'DRAFT');
             case 'KEYWORD':
                 $kw = strtolower((string) ($tokens[$pos++] ?? ''));
 
@@ -2014,6 +2014,19 @@ class rcube_imap extends rcube_storage
         }
     }
 
+    protected function offline_header_flag($header, string $name): bool
+    {
+        $name = strtoupper($name);
+
+        foreach ((array) ($header->flags ?? []) as $flag => $val) {
+            if ($val && strtoupper((string) $flag) === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected function offline_search_keyword($header, string $keyword): bool
     {
         $keyword = strtolower(ltrim($keyword, '$'));
@@ -2026,13 +2039,7 @@ class rcube_imap extends rcube_storage
             return !$this->offline_header_has_attachment($header);
         }
 
-        foreach ((array) ($header->flags ?? []) as $flag => $val) {
-            if ($val && strtolower((string) $flag) === $keyword) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->offline_header_flag($header, $keyword);
     }
 
     protected function offline_search_header_match($header, string $field, string $value): bool
@@ -2068,7 +2075,7 @@ class rcube_imap extends rcube_storage
         $ctype = strtolower((string) ($header->ctype ?? ''));
 
         if ($ctype === '') {
-            return !empty($header->flags['attachment']);
+            return $this->offline_header_flag($header, 'attachment');
         }
 
         foreach (['application/', 'multipart/mixed', 'multipart/signed', 'multipart/report'] as $needle) {
@@ -2077,7 +2084,7 @@ class rcube_imap extends rcube_storage
             }
         }
 
-        return !empty($header->flags['attachment']);
+        return $this->offline_header_flag($header, 'attachment');
     }
 
     /**
@@ -4927,10 +4934,10 @@ class rcube_imap extends rcube_storage
      */
     protected function set_sort_order($sort_field, $sort_order)
     {
-        if ($sort_field != null) {
-            $this->sort_field = asciiwords($sort_field);
+        if ($sort_field !== null) {
+            $this->sort_field = asciiwords((string) $sort_field);
         }
-        if ($sort_order != null) {
+        if ($sort_order !== null) {
             $this->sort_order = strtoupper($sort_order) == 'DESC' ? 'DESC' : 'ASC';
         }
     }

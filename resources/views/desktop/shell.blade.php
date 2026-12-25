@@ -101,6 +101,7 @@
             </div>
 
             <div id="avatar-progress" class="avatar-progress" hidden aria-live="polite" data-resize-url="{{ route('desktop.avatar_progress.position') }}">
+                <button type="button" class="avatar-progress-minimize" id="avatar-progress-minimize" title="{{ __('app.avatar_progress.minimize') }}" aria-label="{{ __('app.avatar_progress.minimize') }}">×</button>
                 <div class="avatar-progress-head">
                     <span class="avatar-progress-title" id="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
                     <span class="avatar-progress-percent" id="avatar-progress-percent">0%</span>
@@ -129,6 +130,8 @@
                 domain: @json(__('app.avatar_progress.domain')),
                 idle: @json(__('app.avatar_progress.idle')),
                 none: @json(__('app.avatar_progress.none')),
+                minimize: @json(__('app.avatar_progress.minimize')),
+                restore: @json(__('app.avatar_progress.restore')),
             };
             const ldapCacheProgressLabels = {
                 title: @json(__('app.ldap.cache_progress_title')),
@@ -3296,8 +3299,42 @@
                         const avatarProgressFill = document.getElementById('avatar-progress-fill');
                         const avatarProgressCurrent = document.getElementById('avatar-progress-current');
                         const avatarProgressWorkers = document.getElementById('avatar-progress-workers');
+                        const avatarProgressMinimize = document.getElementById('avatar-progress-minimize');
                         let avatarProgressPos = null;
                         let avatarProgressDrag = null;
+                        let avatarProgressMinimized = false;
+
+                        try {
+                            avatarProgressMinimized = window.localStorage?.getItem('avatarProgressMinimized') === '1';
+                        } catch (error) {
+                            avatarProgressMinimized = false;
+                        }
+
+                        const applyAvatarProgressMinimized = (minimized) => {
+                            if (!avatarProgressEl) {
+                                return;
+                            }
+
+                            avatarProgressMinimized = !!minimized;
+                            avatarProgressEl.classList.toggle('minimized', avatarProgressMinimized);
+                            avatarProgressEl.setAttribute('aria-expanded', String(!avatarProgressMinimized));
+
+                            if (avatarProgressMinimize) {
+                                const label = avatarProgressMinimized ? avatarProgressLabels.restore : avatarProgressLabels.minimize;
+                                avatarProgressMinimize.title = label;
+                                avatarProgressMinimize.setAttribute('aria-label', label);
+                            }
+
+                            try {
+                                window.localStorage?.setItem('avatarProgressMinimized', avatarProgressMinimized ? '1' : '0');
+                            } catch (error) {
+                                // Storage is optional.
+                            }
+
+                            if (avatarProgressMinimized) {
+                                snapAvatarProgressToCorner(true);
+                            }
+                        };
 
                         const clampAvatarProgressPosition = (left, top) => {
                             const width = avatarProgressEl?.offsetWidth || 300;
@@ -3307,6 +3344,66 @@
                                 left: Math.max(4, Math.min(left, Math.max(4, window.innerWidth - width - 4))),
                                 top: Math.max(4, Math.min(top, Math.max(4, window.innerHeight - height - 4))),
                             };
+                        };
+
+                        const snapAvatarProgressToCorner = (save = true) => {
+                            if (!avatarProgressEl || !avatarProgressMinimized || avatarProgressEl.hidden) {
+                                return;
+                            }
+
+                            const rect = avatarProgressEl.getBoundingClientRect();
+                            const margin = 8;
+                            const width = rect.width;
+                            const height = rect.height;
+                            const left = margin;
+                            const right = Math.max(left, window.innerWidth - width - margin);
+                            const centerX = Math.max(left, (window.innerWidth - width) / 2);
+                            const top = margin;
+                            const bottom = Math.max(top, window.innerHeight - height - margin);
+                            const candidates = [
+                                { left, top },
+                                { left: right, top },
+                                { left: centerX, top },
+                                { left, top: bottom },
+                                { left: right, top: bottom },
+                                { left: centerX, top: bottom },
+                            ];
+                            const currentX = rect.left + width / 2;
+                            const currentY = rect.top + height / 2;
+                            const best = candidates.reduce((closest, candidate) => {
+                                const cx = candidate.left + width / 2;
+                                const cy = candidate.top + height / 2;
+                                const distance = (cx - currentX) ** 2 + (cy - currentY) ** 2;
+
+                                return !closest || distance < closest.distance ? { candidate, distance } : closest;
+                            }, null);
+                            const pos = {
+                                left: Math.round(best.candidate.left),
+                                top: Math.round(best.candidate.top),
+                            };
+
+                            avatarProgressEl.classList.add('snapping');
+                            avatarProgressEl.style.left = `${pos.left}px`;
+                            avatarProgressEl.style.top = `${pos.top}px`;
+                            window.setTimeout(() => avatarProgressEl.classList.remove('snapping'), 220);
+                            avatarProgressPos = pos;
+                            avatarProgressPosition = {
+                                ...(avatarProgressPosition || {}),
+                                left: pos.left,
+                                top: pos.top,
+                            };
+
+                            if (save) {
+                                fetch(avatarProgressSaveUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': csrf,
+                                    },
+                                    body: JSON.stringify({ left: pos.left, top: pos.top }),
+                                }).catch(() => {});
+                            }
                         };
 
                         const applyAvatarProgressPosition = (position) => {
@@ -3356,6 +3453,10 @@
 
                             if (wasHidden) {
                                 applyAvatarProgressPosition(avatarProgressPosition);
+
+                                if (avatarProgressMinimized) {
+                                    snapAvatarProgressToCorner(false);
+                                }
                             }
 
                             if (avatarProgressTitle) {
@@ -3442,6 +3543,8 @@
                         };
 
                         if (avatarProgressEl) {
+                            let avatarProgressSuppressClick = false;
+
                             avatarProgressEl.addEventListener('pointerdown', (event) => {
                                 if (event.pointerType !== 'touch' && event.button !== 0) {
                                     return;
@@ -3454,6 +3557,7 @@
                                     startY: event.clientY,
                                     left: rect.left,
                                     top: rect.top,
+                                    moved: false,
                                 };
                                 avatarProgressEl.classList.add('dragging');
 
@@ -3471,9 +3575,16 @@
                                     return;
                                 }
 
+                                const dx = event.clientX - avatarProgressDrag.startX;
+                                const dy = event.clientY - avatarProgressDrag.startY;
+
+                                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                                    avatarProgressDrag.moved = true;
+                                }
+
                                 const pos = clampAvatarProgressPosition(
-                                    avatarProgressDrag.left + (event.clientX - avatarProgressDrag.startX),
-                                    avatarProgressDrag.top + (event.clientY - avatarProgressDrag.startY),
+                                    avatarProgressDrag.left + dx,
+                                    avatarProgressDrag.top + dy,
                                 );
 
                                 avatarProgressEl.style.left = `${pos.left}px`;
@@ -3497,14 +3608,28 @@
                                 }
 
                                 const rect = avatarProgressEl.getBoundingClientRect();
+
+                                if (avatarProgressMinimized) {
+                                    if (!drag.moved) {
+                                        return;
+                                    }
+
+                                    avatarProgressSuppressClick = true;
+                                    window.setTimeout(() => { avatarProgressSuppressClick = false; }, 200);
+                                    snapAvatarProgressToCorner(true);
+
+                                    return;
+                                }
+
                                 const pos = {
                                     left: Math.round(rect.left),
                                     top: Math.round(rect.top),
                                     width: Math.round(rect.width),
                                     height: Math.round(rect.height),
                                 };
+
                                 avatarProgressPosition = pos;
-                                avatarProgressPos = pos;
+                                avatarProgressPos = { left: pos.left, top: pos.top };
 
                                 fetch(avatarProgressSaveUrl, {
                                     method: 'POST',
@@ -3523,6 +3648,38 @@
                                 avatarProgressPosition = event.detail;
                                 avatarProgressPos = { left: event.detail.left, top: event.detail.top };
                             });
+
+                            if (avatarProgressMinimize) {
+                                avatarProgressMinimize.addEventListener('pointerdown', (event) => event.stopPropagation());
+                                avatarProgressMinimize.addEventListener('click', (event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    applyAvatarProgressMinimized(true);
+                                });
+                            }
+
+                            avatarProgressEl.addEventListener('click', (event) => {
+                                if (!avatarProgressMinimized || avatarProgressSuppressClick) {
+                                    return;
+                                }
+
+                                event.preventDefault();
+                                event.stopPropagation();
+                                applyAvatarProgressMinimized(false);
+                                if (avatarProgressMinimized) {
+                                    snapAvatarProgressToCorner(false);
+
+                                    return;
+                                }
+
+                                const rect = avatarProgressEl.getBoundingClientRect();
+                                const pos = clampAvatarProgressPosition(rect.left, rect.top);
+                                avatarProgressEl.style.left = `${pos.left}px`;
+                                avatarProgressEl.style.top = `${pos.top}px`;
+                                avatarProgressPos = pos;
+                            });
+
+                            applyAvatarProgressMinimized(avatarProgressMinimized);
 
                             window.addEventListener('resize', () => {
                                 if (avatarProgressEl.hidden) {

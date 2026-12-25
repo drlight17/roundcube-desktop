@@ -192,6 +192,8 @@ return [
         'domain' => 'Site icon: %s',
         'idle' => 'Fetching avatars…',
         'none' => 'No pending avatar operations',
+        'minimize' => 'Minimize',
+        'restore' => 'Restore',
     ],
 
     'menu' => [
