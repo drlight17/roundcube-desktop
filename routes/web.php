@@ -97,3 +97,5 @@ Route::post('/settings/transfer/apply', [\App\Http\Controllers\SettingsTransferC
 Route::post('/settings/transfer/password-warning/ack', [\App\Http\Controllers\SettingsTransferController::class, 'acknowledgePasswordWarning'])->name('desktop.transfer.password_warning_ack');
 
 Route::get('/about', [DesktopController::class, 'about'])->name('desktop.about');
+
+Route::get('/.well-known/appspecific/com.chrome.devtools.json', fn () => response()->json((object) []));
