@@ -67,6 +67,13 @@ class WatchImapCache extends Command
                             continue;
                         }
 
+                        // Full offline-copy accounts sync the whole tree on their
+                        // own checkpointed schedule; folder/account switching must
+                        // not spawn or restart a single-folder worker.
+                        if ($folder !== null && $sync->isFullCacheAccount($id)) {
+                            continue;
+                        }
+
                         try {
                             $jobs[$id] = $runner->start($id, $folder);
 

@@ -56,6 +56,13 @@ class ImapCacheSync
         return (bool) $account->imap_cache_full;
     }
 
+    public function isFullCacheAccount(int $accountId): bool
+    {
+        $account = Account::query()->find($accountId);
+
+        return $account !== null && $this->fullCache($account);
+    }
+
     public function intervalMinutes(Account $account): int
     {
         return max(1, min(1440, (int) ($account->imap_cache_sync_interval ?: 15)));
