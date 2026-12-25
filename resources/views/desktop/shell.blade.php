@@ -3236,6 +3236,29 @@
                     clearMarkedTabs();
                 }
 
+                // Ctrl/Cmd+A in the tab bar context selects all tabs.
+                if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+                    const busy = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+                    const inTabbar = Boolean(tabbar?.contains(document.activeElement))
+                        || Boolean(tabMenu)
+                        || document.activeElement === document.body;
+
+                    if (inTabbar && !busy && tabbarTabs) {
+                        const keys = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]:not(.tab-pending)'))
+                            .map((tab) => tab.dataset.tabKey);
+
+                        if (keys.length > 0) {
+                            event.preventDefault();
+                            markedTabs.clear();
+                            keys.forEach((key) => markedTabs.add(key));
+                            markAnchorKey = tabbar?.dataset.active || keys[0];
+                            syncMarkedTabs();
+                        }
+                    }
+
+                    return;
+                }
+
                 // Del/Shift+Del on marked tabs deletes those messages.
                 if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
                     const busy = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
