@@ -120,6 +120,21 @@
                             <input type="hidden" name="return" value="settings">
                             <button type="submit" class="btn small danger">{{ __('app.remove') }}</button>
                         </form>
+
+                        @php($cacheProgress = $account->cache_progress ?? null)
+                        <div
+                            class="account-cache-progress"
+                            data-account-cache-progress="{{ $account->getKey() }}"
+                            @if (! $account->imap_cache_full) hidden @endif
+                        >
+                            <div class="account-cache-progress-head">
+                                <span data-cache-progress-label>{{ $cacheProgress['label'] ?? '' }}</span>
+                                <span data-cache-progress-percent>{{ (int) ($cacheProgress['percent'] ?? 0) }}%</span>
+                            </div>
+                            <div class="account-cache-progress-track">
+                                <div class="account-cache-progress-fill" data-cache-progress-fill style="width: {{ (int) ($cacheProgress['percent'] ?? 0) }}%"></div>
+                            </div>
+                        </div>
                     </div>
                 @empty
                     <script>window.AppNotify?.(@json(__('app.settings_page.no_accounts')), 'warning');</script>
@@ -508,6 +523,12 @@
                     if (limitInput) {
                         limitInput.disabled = fullInput.checked;
                     }
+
+                    const progressEl = form?.closest('[data-account-row]')?.querySelector('[data-account-cache-progress]');
+
+                    if (progressEl) {
+                        progressEl.hidden = !fullInput.checked;
+                    }
                 }
             });
 
@@ -555,6 +576,40 @@
                             const error = String(account.last_poll_error || '');
                             status.hidden = error === '';
                             status.textContent = error ? `${status.dataset.accountStatusLabel} ${error}` : '';
+                        }
+
+                        const progressEl = document.querySelector(`[data-account-cache-progress="${account.id}"]`);
+
+                        if (progressEl) {
+                            const progress = account.cache_progress;
+
+                            if (account.cache_full) {
+                                const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)));
+                                const labelEl = progressEl.querySelector('[data-cache-progress-label]');
+                                const percentEl = progressEl.querySelector('[data-cache-progress-percent]');
+                                const fillEl = progressEl.querySelector('[data-cache-progress-fill]');
+                                let label = String(progress?.label || '');
+
+                                if (label && Number(progress?.total) > 0) {
+                                    label += ` (${Number(progress.done) || 0}/${Number(progress.total)})`;
+                                }
+
+                                if (labelEl) {
+                                    labelEl.textContent = label;
+                                }
+
+                                if (percentEl) {
+                                    percentEl.textContent = `${percent}%`;
+                                }
+
+                                if (fillEl) {
+                                    fillEl.style.width = `${percent}%`;
+                                }
+
+                                progressEl.hidden = false;
+                            } else {
+                                progressEl.hidden = true;
+                            }
                         }
 
                         if (!account.icon_ready) {
@@ -622,6 +677,10 @@
             .list-item.account-sortable .account-cache-limit input { width: 64px; }
             .list-item.account-sortable .account-cache-limit input:disabled { opacity: .45; cursor: not-allowed; }
             .list-item.account-sortable .account-cache .check { margin: 0; white-space: normal; }
+            .list-item.account-sortable .account-cache-progress { flex: 1 1 100%; min-width: 0; order: 7; }
+            .list-item.account-sortable .account-cache-progress-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+            .list-item.account-sortable .account-cache-progress-track { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(127, 127, 127, .25); }
+            .list-item.account-sortable .account-cache-progress-fill { height: 100%; border-radius: 999px; background: var(--accent, #3b82f6); transition: width .25s ease; }
             .list-item.account-sortable form { margin: 0; }
             .unread-actions { position: relative; display: inline-flex; }
             .unread-actions summary { list-style: none; }
@@ -636,6 +695,7 @@
                 .list-item.account-sortable .account-cache { order: 5; flex: 1 1 100%; }
                 .list-item.account-sortable > .btn,
                 .list-item.account-sortable > form:last-child { order: 6; }
+                .list-item.account-sortable .account-cache-progress { order: 7; }
             }
         </style>
     @endpush

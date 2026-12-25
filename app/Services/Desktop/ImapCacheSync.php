@@ -282,6 +282,8 @@ class ImapCacheSync
         }
 
         @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cached.json');
+        @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cache-checkpoint.json');
+        @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cache-progress.json');
 
         $db = $this->paths->accountDatabase($account);
 
@@ -303,6 +305,121 @@ class ImapCacheSync
         }
     }
 
+    protected function checkpointPath(Account $account): string
+    {
+        return $this->paths->accountTempDir($account) . DIRECTORY_SEPARATOR . 'offline-cache-checkpoint.json';
+    }
+
+    protected function progressPath(Account $account): string
+    {
+        return $this->paths->accountTempDir($account) . DIRECTORY_SEPARATOR . 'offline-cache-progress.json';
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function readJsonFile(string $file): ?array
+    {
+        try {
+            if (!is_file($file)) {
+                return null;
+            }
+
+            $data = json_decode((string) @file_get_contents($file), true);
+
+            return is_array($data) ? $data : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function writeJsonFile(string $file, array $state): void
+    {
+        try {
+            $dir = dirname($file);
+            File::ensureDirectoryExists($dir, 0700, true);
+            $state['updated_at'] = time();
+            $tmp = $file . '.' . bin2hex(random_bytes(4));
+            @file_put_contents($tmp, json_encode($state), LOCK_EX);
+            @rename($tmp, $file);
+        } catch (Throwable) {
+            // State files are best effort.
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function readCheckpoint(Account $account): ?array
+    {
+        return $this->readJsonFile($this->checkpointPath($account));
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function writeAccountProgress(Account $account, array $state): void
+    {
+        $this->writeJsonFile($this->progressPath($account), $state);
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function writeCheckpoint(Account $account, array $state): void
+    {
+        $this->writeJsonFile($this->checkpointPath($account), $state);
+        $this->writeAccountProgress($account, $state);
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function persistState(Account $account, array $state, bool $writeCheckpoint = true): void
+    {
+        if ($writeCheckpoint) {
+            $this->writeCheckpoint($account, $state);
+
+            return;
+        }
+
+        $this->writeAccountProgress($account, $state);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function accountProgress(Account $account): ?array
+    {
+        $state = $this->readJsonFile($this->progressPath($account));
+
+        if (!$state) {
+            return null;
+        }
+
+        $folders = is_array($state['folders'] ?? null) ? $state['folders'] : [];
+        $done = (int) ($state['offset'] ?? 0);
+        $total = (int) ($state['folder_count'] ?? 0);
+
+        if ($total > 0) {
+            $done = min($done, $total);
+        }
+
+        return [
+            'active' => true,
+            'percent' => max(0, min(100, (int) ($state['percent'] ?? 0))),
+            'label' => (string) ($state['label'] ?? ''),
+            'done' => $done,
+            'total' => $total,
+            'folders_done' => (int) ($state['folder_index'] ?? 0),
+            'folders_total' => max(1, count($folders)),
+            'in_progress' => !empty($state['in_progress']),
+        ];
+    }
+
     public function clearAll(): void
     {
         foreach (Account::query()->get() as $account) {
@@ -318,86 +435,244 @@ class ImapCacheSync
             ->filter(fn (Account $a) => $onlyAccountId === null || (int) $a->getKey() === $onlyAccountId)
             ->values();
 
-        $tasks = [];
+        $forcedFolder = $onlyFolder !== null && $onlyFolder !== '';
+        $plans = [];
 
         foreach ($accounts as $account) {
             if (!$this->isReachable($account, false)) {
                 continue;
             }
 
-            $folders = $this->fetchFolders($account);
+            $full = $this->fullCache($account);
+            $mode = $full ? 'full' : 'limit:' . $this->messageLimit($account);
+            $folderIndex = 0;
+            $offset = 0;
+            $folderCount = null;
+            $folders = null;
 
-            if ($folders === null) {
+            if ($forcedFolder) {
+                $folders = [$onlyFolder];
+            } else {
+                $checkpoint = $this->readCheckpoint($account);
+
+                if ($checkpoint && !empty($checkpoint['in_progress'])
+                    && ($checkpoint['mode'] ?? null) === $mode
+                    && is_array($checkpoint['folders'] ?? null)) {
+                    $candidate = array_values(array_filter($checkpoint['folders'], fn ($f) => is_string($f) && $f !== ''));
+
+                    if ($candidate !== []) {
+                        $storedIndex = max(0, (int) ($checkpoint['folder_index'] ?? 0));
+
+                        if ($storedIndex >= count($candidate)) {
+                            $this->writeCheckpoint($account, [
+                                'in_progress' => false,
+                                'mode' => $mode,
+                                'folders' => $candidate,
+                                'folder_index' => count($candidate),
+                                'offset' => 0,
+                                'folder_count' => null,
+                                'percent' => 100,
+                                'label' => '',
+                            ]);
+
+                            continue;
+                        }
+
+                        $folders = $candidate;
+                        $folderIndex = $storedIndex;
+                        $offset = max(0, (int) ($checkpoint['offset'] ?? 0));
+                        $folderCount = isset($checkpoint['folder_count']) ? (int) $checkpoint['folder_count'] : null;
+                    }
+                }
+
+                if ($folders === null) {
+                    $fetched = $this->fetchFolders($account);
+
+                    if ($fetched === null) {
+                        continue;
+                    }
+
+                    $folders = array_values(array_filter($fetched, fn ($f) => is_string($f) && $f !== ''));
+
+                    if ($folders === []) {
+                        continue;
+                    }
+
+                    $this->writeCheckpoint($account, [
+                        'in_progress' => true,
+                        'mode' => $mode,
+                        'folders' => $folders,
+                        'folder_index' => 0,
+                        'offset' => 0,
+                        'folder_count' => null,
+                        'percent' => 0,
+                        'label' => $folders[0],
+                    ]);
+                }
+            }
+
+            if ($folders === []) {
                 continue;
             }
 
-            foreach ($folders as $folder) {
-                if (!is_string($folder) || $folder === '') {
-                    continue;
-                }
-
-                if ($onlyFolder !== null && $onlyFolder !== '' && $folder !== $onlyFolder) {
-                    continue;
-                }
-
-                $tasks[] = ['account' => $account, 'folder' => $folder];
-            }
+            $plans[] = [
+                'account' => $account,
+                'folders' => $folders,
+                'folder_index' => $folderIndex,
+                'offset' => $offset,
+                'folder_count' => $folderCount,
+                'full' => $full,
+                'mode' => $mode,
+                'forced_folder' => $forcedFolder,
+            ];
         }
 
-        if ($tasks === []) {
+        if ($plans === []) {
             $this->progress->clear();
 
             return;
         }
 
-        $total = count($tasks);
-        $this->progress->start($total);
+        $totalFolders = array_sum(array_map(fn ($plan) => count($plan['folders']), $plans));
+        $this->progress->start($totalFolders);
+        $globalBefore = 0;
 
-        foreach ($tasks as $index => $task) {
-            $account = $task['account'];
-            $folder = $task['folder'];
-            $label = $account->name . ' — ' . $folder;
-            $this->progress->update($index, $total, $label, (int) floor($index / $total * 100));
-
-            $full = $this->fullCache($account);
+        foreach ($plans as $plan) {
+            $account = $plan['account'];
+            $folders = $plan['folders'];
+            $totalForAccount = count($folders);
+            $index = $plan['folder_index'];
+            $currentOffset = $plan['offset'];
+            $folderCount = $plan['folder_count'];
+            $full = $plan['full'];
+            $mode = $plan['mode'];
+            $forced = $plan['forced_folder'];
             $limit = $full ? null : $this->messageLimit($account);
             $chunk = 5;
-            $folderCount = null;
+            $aborted = false;
 
-            for ($offset = 0; $full || $offset < $limit; $offset += $chunk) {
-                if ($folderCount !== null && $offset >= $folderCount) {
-                    break;
-                }
+            for (; $index < $totalForAccount; $index++) {
+                $folder = $folders[$index];
+                $label = $account->name . ' — ' . $folder;
+                $globalPercent = (int) floor(($globalBefore + $index) / max(1, $totalFolders) * 100);
+                $this->progress->update($globalBefore + $index, $totalFolders, $label, $globalPercent);
 
-                if (!$this->isReachable($account, false)) {
-                    break;
-                }
+                $this->persistState($account, [
+                    'in_progress' => true,
+                    'mode' => $mode,
+                    'folders' => $folders,
+                    'folder_index' => $index,
+                    'offset' => $currentOffset,
+                    'folder_count' => $folderCount,
+                    'percent' => (int) floor($index / max(1, $totalForAccount) * 100),
+                    'label' => $folder,
+                ], !$forced);
 
-                try {
-                    $url = $this->roundcube->cacheUrl($account, [
-                        '_task' => 'mail',
-                        '_action' => 'plugin.desktop_auth.cache_sync',
-                        '_mode' => 'folder',
-                        '_folder' => $folder,
-                        '_limit' => $full ? $chunk : min($chunk, $limit - $offset),
-                        '_offset' => $offset,
-                    ]);
-                    $response = Http::timeout(45)->get($url);
-                    $data = $response->json();
-
-                    if (!is_array($data) || empty($data['ok'])) {
+                while ($full || $currentOffset < $limit) {
+                    if ($folderCount !== null && $currentOffset >= $folderCount) {
                         break;
                     }
 
-                    if ($folderCount === null && isset($data['count'])) {
-                        $folderCount = (int) $data['count'];
+                    if (!$this->isReachable($account, false)) {
+                        $aborted = true;
+                        break;
                     }
-                } catch (\Throwable) {
+
+                    try {
+                        $url = $this->roundcube->cacheUrl($account, [
+                            '_task' => 'mail',
+                            '_action' => 'plugin.desktop_auth.cache_sync',
+                            '_mode' => 'folder',
+                            '_folder' => $folder,
+                            '_limit' => $full ? $chunk : min($chunk, $limit - $currentOffset),
+                            '_offset' => $currentOffset,
+                        ]);
+                        $response = Http::timeout(45)->get($url);
+                        $data = $response->json();
+
+                        if (!is_array($data) || empty($data['ok'])) {
+                            $aborted = true;
+                            break;
+                        }
+
+                        if (isset($data['count'])) {
+                            $folderCount = (int) $data['count'];
+                        }
+                    } catch (Throwable) {
+                        $aborted = true;
+                        break;
+                    }
+
+                    $currentOffset += $chunk;
+
+                    if ($folderCount === null) {
+                        $folderCount = $currentOffset;
+                    }
+
+                    $folderDone = $full ? min($currentOffset, max(0, $folderCount)) : min($currentOffset, max(1, $limit));
+                    $folderTotal = $full ? max(1, $folderCount) : max(1, min($folderCount > 0 ? $folderCount : $limit, $limit));
+                    $fraction = min(1, $folderDone / max(1, $folderTotal));
+
+                    $this->persistState($account, [
+                        'in_progress' => true,
+                        'mode' => $mode,
+                        'folders' => $folders,
+                        'folder_index' => $index,
+                        'offset' => $currentOffset,
+                        'folder_count' => $folderCount,
+                        'percent' => (int) floor(($index + $fraction) / max(1, $totalForAccount) * 100),
+                        'label' => $folder,
+                    ], !$forced);
+
+                    $globalFraction = ($index + $fraction) / max(1, $totalForAccount);
+                    $this->progress->update(
+                        (int) floor($globalBefore + $globalFraction),
+                        $totalFolders,
+                        $label,
+                        (int) floor(($globalBefore + $globalFraction) / max(1, $totalFolders) * 100)
+                    );
+                }
+
+                if ($aborted) {
                     break;
                 }
+
+                $currentOffset = 0;
+                $folderCount = null;
+
+                $nextIndex = $index + 1;
+                $this->persistState($account, [
+                    'in_progress' => true,
+                    'mode' => $mode,
+                    'folders' => $folders,
+                    'folder_index' => $nextIndex,
+                    'offset' => 0,
+                    'folder_count' => null,
+                    'percent' => (int) floor($nextIndex / max(1, $totalForAccount) * 100),
+                    'label' => $nextIndex < $totalForAccount ? $folders[$nextIndex] : '',
+                ], !$forced);
             }
 
-            $this->progress->update($index + 1, $total, $label, (int) floor(($index + 1) / $total * 100));
+            if (!$aborted) {
+                $this->persistState($account, [
+                    'in_progress' => false,
+                    'mode' => $mode,
+                    'folders' => $folders,
+                    'folder_index' => $totalForAccount,
+                    'offset' => 0,
+                    'folder_count' => null,
+                    'percent' => 100,
+                    'label' => '',
+                ], !$forced);
+            }
+
+            $globalBefore += $totalForAccount;
+            $this->progress->update(
+                $globalBefore,
+                $totalFolders,
+                $account->name . ' — ' . ($folder ?? ''),
+                (int) floor($globalBefore / max(1, $totalFolders) * 100)
+            );
         }
 
         $this->progress->finish();

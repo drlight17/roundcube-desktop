@@ -912,6 +912,8 @@ class ShellController extends Controller
                 'unread' => (int) $account->unread_count,
                 'icon_ready' => $icons->hasRemoteIcon($account),
                 'offline' => $imapCache->isOffline($account),
+                'cache_full' => (bool) $account->imap_cache_full,
+                'cache_progress' => $account->imap_cache_full ? $imapCache->accountProgress($account) : null,
                 'last_poll_error' => $account->last_poll_error,
             ])->values(),
         ]);

@@ -48,11 +48,13 @@ class WatchImapCache extends Command
                     $sync->syncAll($accountId, $folder);
                     $now = time();
 
-                    if ($accountId !== null) {
-                        $lastRunByAccount[$accountId] = $now;
-                    } else {
-                        foreach (array_keys($sync->activeAccountSchedules()) as $id) {
-                            $lastRunByAccount[$id] = $now;
+                    if ($folder === null) {
+                        if ($accountId !== null) {
+                            $lastRunByAccount[$accountId] = $now;
+                        } else {
+                            foreach (array_keys($sync->activeAccountSchedules()) as $id) {
+                                $lastRunByAccount[$id] = $now;
+                            }
                         }
                     }
 

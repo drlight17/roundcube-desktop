@@ -63,9 +63,13 @@ class SettingsController extends Controller
     protected function accountsWithColor()
     {
         $colors = app(\App\Services\Desktop\AccountColor::class);
+        $sync = app(\App\Services\Desktop\ImapCacheSync::class);
 
         return Account::query()->orderBy('sort_order')->orderBy('id')->get()
-            ->each(fn (Account $account) => $account->account_color = $colors->display($account));
+            ->each(function (Account $account) use ($colors, $sync) {
+                $account->account_color = $colors->display($account);
+                $account->cache_progress = $account->imap_cache_full ? $sync->accountProgress($account) : null;
+            });
     }
 
     public function exampleNotification(\App\Services\Mail\MailNotifier $notifier)
