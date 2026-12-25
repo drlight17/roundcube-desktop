@@ -416,7 +416,7 @@ class ImapCacheSync
 
         return [
             'active' => true,
-            'percent' => max(0, min(100, (int) ($state['percent'] ?? 0))),
+            'percent' => round(max(0, min(100, (float) ($state['percent'] ?? 0))), 2),
             'label' => (string) ($state['label'] ?? ''),
             'done' => $done,
             'total' => $total,
@@ -433,8 +433,9 @@ class ImapCacheSync
         }
     }
 
-    public function syncAll(?int $onlyAccountId = null, ?string $onlyFolder = null): void
+    public function syncAll(?int $onlyAccountId = null, ?string $onlyFolder = null): bool
     {
+        $success = true;
         $accounts = Account::query()->active()->orderBy('sort_order')->orderBy('id')->get()
             ->filter(fn (Account $a) => $onlyAccountId === null || (int) $a->getKey() === $onlyAccountId)
             ->values();
@@ -493,6 +494,8 @@ class ImapCacheSync
                     $fetched = $this->fetchFolders($account);
 
                     if ($fetched === null) {
+                        $success = false;
+
                         continue;
                     }
 
@@ -532,7 +535,7 @@ class ImapCacheSync
         }
 
         if ($plans === []) {
-            return;
+            return $success;
         }
 
         foreach ($plans as $plan) {
@@ -554,6 +557,7 @@ class ImapCacheSync
                 $cacheBaseUrl = $this->roundcube->cacheUrl($account);
             } catch (Throwable) {
                 $cacheBaseUrl = null;
+                $success = false;
             }
 
             for (; $index < $totalForAccount; $index++) {
@@ -566,7 +570,7 @@ class ImapCacheSync
                     'folder_index' => $index,
                     'offset' => $currentOffset,
                     'folder_count' => $folderCount,
-                    'percent' => (int) floor($index / max(1, $totalForAccount) * 100),
+                    'percent' => round($index / max(1, $totalForAccount) * 100, 2),
                     'label' => $folder,
                 ], !$forced);
 
@@ -627,13 +631,14 @@ class ImapCacheSync
                         'folder_index' => $index,
                         'offset' => $currentOffset,
                         'folder_count' => $folderCount,
-                        'percent' => (int) floor(($index + $fraction) / max(1, $totalForAccount) * 100),
+                        'percent' => round(($index + $fraction) / max(1, $totalForAccount) * 100, 2),
                         'label' => $folder,
                     ], !$forced);
 
                 }
 
                 if ($aborted) {
+                    $success = false;
                     break;
                 }
 
@@ -648,7 +653,7 @@ class ImapCacheSync
                     'folder_index' => $nextIndex,
                     'offset' => 0,
                     'folder_count' => null,
-                    'percent' => (int) floor($nextIndex / max(1, $totalForAccount) * 100),
+                    'percent' => round($nextIndex / max(1, $totalForAccount) * 100, 2),
                     'label' => $nextIndex < $totalForAccount ? $folders[$nextIndex] : '',
                 ], !$forced);
             }
@@ -675,5 +680,7 @@ class ImapCacheSync
                 // Best effort cleanup.
             }
         }
+
+        return $success;
     }
 }

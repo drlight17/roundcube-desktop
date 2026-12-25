@@ -20,6 +20,7 @@ class WatchImapCache extends Command
         $lastSignature = null;
         $forcedInterval = max(0, (int) $this->option('interval'));
         $jobs = [];
+        $retryAfter = [];
 
         while (true) {
             $sleep = 2;
@@ -30,6 +31,11 @@ class WatchImapCache extends Command
 
                     if ($result !== null) {
                         unset($jobs[$id]);
+
+                        if (!$result['success']) {
+                            unset($lastRunByAccount[$id]);
+                            $retryAfter[$id] = time() + 15;
+                        }
                     }
                 }
 
@@ -67,6 +73,10 @@ class WatchImapCache extends Command
                             continue;
                         }
 
+                        if (isset($retryAfter[$id]) && time() < $retryAfter[$id]) {
+                            continue;
+                        }
+
                         // Full offline-copy accounts sync the whole tree on their
                         // own checkpointed schedule; folder/account switching must
                         // not spawn or restart a single-folder worker.
@@ -76,6 +86,7 @@ class WatchImapCache extends Command
 
                         try {
                             $jobs[$id] = $runner->start($id, $folder);
+                            unset($retryAfter[$id]);
 
                             if ($folder === null) {
                                 $lastRunByAccount[$id] = time();
@@ -103,9 +114,14 @@ class WatchImapCache extends Command
                             continue;
                         }
 
+                        if (isset($retryAfter[$id]) && time() < $retryAfter[$id]) {
+                            continue;
+                        }
+
                         try {
                             $jobs[$id] = $runner->start($id);
                             $lastRunByAccount[$id] = $now;
+                            unset($retryAfter[$id]);
                         } catch (Throwable) {
                             // Try again on the next pass.
                         }
@@ -118,12 +134,17 @@ class WatchImapCache extends Command
                             continue;
                         }
 
+                        if (isset($retryAfter[$id]) && time() < $retryAfter[$id]) {
+                            continue;
+                        }
+
                         $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
 
                         if (!isset($lastRunByAccount[$id]) || $now - $lastRunByAccount[$id] >= $interval) {
                             try {
                                 $jobs[$id] = $runner->start($id);
                                 $lastRunByAccount[$id] = $now;
+                                unset($retryAfter[$id]);
                             } catch (Throwable) {
                                 // Try again on the next pass.
                             }

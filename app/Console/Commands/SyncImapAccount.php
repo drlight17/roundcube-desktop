@@ -24,8 +24,8 @@ class SyncImapAccount extends Command
         $folder = $this->option('folder');
         $folder = is_string($folder) && $folder !== '' ? $folder : null;
 
-        $sync->syncAll($accountId, $folder);
+        $ok = $sync->syncAll($accountId, $folder);
 
-        return self::SUCCESS;
+        return $ok ? self::SUCCESS : self::FAILURE;
     }
 }

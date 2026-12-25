@@ -131,11 +131,11 @@
                                 <span class="account-cache-progress-title">{{ __('app.settings_page.imap_cache_progress_level') }}</span>
                                 <span class="account-cache-progress-values">
                                     <span data-cache-progress-label>{{ $cacheProgress['label'] ?? '' }}</span>
-                                    <span data-cache-progress-percent>{{ (int) ($cacheProgress['percent'] ?? 0) }}%</span>
+                                    <span data-cache-progress-percent>{{ rtrim(rtrim(number_format((float) ($cacheProgress['percent'] ?? 0), 1, '.', ''), '0'), '.') }}%</span>
                                 </span>
                             </div>
                             <div class="account-cache-progress-track">
-                                <div class="account-cache-progress-fill" data-cache-progress-fill style="width: {{ (int) ($cacheProgress['percent'] ?? 0) }}%"></div>
+                                <div class="account-cache-progress-fill" data-cache-progress-fill style="width: {{ (float) ($cacheProgress['percent'] ?? 0) }}%"></div>
                             </div>
                         </div>
                     </div>
@@ -599,7 +599,9 @@
                             const progress = account.cache_progress;
 
                             if (account.cache_full) {
-                                const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)));
+                                const rawPercent = Math.max(0, Math.min(100, Number(progress?.percent) || 0));
+                                const percent = Math.round(rawPercent * 10) / 10;
+                                const percentText = Number.isInteger(percent) ? `${percent}%` : `${percent.toFixed(1)}%`;
                                 const labelEl = progressEl.querySelector('[data-cache-progress-label]');
                                 const percentEl = progressEl.querySelector('[data-cache-progress-percent]');
                                 const fillEl = progressEl.querySelector('[data-cache-progress-fill]');
@@ -614,7 +616,7 @@
                                 }
 
                                 if (percentEl) {
-                                    percentEl.textContent = `${percent}%`;
+                                    percentEl.textContent = percentText;
                                 }
 
                                 if (fillEl) {
