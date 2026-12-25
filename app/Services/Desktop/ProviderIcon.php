@@ -160,7 +160,7 @@ class ProviderIcon
         $domains = $this->domains($account);
         $cacheDir = $this->cacheDir();
         $file = $this->cacheFile($account);
-        $candidates = $this->discover($domains);
+        $candidates = $this->discover($domains, $this->customUrls($account));
         $payload = array_map(fn ($item) => [
             'key' => $item['key'],
             'url' => $item['url'],
@@ -224,8 +224,9 @@ class ProviderIcon
     protected function cacheFile(Account $account): string
     {
         $domains = $this->domains($account);
+        $custom = trim((string) ($account->provider_icon_address ?? ''));
 
-        return $this->cacheDir() . '/provider-v3-account-' . $account->getKey() . '-' . sha1(implode('|', $domains)) . '.json';
+        return $this->cacheDir() . '/provider-v3-account-' . $account->getKey() . '-' . sha1(implode('|', $domains) . '|' . $custom) . '.json';
     }
 
     protected function scheduleFetch(Account $account): void
@@ -263,7 +264,16 @@ class ProviderIcon
             $email = strtolower(trim(substr(strrchr($account->email, '@'), 1)));
         }
 
-        $bases = array_filter([$host, $this->baseDomain($host), $email, $this->baseDomain((string) $email)]);
+        $bases = [];
+        $customHost = $this->customHost($account);
+
+        if ($customHost !== null) {
+            $bases[] = $customHost;
+            $bases[] = $this->baseDomain($customHost);
+        }
+
+        $bases = array_merge($bases, [$host, $this->baseDomain($host), $email, $this->baseDomain((string) $email)]);
+        $bases = array_filter($bases);
         $domains = [];
 
         foreach ($bases as $domain) {
@@ -275,6 +285,37 @@ class ProviderIcon
         }
 
         return array_values(array_unique(array_filter($domains)));
+    }
+
+    protected function customHost(Account $account): ?string
+    {
+        $address = trim((string) ($account->provider_icon_address ?? ''));
+
+        if ($address === '') {
+            return null;
+        }
+
+        $candidate = preg_match('#^[a-z][a-z0-9+.-]*://#i', $address) ? $address : 'https://' . $address;
+        $host = strtolower((string) (parse_url($candidate, PHP_URL_HOST) ?? ''));
+
+        return $this->validDomain($host) ? $host : null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function customUrls(Account $account): array
+    {
+        $address = trim((string) ($account->provider_icon_address ?? ''));
+
+        if ($address === '') {
+            return [];
+        }
+
+        $candidate = preg_match('#^https?://#i', $address) ? $address : 'https://' . $address;
+        $path = (string) (parse_url($candidate, PHP_URL_PATH) ?? '');
+
+        return $path !== '' && $path !== '/' ? [$candidate] : [];
     }
 
     protected function baseDomain(string $host): ?string
@@ -306,9 +347,9 @@ class ProviderIcon
      * @param  array<int, string>  $domains
      * @return array<int, array{key: string, url: string, mime: string, data: string}>
      */
-    protected function discover(array $domains): array
+    protected function discover(array $domains, array $extraUrls = []): array
     {
-        return app(\App\Services\Desktop\FaviconFinder::class)->discover($domains, microtime(true) + self::DISCOVER_SECONDS);
+        return app(\App\Services\Desktop\FaviconFinder::class)->discover($domains, microtime(true) + self::DISCOVER_SECONDS, $extraUrls);
     }
 
     protected function cacheDir(): string

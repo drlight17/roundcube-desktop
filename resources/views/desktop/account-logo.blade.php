@@ -44,7 +44,14 @@
                     <script>window.AppNotify?.(@json(__('app.account_logo.empty')), 'warning');</script>
                 @endif
 
-                <button type="submit" class="btn small account-logo-refresh" form="account-logo-refresh">{{ __('app.account_logo.refresh_icons') }}</button>
+                <div class="account-logo-search">
+                    <label class="field">
+                        <span>{{ __('app.account_logo.search_address') }}</span>
+                        <input type="text" name="provider_icon_address" form="account-logo-refresh" value="{{ old('provider_icon_address', $customAddress) }}" placeholder="{{ __('app.account_logo.search_address_placeholder') }}">
+                        <p class="small muted">{{ __('app.account_logo.search_address_help') }}</p>
+                    </label>
+                    <button type="submit" class="btn small account-logo-refresh" form="account-logo-refresh">{{ __('app.account_logo.refresh_icons') }}</button>
+                </div>
 
                 <div class="account-upload">
                     <h2>{{ __('app.account_logo.upload_title') }}</h2>
@@ -67,6 +74,11 @@
                     <div class="account-upload-form">
                         <input type="file" name="icon" form="account-upload-form" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" required>
                         <button type="submit" class="btn" form="account-upload-form">{{ __('app.account_logo.upload_button') }}</button>
+                    </div>
+
+                    <div class="account-upload-paste" tabindex="0" data-icon-paste-zone>
+                        <span>{{ __('app.account_logo.paste_placeholder') }}</span>
+                        <button type="button" class="btn small" data-icon-paste-button>{{ __('app.account_logo.paste_button') }}</button>
                     </div>
                 </div>
 
@@ -119,4 +131,124 @@
 
         </div>
     </div>
+    <script>
+        (() => {
+            const zone = document.querySelector('[data-icon-paste-zone]');
+            const pasteButton = document.querySelector('[data-icon-paste-button]');
+            const uploadUrl = @json(route('desktop.accounts.logo.upload', ['account' => $account]));
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            let uploading = false;
+
+            const notify = (message, type = 'error') => window.AppNotify?.(message, type);
+
+            const uploadFile = async (file) => {
+                if (!file || uploading) {
+                    return;
+                }
+
+                if (!file.type || !file.type.startsWith('image/')) {
+                    notify(@json(__('app.account_logo.paste_not_image')));
+
+                    return;
+                }
+
+                uploading = true;
+                zone?.classList.add('uploading');
+
+                try {
+                    const body = new FormData();
+                    body.append('icon', file, file.name || 'clipboard.png');
+
+                    const response = await fetch(uploadUrl, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body,
+                    });
+
+                    if (response.ok || response.redirected) {
+                        window.location.reload();
+
+                        return;
+                    }
+
+                    const data = await response.json().catch(() => null);
+                    notify(data?.message || @json(__('app.account_logo.paste_failed')));
+                } catch (error) {
+                    notify(@json(__('app.account_logo.paste_failed')));
+                } finally {
+                    uploading = false;
+                    zone?.classList.remove('uploading');
+                }
+            };
+
+            const handlePaste = (event) => {
+                const items = Array.from(event.clipboardData?.items || []);
+
+                for (const item of items) {
+                    if (item.type && item.type.startsWith('image/')) {
+                        const file = item.getAsFile();
+
+                        if (file) {
+                            event.preventDefault();
+                            uploadFile(file);
+
+                            return;
+                        }
+                    }
+                }
+            };
+
+            zone?.addEventListener('paste', handlePaste);
+            zone?.addEventListener('click', (event) => {
+                if (event.target?.closest?.('button')) {
+                    return;
+                }
+
+                zone.focus();
+            });
+
+            document.addEventListener('paste', (event) => {
+                if (event.target && event.target.closest && event.target.closest('input, textarea, [contenteditable="true"]')) {
+                    return;
+                }
+
+                handlePaste(event);
+            });
+
+            pasteButton?.addEventListener('click', async (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+
+                try {
+                    if (!navigator.clipboard?.read) {
+                        notify(@json(__('app.account_logo.paste_failed')));
+
+                        return;
+                    }
+
+                    const items = await navigator.clipboard.read();
+
+                    for (const item of items) {
+                        const type = item.types.find((value) => value.startsWith('image/'));
+
+                        if (type) {
+                            const blob = await item.getType(type);
+                            const ext = (type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+                            await uploadFile(new File([blob], `clipboard.${ext}`, { type }));
+
+                            return;
+                        }
+                    }
+
+                    notify(@json(__('app.account_logo.paste_not_image')));
+                } catch (error) {
+                    notify(@json(__('app.account_logo.paste_failed')));
+                }
+            });
+        })();
+    </script>
 @endsection

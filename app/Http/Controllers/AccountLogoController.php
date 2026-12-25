@@ -61,6 +61,7 @@ class AccountLogoController extends Controller
             'uploaded' => $uploaded,
             'uploadedMeta' => $uploadedMeta,
             'automaticMeta' => $this->iconDetails((string) $automaticIcon['data'], $automaticPath),
+            'customAddress' => (string) ($account->provider_icon_address ?? ''),
         ]);
     }
 
@@ -120,8 +121,24 @@ class AccountLogoController extends Controller
     /**
      * Refetch the provider icon candidates from the network.
      */
-    public function refreshIcons(Account $account, ProviderIcon $icons)
+    public function refreshIcons(Request $request, Account $account, ProviderIcon $icons)
     {
+        if ($request->has('provider_icon_address')) {
+            $request->validate([
+                'provider_icon_address' => ['nullable', 'string', 'max:255'],
+            ]);
+
+            $address = trim((string) $request->input('provider_icon_address', ''));
+            $oldAddress = trim((string) ($account->provider_icon_address ?? ''));
+
+            if ($address !== $oldAddress) {
+                $account->forceFill([
+                    'provider_icon_address' => $address !== '' ? $address : null,
+                    'provider_icon' => null,
+                ])->save();
+            }
+        }
+
         $icons->candidates($account, true);
 
         return redirect()
@@ -181,6 +198,7 @@ class AccountLogoController extends Controller
     {
         $data = $request->validate([
             'provider_icon' => ['nullable', 'string', 'max:64'],
+            'provider_icon_address' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
@@ -201,10 +219,17 @@ class AccountLogoController extends Controller
             }
         }
 
-        $account->forceFill([
+        $fields = [
             'provider_icon' => $key !== '' ? $key : null,
             'color' => isset($data['color']) && $data['color'] !== '' ? strtolower($data['color']) : $account->color,
-        ])->save();
+        ];
+
+        if ($request->has('provider_icon_address')) {
+            $address = trim((string) ($data['provider_icon_address'] ?? ''));
+            $fields['provider_icon_address'] = $address !== '' ? $address : null;
+        }
+
+        $account->forceFill($fields)->save();
 
         if ($request->expectsJson()) {
             return response()->json(['ok' => true, 'message' => __('app.account_logo.saved')]);

@@ -30,13 +30,13 @@ class FaviconFinder
      * @param  array<int, string>  $domains
      * @return array<int, array{key: string, url: string, mime: string, data: string}>
      */
-    public function discover(array $domains, ?float $deadline = null): array
+    public function discover(array $domains, ?float $deadline = null, array $extraUrls = []): array
     {
         $deadline = $deadline ?? microtime(true) + self::DOMAIN_SECONDS;
         $candidates = [];
         $seen = [];
 
-        foreach ($this->candidateUrls($domains, $deadline) as $url) {
+        foreach (array_merge($extraUrls, $this->candidateUrls($domains, $deadline)) as $url) {
             if (isset($seen[$url])) {
                 continue;
             }

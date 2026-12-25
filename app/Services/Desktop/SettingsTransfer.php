@@ -42,7 +42,7 @@ class SettingsTransfer
     public const ACCOUNT_FIELDS = [
         'name', 'email', 'imap_host', 'imap_port', 'imap_encryption', 'imap_username',
         'imap_verify_tls', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username',
-        'smtp_verify_tls', 'smtp_max_message_size', 'provider_icon', 'color',
+        'smtp_verify_tls', 'smtp_max_message_size', 'provider_icon', 'provider_icon_address', 'color',
         'exclude_from_unread', 'imap_cache_message_limit', 'imap_cache_full', 'imap_cache_sync_interval',
         'sort_order', 'is_active',
     ];

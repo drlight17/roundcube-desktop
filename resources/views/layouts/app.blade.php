@@ -764,8 +764,13 @@
             transition: background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease;
         }
 
-        .account-logo-refresh { margin-top: 10px; }
+        .account-logo-search { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+        .account-logo-search .field { flex: 1 1 280px; margin: 0; }
+        .account-logo-refresh { margin-top: 0; }
         .account-upload { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+        .account-upload-paste { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
+        .account-upload-paste:focus, .account-upload-paste:hover { border-color: var(--accent); color: var(--text); }
+        .account-upload-paste.uploading { opacity: .6; pointer-events: none; }
         .account-upload h2 { margin: 0 0 4px; font-size: 15px; }
         .account-upload-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
         .account-upload-current { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
