@@ -10,6 +10,10 @@ import { compileMenu } from './helper/index.js';
 
 const router = express.Router();
 
+let trayContextMenuOpen = false;
+let pendingContextMenu: any = null;
+let currentContextMenu: any = null;
+
 router.post('/label', (req, res) => {
     res.sendStatus(200);
 
@@ -39,7 +43,8 @@ router.post('/context-menu', (req, res) => {
 
     const { contextMenu } = req.body;
 
-    state.tray?.setContextMenu(buildMenu(contextMenu));
+    currentContextMenu = contextMenu;
+    setTrayContextMenu(contextMenu);
 });
 
 router.post('/show-context-menu', (req, res) => {
@@ -123,6 +128,8 @@ router.post('/create', (req, res) => {
         resizable,
         webPreferences,
     } = req.body;
+
+    currentContextMenu = contextMenu;
 
     if (onlyShowContextMenu) {
         // Create a tray icon
@@ -238,7 +245,7 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
 
         if (!onlyShowContextMenu) {
             state.activeMenuBar.hideWindow();
-            tray.popUpContextMenu(buildMenu(contextMenu));
+            tray.popUpContextMenu(buildMenu(currentContextMenu ?? contextMenu));
         }
     });
 
@@ -253,6 +260,20 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
     });
 }
 
+function setTrayContextMenu(contextMenu) {
+    if (!state.tray) {
+        return;
+    }
+
+    if (trayContextMenuOpen) {
+        pendingContextMenu = contextMenu;
+
+        return;
+    }
+
+    state.tray.setContextMenu(buildMenu(contextMenu));
+}
+
 function buildMenu(contextMenu) {
     let menu = Menu.buildFromTemplate([{ role: 'quit' }]);
 
@@ -260,6 +281,20 @@ function buildMenu(contextMenu) {
         const menuEntries = contextMenu.map(compileMenu);
         menu = Menu.buildFromTemplate(menuEntries);
     }
+
+    menu.on('menu-will-show', () => {
+        trayContextMenuOpen = true;
+    });
+
+    menu.on('menu-will-close', () => {
+        trayContextMenuOpen = false;
+
+        if (pendingContextMenu !== null) {
+            const pending = pendingContextMenu;
+            pendingContextMenu = null;
+            state.tray?.setContextMenu(buildMenu(pending));
+        }
+    });
 
     return menu;
 }

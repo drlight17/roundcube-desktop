@@ -79,13 +79,17 @@ class TrayManager
 
     protected function createMenuBar(int $unread, bool $showTray = true): void
     {
+        $menu = $this->menu();
+
         MenuBar::create()
             ->icon($this->icons->pathFor($showTray ? $unread : 0))
             ->label($showTray ? $this->label($unread) : '')
             ->tooltip($showTray ? $this->tooltip($unread) : __('app.tray.tooltip_empty'))
             ->showDockIcon()
             ->onlyShowContextMenu()
-            ->withContextMenu($this->menu());
+            ->withContextMenu($menu);
+
+        $this->rememberTrayFingerprint($unread, $showTray, $menu);
 
         $this->applyBadge($showTray, $unread);
     }
@@ -138,15 +142,63 @@ class TrayManager
         $showTray = $this->preferences->shows(UnreadPreferences::PLACE_TRAY);
 
         try {
+            // Avoid touching the native tray (and its DBus menu on KDE) while
+            // the user is interacting with it; repeated updates make Plasma
+            // rebuild/hang the menu.
+            $interacted = (int) Cache::get('tray.menu.interacted_at', 0);
+
+            if ($interacted > 0 && time() - $interacted < 30) {
+                $this->applyBadge($showTray, $unread);
+
+                return;
+            }
+
+            $menu = $this->menu();
+            $fingerprint = $this->trayFingerprint($unread, $showTray, $menu);
+            $key = $this->trayFingerprintKey();
+
+            if (Cache::get($key) === $fingerprint) {
+                $this->applyBadge($showTray, $unread);
+
+                return;
+            }
+
             MenuBar::icon($this->icons->pathFor($showTray ? $unread : 0));
             MenuBar::label($showTray ? $this->label($unread) : '');
             MenuBar::tooltip($showTray ? $this->tooltip($unread) : __('app.tray.tooltip_empty'));
-            MenuBar::contextMenu($this->menu());
+            MenuBar::contextMenu($menu);
+            $this->rememberTrayFingerprint($unread, $showTray, $menu);
         } catch (Throwable $e) {
             report($e);
         }
 
         $this->applyBadge($showTray, $unread);
+    }
+
+    protected function trayFingerprint(int $unread, bool $showTray, \Native\Desktop\Menu\Menu $menu): string
+    {
+        return sha1((string) json_encode([
+            'unread' => $unread,
+            'showTray' => $showTray,
+            'icon' => $this->icons->pathFor($showTray ? $unread : 0),
+            'label' => $showTray ? $this->label($unread) : '',
+            'tooltip' => $showTray ? $this->tooltip($unread) : __('app.tray.tooltip_empty'),
+            'menu' => $menu->toArray(),
+        ]));
+    }
+
+    protected function rememberTrayFingerprint(int $unread, bool $showTray, \Native\Desktop\Menu\Menu $menu): void
+    {
+        try {
+            Cache::forever($this->trayFingerprintKey(), $this->trayFingerprint($unread, $showTray, $menu));
+        } catch (Throwable) {
+            // Tray still works without the fingerprint cache.
+        }
+    }
+
+    protected function trayFingerprintKey(): string
+    {
+        return $this->runKey() . '.tray.fingerprint';
     }
 
     public function refreshFromAccounts(): void

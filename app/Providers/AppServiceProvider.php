@@ -17,9 +17,11 @@ use App\Models\Account;
 use App\Models\Setting;
 use App\Services\Desktop\AppLocale;
 use App\Services\Desktop\DesktopActions;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Native\Desktop\Events\MenuBar\MenuBarClicked;
+use Native\Desktop\Events\MenuBar\MenuBarRightClicked;
 use Native\Desktop\Events\Windows\WindowHidden;
 use Native\Desktop\Events\Windows\WindowShown;
 
@@ -38,12 +40,24 @@ class AppServiceProvider extends ServiceProvider
         app(AppLocale::class)->apply();
 
         Event::listen(MenuBarClicked::class, function (MenuBarClicked $event) {
+            try {
+                Cache::put('tray.menu.interacted_at', time(), now()->addMinutes(5));
+            } catch (Throwable) {
+            }
+
             // The patched Electron tray sets this flag on Linux/Windows.
             if (($event->position['desktopToggle'] ?? false) !== true) {
                 return;
             }
 
             app(DesktopActions::class)->toggleMainWindow();
+        });
+
+        Event::listen(MenuBarRightClicked::class, function () {
+            try {
+                Cache::put('tray.menu.interacted_at', time(), now()->addMinutes(5));
+            } catch (Throwable) {
+            }
         });
 
         Event::listen(ToggleWindow::class, fn () => app(DesktopActions::class)->toggleMainWindow());

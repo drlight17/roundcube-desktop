@@ -7,6 +7,9 @@ import { notifyLaravel } from '../utils.js';
 import mergePreferences from '../webPreferences.js';
 import { compileMenu } from './helper/index.js';
 const router = express.Router();
+let trayContextMenuOpen = false;
+let pendingContextMenu = null;
+let currentContextMenu = null;
 router.post('/label', (req, res) => {
     var _a;
     res.sendStatus(200);
@@ -26,10 +29,10 @@ router.post('/icon', (req, res) => {
     (_a = state.tray) === null || _a === void 0 ? void 0 : _a.setImage(icon);
 });
 router.post('/context-menu', (req, res) => {
-    var _a;
     res.sendStatus(200);
     const { contextMenu } = req.body;
-    (_a = state.tray) === null || _a === void 0 ? void 0 : _a.setContextMenu(buildMenu(contextMenu));
+    currentContextMenu = contextMenu;
+    setTrayContextMenu(contextMenu);
 });
 router.post('/show-context-menu', (req, res) => {
     var _a;
@@ -165,7 +168,7 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
         });
         if (!onlyShowContextMenu) {
             state.activeMenuBar.hideWindow();
-            tray.popUpContextMenu(buildMenu(contextMenu));
+            tray.popUpContextMenu(buildMenu(currentContextMenu !== null && currentContextMenu !== void 0 ? currentContextMenu : contextMenu));
         }
     });
     tray.on('double-click', (combo, bounds) => {
@@ -178,12 +181,34 @@ function eventsForTray(tray, onlyShowContextMenu, contextMenu, shouldSendCreated
         });
     });
 }
+function setTrayContextMenu(contextMenu) {
+    if (!state.tray) {
+        return;
+    }
+    if (trayContextMenuOpen) {
+        pendingContextMenu = contextMenu;
+        return;
+    }
+    state.tray.setContextMenu(buildMenu(contextMenu));
+}
 function buildMenu(contextMenu) {
     let menu = Menu.buildFromTemplate([{ role: 'quit' }]);
     if (contextMenu) {
         const menuEntries = contextMenu.map(compileMenu);
         menu = Menu.buildFromTemplate(menuEntries);
     }
+    menu.on('menu-will-show', () => {
+        trayContextMenuOpen = true;
+    });
+    menu.on('menu-will-close', () => {
+        trayContextMenuOpen = false;
+        if (pendingContextMenu !== null) {
+            const pending = pendingContextMenu;
+            pendingContextMenu = null;
+            const _a = state.tray;
+            _a === null || _a === void 0 ? void 0 : _a.setContextMenu(buildMenu(pending));
+        }
+    });
     return menu;
 }
 export default router;
