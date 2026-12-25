@@ -467,6 +467,7 @@ return [
         'show_imap_cache_progress' => 'Show mail cache sync progress bar',
         'show_imap_cache_progress_help' => 'Shows the draggable progress bar while mailbox lists and messages are being cached.',
         'imap_cache_progress_title' => 'Caching mail for offline use',
+        'imap_cache_progress_level' => 'Sync level',
         'imap_cache_progress_preparing' => 'Preparing mail cache sync…',
         'imap_cache_progress_item' => 'Mail: %s',
         'imap_cache_progress_idle' => 'Caching mail…',

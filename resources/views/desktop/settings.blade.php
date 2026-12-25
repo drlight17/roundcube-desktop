@@ -128,8 +128,11 @@
                             @if (! $account->imap_cache_full) hidden @endif
                         >
                             <div class="account-cache-progress-head">
-                                <span data-cache-progress-label>{{ $cacheProgress['label'] ?? '' }}</span>
-                                <span data-cache-progress-percent>{{ (int) ($cacheProgress['percent'] ?? 0) }}%</span>
+                                <span class="account-cache-progress-title">{{ __('app.settings_page.imap_cache_progress_level') }}</span>
+                                <span class="account-cache-progress-values">
+                                    <span data-cache-progress-label>{{ $cacheProgress['label'] ?? '' }}</span>
+                                    <span data-cache-progress-percent>{{ (int) ($cacheProgress['percent'] ?? 0) }}%</span>
+                                </span>
                             </div>
                             <div class="account-cache-progress-track">
                                 <div class="account-cache-progress-fill" data-cache-progress-fill style="width: {{ (int) ($cacheProgress['percent'] ?? 0) }}%"></div>
@@ -678,7 +681,8 @@
             .list-item.account-sortable .account-cache-limit input:disabled { opacity: .45; cursor: not-allowed; }
             .list-item.account-sortable .account-cache .check { margin: 0; white-space: normal; }
             .list-item.account-sortable .account-cache-progress { flex: 1 1 100%; min-width: 0; order: 7; }
-            .list-item.account-sortable .account-cache-progress-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+            .list-item.account-sortable .account-cache-progress-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+            .list-item.account-sortable .account-cache-progress-values { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
             .list-item.account-sortable .account-cache-progress-track { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(127, 127, 127, .25); }
             .list-item.account-sortable .account-cache-progress-fill { height: 100%; border-radius: 999px; background: var(--accent, #3b82f6); transition: width .25s ease; }
             .list-item.account-sortable form { margin: 0; }
