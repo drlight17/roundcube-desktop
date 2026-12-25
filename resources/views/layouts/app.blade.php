@@ -1871,7 +1871,7 @@
                 clearTimeout(item.__timer);
                 item.remove();
 
-                if (container && container.children.length === 0) {
+                if (container && !container.querySelector('.app-notification')) {
                     container.hidden = true;
                 }
             };
@@ -2339,6 +2339,29 @@
                 handle.className = 'popup-resize-handle';
                 handle.setAttribute('aria-hidden', 'true');
                 element.appendChild(handle);
+
+                const updateResizeHandle = () => {
+                    if (element.classList.contains('avatar-progress')) {
+                        handle.hidden = false;
+
+                        return;
+                    }
+
+                    const threshold = element.classList.contains('app-notifications') ? 160 : 180;
+                    const hasContent = element.scrollHeight > threshold || element.scrollWidth > Math.max(340, element.clientWidth + 2);
+                    handle.hidden = !hasContent;
+                };
+
+                updateResizeHandle();
+
+                if (window.ResizeObserver) {
+                    new ResizeObserver(updateResizeHandle).observe(element);
+                }
+
+                new MutationObserver(updateResizeHandle).observe(element, {
+                    childList: true,
+                    subtree: true,
+                });
 
                 const minWidth = Number(element.dataset.resizeMinWidth) || 220;
                 const minHeight = Number(element.dataset.resizeMinHeight) || 56;
