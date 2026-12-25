@@ -317,6 +317,74 @@ class ImapCacheSync
         }
     }
 
+    public function cacheSize(Account $account, int $ttl = 10): int
+    {
+        $temp = $this->paths->accountTempDir($account);
+        $cacheFile = $temp . DIRECTORY_SEPARATOR . 'cache-size.json';
+
+        try {
+            if (is_file($cacheFile) && time() - (int) filemtime($cacheFile) < $ttl) {
+                $data = json_decode((string) @file_get_contents($cacheFile), true);
+
+                if (is_array($data) && isset($data['size']) && is_numeric($data['size'])) {
+                    return max(0, (int) $data['size']);
+                }
+            }
+        } catch (Throwable) {
+            // Recalculate below.
+        }
+
+        $size = $this->directorySize($this->paths->accountRoot($account));
+
+        try {
+            File::ensureDirectoryExists($temp, 0700, true);
+            @file_put_contents($cacheFile, json_encode(['size' => $size, 'calculated_at' => time()]), LOCK_EX);
+        } catch (Throwable) {
+            // Size cache is best effort.
+        }
+
+        return $size;
+    }
+
+    protected function directorySize(string $dir): int
+    {
+        if (!is_dir($dir)) {
+            return 0;
+        }
+
+        $size = 0;
+
+        try {
+            $iterator = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)
+            );
+
+            foreach ($iterator as $file) {
+                if ($file->isFile()) {
+                    $size += $file->getSize();
+                }
+            }
+        } catch (Throwable) {
+            // Ignore unreadable entries.
+        }
+
+        return $size;
+    }
+
+    public static function formatBytes(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $value = max(0, $bytes);
+        $i = 0;
+
+        while ($value >= 1024 && $i < count($units) - 1) {
+            $value /= 1024;
+            $i++;
+        }
+
+        return ($i === 0 ? (string) (int) $value : number_format($value, $value >= 100 ? 0 : 1)) . ' ' . $units[$i];
+    }
+
     public function clearAccount(Account $account): void
     {
         $temp = $this->paths->accountTempDir($account);
@@ -328,6 +396,7 @@ class ImapCacheSync
         @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cached.json');
         @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cache-checkpoint.json');
         @unlink($temp . DIRECTORY_SEPARATOR . 'offline-cache-progress.json');
+        @unlink($temp . DIRECTORY_SEPARATOR . 'cache-size.json');
 
         $db = $this->paths->accountDatabase($account);
 

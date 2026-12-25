@@ -2750,3 +2750,204 @@ function desktopMessageDeleted(uid) {
         }
     });
 })();
+
+/* "Go to this email": locate the target message in the mailbox list,
+   loading additional pages (infinite scroll appends them, classic pagination
+   replaces the list) until the message row is available and can be selected. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail' || (rcmail.env?.action && rcmail.env.action !== 'list') || window.parent === window) {
+        return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const targetUid = String(params.get('_uid') || '').trim();
+
+    if (!/^\d+$/.test(targetUid)) {
+        return;
+    }
+
+    const targetMailbox = String(params.get('_mbox') || rcmail.env?.mailbox || '').trim();
+    const infiniteScroll = !!rcmail.env?.use_infinite_scroll;
+    let started = false;
+
+    const rowKey = () => {
+        const list = rcmail.message_list;
+
+        if (!list) {
+            return null;
+        }
+
+        const candidates = [
+            targetUid,
+            `${targetUid}-${targetMailbox}`,
+            `${targetUid}-${rcmail.env?.mailbox || ''}`,
+        ];
+
+        for (const key of candidates) {
+            if (key && list.rows && list.rows[key]) {
+                return key;
+            }
+        }
+
+        // Fallback: scan row values in case the list widget keys rows differently
+        // (e.g. with a folder suffix or encoded identifier).
+        const rows = list.rows || {};
+
+        for (const key of Object.keys(rows)) {
+            const rowUid = String(rows[key]?.uid ?? key);
+
+            if (rowUid === targetUid || rowUid.startsWith(`${targetUid}-`)) {
+                return key;
+            }
+        }
+
+        return null;
+    };
+
+    const selectRow = (key) => {
+        const list = rcmail.message_list;
+
+        if (!list || !list.rows?.[key]) {
+            return false;
+        }
+
+        try {
+            list.select(key);
+            list.scrollto(key);
+        } catch (error) {
+            return false;
+        }
+
+        return true;
+    };
+
+    const requestPage = (page, clear) => new Promise((resolve, reject) => {
+        let settled = false;
+        const finish = (error) => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            clearTimeout(timer);
+            rcmail.removeEventListener('responseafterlist', onList);
+
+            if (error) {
+                reject(error);
+            } else {
+                resolve();
+            }
+        };
+
+        const onList = (event) => {
+            if (event?.response?.action !== 'list') {
+                return;
+            }
+
+            finish();
+        };
+        const timer = setTimeout(() => finish(new Error('timeout')), 20000);
+
+        rcmail.addEventListener('responseafterlist', onList);
+
+        const lock = rcmail.set_busy(true, 'loading');
+        const data = {
+            _mbox: targetMailbox || rcmail.env?.mailbox,
+            _page: page,
+        };
+
+        if (clear) {
+            data._clear = 1;
+        }
+
+        if (rcmail.env?.search_request) {
+            data._search = rcmail.env.search_request;
+        }
+
+        try {
+            rcmail.http_request('list', data, lock);
+        } catch (error) {
+            finish(error);
+        }
+    });
+
+    const run = async () => {
+        const list = rcmail.message_list;
+
+        if (!list) {
+            return;
+        }
+
+        let key = rowKey();
+
+        if (key && selectRow(key)) {
+            return;
+        }
+
+        let pageCount = Math.max(0, Number(rcmail.env?.pagecount) || 0);
+
+        if (!pageCount) {
+            const total = Math.max(0, Number(rcmail.env?.messagecount) || 0);
+            const pageSize = Math.max(1, Number(rcmail.env?.pagesize) || 50);
+            pageCount = Math.ceil(total / pageSize);
+        }
+
+        if (pageCount < 2) {
+            return;
+        }
+
+        for (let page = 2; page <= pageCount; page++) {
+            try {
+                await requestPage(page, !infiniteScroll);
+            } catch (error) {
+                return;
+            }
+
+            key = rowKey();
+
+            if (key && selectRow(key)) {
+                return;
+            }
+        }
+    };
+
+    const start = () => {
+        if (started || !rcmail.message_list) {
+            return false;
+        }
+
+        // Wait for the initial list response so pagecount and rows are known.
+        if (rcmail.env?.pagecount === undefined && !rowKey()) {
+            return false;
+        }
+
+        started = true;
+        window.setTimeout(run, 60);
+
+        return true;
+    };
+
+    rcmail.addEventListener('responseafterlist', (event) => {
+        if (event?.response?.action === 'list') {
+            start();
+        }
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+
+    const timer = window.setInterval(() => {
+        if (start()) {
+            window.clearInterval(timer);
+        }
+    }, 200);
+
+    window.setTimeout(() => window.clearInterval(timer), 15000);
+})();

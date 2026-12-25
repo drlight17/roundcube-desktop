@@ -70,6 +70,8 @@ class SettingsController extends Controller
             ->each(function (Account $account) use ($colors, $sync) {
                 $account->account_color = $colors->display($account);
                 $account->cache_progress = $account->imap_cache_full && $account->is_active ? $sync->accountProgress($account) : null;
+                $account->cache_size = $sync->cacheSize($account);
+                $account->cache_size_formatted = \App\Services\Desktop\ImapCacheSync::formatBytes($account->cache_size);
             });
     }
 

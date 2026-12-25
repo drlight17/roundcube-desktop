@@ -401,6 +401,8 @@ return [
     'settings_page' => [
         'exclude_unread' => 'Exclude from summary',
         'account_active' => 'Account enabled',
+        'cache_size' => 'Cache size',
+        'cache_size_help' => 'Local storage used by this account\'s mail cache, database, temp files and logs.',
         'accounts_drag_hint' => 'Drag to change the account order',
         'last_check' => 'Last check:',
         'appearance' => 'Appearance',

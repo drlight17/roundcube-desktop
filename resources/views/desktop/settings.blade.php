@@ -55,9 +55,12 @@
                                 class="meta"
                                 data-account-status="{{ $account->getKey() }}"
                                 data-account-status-label="{{ __('app.settings_page.last_check') }}"
-                                style="color:#fca5a5; white-space:normal"
                                 @if (! $account->last_poll_error) hidden @endif
                             >{{ $account->last_poll_error ? __('app.settings_page.last_check') . ' ' . $account->last_poll_error : '' }}</div>
+                            <div class="meta account-cache-size" title="{{ __('app.settings_page.cache_size_help') }}">
+                                {{ __('app.settings_page.cache_size') }}:
+                                <span data-account-cache-size="{{ $account->getKey() }}">{{ $account->cache_size_formatted ?? '0 B' }}</span>
+                            </div>
                         </div>
 
                         <details class="unread-actions">
@@ -661,6 +664,11 @@
                         }
 
                         const progressEl = document.querySelector(`[data-account-cache-progress="${account.id}"]`);
+                        const cacheSizeEl = document.querySelector(`[data-account-cache-size="${account.id}"]`);
+
+                        if (cacheSizeEl && account.cache_size_formatted) {
+                            cacheSizeEl.textContent = account.cache_size_formatted;
+                        }
 
                         if (progressEl) {
                             const progress = account.cache_progress;

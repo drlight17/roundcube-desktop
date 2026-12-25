@@ -77,6 +77,7 @@ class ShellController extends Controller
 
         if ($mailboxOverride !== null && $mailboxOverride !== '') {
             $params['_mbox'] = $mailboxOverride;
+            $params['_page'] = 1;
 
             if ($uidOverride !== null && $uidOverride > 0) {
                 $params['_uid'] = $uidOverride;
@@ -944,6 +945,8 @@ class ShellController extends Controller
                 'offline' => $imapCache->isOffline($account),
                 'cache_full' => (bool) $account->imap_cache_full,
                 'cache_progress' => $account->imap_cache_full && $account->is_active ? $imapCache->accountProgress($account) : null,
+                'cache_size' => ($cacheSize = $imapCache->cacheSize($account)),
+                'cache_size_formatted' => \App\Services\Desktop\ImapCacheSync::formatBytes($cacheSize),
                 'last_poll_error' => $account->last_poll_error,
             ])->values(),
         ]);
