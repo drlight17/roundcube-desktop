@@ -15,25 +15,6 @@
         @endif
 
         <div class="panel">
-            <h1>{{ __('app.ldap.cache_title') }}</h1>
-            <p class="small muted">{{ __('app.ldap.cache_help') }}</p>
-
-            <form method="POST" action="{{ route('desktop.ldap.cache') }}" data-autosave>
-                @csrf
-                <div class="field">
-                    <label for="ldap-cache-interval">{{ __('app.ldap.cache_interval') }}</label>
-                    <input type="number" id="ldap-cache-interval" name="interval" min="1" max="1440" value="{{ $cacheInterval }}" style="max-width:140px">
-                </div>
-
-                <label class="check" style="margin-top:10px">
-                    <input type="hidden" name="show_progress" value="0">
-                    <input type="checkbox" name="show_progress" value="1" @checked($showCacheProgress)>
-                    {{ __('app.ldap.show_cache_progress') }}
-                </label>
-            </form>
-        </div>
-
-        <div class="panel">
             <h1>{{ __('app.ldap.truststore_title') }}</h1>
             <p class="small muted">{{ __('app.ldap.truststore_help') }}</p>
 
@@ -101,6 +82,11 @@
                         </label>
                         @php($status = $book['status'] ?? null)
                         <span class="ldap-book-status {{ $status ? ($status['ok'] ? 'ok' : 'error') : 'unknown' }}" data-book-status="{{ $book['id'] }}" title="{{ $status['message'] ?? '' }}">{{ $status ? ($status['ok'] ? __('app.ldap.status_ok') : __('app.ldap.status_error')) : __('app.ldap.status_unknown') }}</span>
+                        <label class="ldap-book-cache" title="{{ __('app.ldap.cache_interval') }}">
+                            <span class="small muted">{{ __('app.ldap.cache_interval_short') }}</span>
+                            <input type="number" min="1" max="1440" value="{{ (int) ($book['cache_interval'] ?? 15) }}" data-ldap-cache-interval="{{ $book['id'] }}">
+                        </label>
+                        <button type="button" class="btn small" data-ldap-cache-reset-url="{{ route('desktop.ldap.cache.reset', ['id' => $book['id']]) }}" title="{{ __('app.ldap.cache_reset_help') }}">{{ __('app.ldap.cache_reset') }}</button>
                         <button type="button" class="btn small ldap-check-button" data-book-id="{{ $book['id'] }}">{{ __('app.ldap.check_button') }}</button>
                         <a class="btn small" href="{{ route('desktop.ldap.edit', ['id' => $book['id']]) }}">{{ __('app.edit') }}</a>
                         <form method="POST" action="{{ route('desktop.ldap.destroy', ['id' => $book['id']]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.ldap.confirm_delete') }}">
@@ -120,16 +106,19 @@
 
     @push('styles')
         <style>
-            .ldap-books { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-            .ldap-book { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(10, 17, 32, .25); cursor: grab; }
+            .ldap-books { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; width: 100%; min-width: 0; }
+            .ldap-book { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(10, 17, 32, .25); cursor: grab; }
             .ldap-book.dragging { opacity: .5; }
             .ldap-book.drag-over { border-color: var(--accent); }
             .ldap-settings .field, .ldap-form .field { margin-top: 10px; }
-            .ldap-drag { color: var(--muted); font-size: 16px; user-select: none; }
-            .ldap-book-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+            .ldap-drag { color: var(--muted); font-size: 16px; user-select: none; flex: 0 0 auto; }
+            .ldap-book-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 180px; }
             .ldap-book-info strong, .ldap-book-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ldap-book-toggle { margin: 0; white-space: nowrap; }
-            .ldap-book-status { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+            .ldap-book > .btn, .ldap-book > a.btn, .ldap-book > form, .ldap-book > * { max-width: 100%; }
+            .ldap-book-toggle { margin: 0; white-space: nowrap; flex: 0 0 auto; }
+            .ldap-book-cache { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: 0 0 auto; max-width: 100%; }
+            .ldap-book-cache input { width: 64px; max-width: 100%; }
+            .ldap-book-status { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; flex: 0 0 auto; }
             .ldap-book-status.ok { color: #86efac; border-color: rgba(134, 239, 172, .4); }
             .ldap-book-status.error { color: #fca5a5; border-color: rgba(252, 165, 165, .45); }
             .ldap-book-status.unknown { color: var(--muted); }
@@ -159,6 +148,7 @@
                 const reorderUrl = @json(route('desktop.ldap.reorder'));
                 const testUrl = @json(route('desktop.ldap.test'));
                 const toggleUrlTemplate = @json(route('desktop.ldap.toggle', ['id' => '__ID__']));
+                const cacheUrlTemplate = @json(route('desktop.ldap.cache', ['id' => '__ID__']));
                 const labels = {
                     ok: @json(__('app.ldap.status_ok')),
                     error: @json(__('app.ldap.status_error')),
@@ -188,6 +178,62 @@
                         } catch (error) {
                             checkbox.checked = !checkbox.checked;
                             window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                        }
+                    });
+                });
+
+                document.querySelectorAll('[data-ldap-cache-interval]').forEach((input) => {
+                    let previous = input.value;
+                    input.addEventListener('change', async () => {
+                        const id = input.dataset.ldapCacheInterval;
+                        const url = cacheUrlTemplate.replace('__ID__', encodeURIComponent(id));
+                        const value = Math.max(1, Math.min(1440, Number(input.value) || 15));
+                        input.value = value;
+
+                        try {
+                            const response = await fetch(url, {
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                                body: JSON.stringify({ interval: value }),
+                            });
+                            const data = await response.json().catch(() => null);
+
+                            if (!response.ok) {
+                                input.value = previous;
+                                window.AppNotify?.(data?.message || @json(__('app.flash.save_failed')), 'error');
+                            } else {
+                                previous = input.value;
+                                if (data?.message) {
+                                    window.AppNotify?.(data.message, 'success');
+                                }
+                            }
+                        } catch (error) {
+                            input.value = previous;
+                            window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                        }
+                    });
+                });
+
+                document.querySelectorAll('[data-ldap-cache-reset-url]').forEach((button) => {
+                    button.addEventListener('click', async () => {
+                        button.disabled = true;
+
+                        try {
+                            const response = await fetch(button.dataset.ldapCacheResetUrl, {
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                            });
+                            const data = await response.json().catch(() => null);
+
+                            if (response.ok && data?.ok) {
+                                window.AppNotify?.(data.message || @json(__('app.ldap.cache_reset_done')), 'success');
+                            } else {
+                                window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                            }
+                        } catch (error) {
+                            window.AppNotify?.(@json(__('app.flash.save_failed')), 'error');
+                        } finally {
+                            button.disabled = false;
                         }
                     });
                 });

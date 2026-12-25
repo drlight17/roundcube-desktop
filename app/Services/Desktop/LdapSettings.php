@@ -29,6 +29,7 @@ class LdapSettings
         'email_attr' => 'mail',
         'name_attr' => 'cn',
         'photo_attr' => 'jpegPhoto',
+        'cache_interval' => 15,
     ];
 
     public function available(): bool
@@ -44,6 +45,7 @@ class LdapSettings
     public function all(): array
     {
         $this->migrateTruststore();
+        $this->migrateCacheSettings();
 
         return array_map(function (array $book) {
             if (($book['bind_pass'] ?? '') !== '') {
@@ -112,6 +114,39 @@ class LdapSettings
 
         try {
             Setting::set('ldap_truststore_migrated', '1');
+        } catch (Throwable) {
+        }
+    }
+
+    /**
+     * Move the old global LDAP cache sync interval into every book.
+     */
+    protected function migrateCacheSettings(): void
+    {
+        try {
+            if (Setting::get('ldap_cache_migrated', null) !== null) {
+                return;
+            }
+
+            $raw = Setting::get('ldap_cache_sync_interval', null);
+        } catch (Throwable) {
+            return;
+        }
+
+        if ($raw !== null) {
+            $interval = max(1, min(1440, (int) $raw));
+            $books = $this->rawBooks();
+
+            foreach ($books as $index => $book) {
+                $books[$index]['cache_interval'] = $interval;
+            }
+
+            $this->storeRaw($books);
+        }
+
+        try {
+            Setting::set('ldap_cache_migrated', '1');
+            Setting::query()->where('key', 'ldap_cache_sync_interval')->delete();
         } catch (Throwable) {
         }
     }
@@ -230,6 +265,7 @@ class LdapSettings
             'email_attr' => trim((string) ($book['email_attr'] ?? 'mail')) ?: 'mail',
             'name_attr' => trim((string) ($book['name_attr'] ?? 'cn')) ?: 'cn',
             'photo_attr' => trim((string) ($book['photo_attr'] ?? 'jpegPhoto')) ?: 'jpegPhoto',
+            'cache_interval' => max(1, min(1440, (int) ($book['cache_interval'] ?? 15) ?: 15)),
         ];
     }
 
@@ -293,6 +329,7 @@ class LdapSettings
             'email_attr' => $input['email_attr'] ?? 'mail',
             'name_attr' => $input['name_attr'] ?? 'cn',
             'photo_attr' => $input['photo_attr'] ?? 'jpegPhoto',
+            'cache_interval' => $input['cache_interval'] ?? ($existing['cache_interval'] ?? 15),
         ]);
 
         if ($index === null) {
@@ -429,6 +466,8 @@ class LdapSettings
                 'email_attr' => $incoming['email_attr'] ?? 'mail',
                 'name_attr' => $incoming['name_attr'] ?? 'cn',
                 'photo_attr' => $incoming['photo_attr'] ?? 'jpegPhoto',
+                'cache_interval' => $incoming['cache_interval']
+                    ?? (isset($positions[$id]) ? ($raw[$positions[$id]]['cache_interval'] ?? 15) : 15),
             ]);
 
             if (isset($positions[$book['id']])) {
@@ -469,26 +508,58 @@ class LdapSettings
     }
 
     /**
-     * Background LDAP cache sync interval in minutes.
+     * Background LDAP cache sync interval for one book, in minutes.
      */
-    public function cacheSyncInterval(): int
+    public function cacheSyncInterval(array $book): int
     {
-        try {
-            $value = (int) Setting::get('ldap_cache_sync_interval', 15);
-        } catch (Throwable) {
-            $value = 15;
-        }
-
-        return max(1, min(1440, $value ?: 15));
+        return max(1, min(1440, (int) ($book['cache_interval'] ?? 15) ?: 15));
     }
 
-    public function setCacheSyncInterval(int $minutes): void
+    public function setBookCacheInterval(string $id, int $minutes): bool
     {
-        try {
-            Setting::set('ldap_cache_sync_interval', (string) max(1, min(1440, $minutes)));
-        } catch (Throwable) {
-            // Settings unavailable.
+        $books = $this->rawBooks();
+        $found = false;
+        $interval = max(1, min(1440, $minutes));
+
+        foreach ($books as $index => $book) {
+            if ((string) ($book['id'] ?? '') === $id) {
+                $books[$index]['cache_interval'] = $interval;
+                $found = true;
+                break;
+            }
         }
+
+        if ($found) {
+            $this->storeRaw($books);
+        }
+
+        return $found;
+    }
+
+    /**
+     * Enabled, valid books mapped to their sync interval in minutes.
+     *
+     * @return array<string, int>
+     */
+    public function cacheSchedules(): array
+    {
+        $schedules = [];
+
+        foreach ($this->all() as $book) {
+            $id = (string) ($book['id'] ?? '');
+
+            if ($id === '' || empty($book['enabled'])) {
+                continue;
+            }
+
+            if (trim((string) ($book['host'] ?? '')) === '' || trim((string) ($book['base_dn'] ?? '')) === '') {
+                continue;
+            }
+
+            $schedules[$id] = $this->cacheSyncInterval($book);
+        }
+
+        return $schedules;
     }
 
     /**

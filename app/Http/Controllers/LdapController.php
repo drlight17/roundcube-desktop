@@ -29,8 +29,6 @@ class LdapController extends Controller
             'available' => $this->ldap->available(),
             'ignoreSsl' => $this->ldap->ignoreSsl(),
             'caFiles' => $this->ldap->caFiles(),
-            'cacheInterval' => $this->ldap->cacheSyncInterval(),
-            'showCacheProgress' => \App\Models\Setting::bool('show_ldap_cache_progress', false),
         ]);
     }
 
@@ -214,6 +212,7 @@ class LdapController extends Controller
             'email_attr' => ['nullable', 'string', 'max:64'],
             'name_attr' => ['nullable', 'string', 'max:64'],
             'photo_attr' => ['nullable', 'string', 'max:64'],
+            'cache_interval' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'test_token' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -240,26 +239,41 @@ class LdapController extends Controller
         return $savedId;
     }
 
-    public function cacheSettings(Request $request)
+    public function bookCache(Request $request, string $id)
     {
+        if (!$this->ldap->find($id)) {
+            abort(404);
+        }
+
         $data = $request->validate([
             'interval' => ['required', 'integer', 'min:1', 'max:1440'],
-            'show_progress' => ['nullable'],
         ]);
 
-        $this->ldap->setCacheSyncInterval((int) $data['interval']);
-
-        try {
-            \App\Models\Setting::set('show_ldap_cache_progress', $request->boolean('show_progress') ? '1' : '0');
-        } catch (Throwable) {
-            // Settings unavailable.
-        }
+        $this->ldap->setBookCacheInterval($id, (int) $data['interval']);
 
         if ($request->expectsJson()) {
             return response()->json(['ok' => true, 'message' => __('app.ldap.cache_saved')]);
         }
 
         return redirect()->route('desktop.ldap.index')->with('status', __('app.ldap.cache_saved'));
+    }
+
+    public function resetBookCache(Request $request, string $id, \App\Services\Desktop\LdapCacheSync $sync)
+    {
+        if (!$this->ldap->find($id)) {
+            abort(404);
+        }
+
+        $sync->clearBook($id);
+        $sync->requestSync($id);
+
+        $message = __('app.ldap.cache_reset_done');
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
+        return redirect()->route('desktop.ldap.index')->with('status', $message);
     }
 
     public function truststore(Request $request)

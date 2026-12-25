@@ -30,6 +30,7 @@ class SettingsPreferencesTest extends TestCase
             'ui_zoom' => '1.2',
             'close_to_tray' => '0',
             'provider_icon' => '0',
+            'show_ldap_cache_progress' => '1',
         ])->assertRedirect();
 
         $this->assertSame('1', Setting::get('notifications_enabled'));
@@ -40,6 +41,7 @@ class SettingsPreferencesTest extends TestCase
         $this->assertSame('1.2', Setting::get('ui_zoom'));
         $this->assertSame('0', Setting::get('close_to_tray'));
         $this->assertSame('0', Setting::get('provider_icon'));
+        $this->assertSame('1', Setting::get('show_ldap_cache_progress'));
         $this->assertSame('ru', app()->getLocale());
 
         Queue::assertPushed(PollAccountsJob::class);

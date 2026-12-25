@@ -56,25 +56,57 @@ class LdapTruststoreTest extends TestCase
     public function test_cache_sync_interval_defaults_and_clamps(): void
     {
         $ldap = app(LdapSettings::class);
+        $id = $ldap->saveBook(null, [
+            'enabled' => true,
+            'name' => 'Corp',
+            'host' => 'ldap.example.com',
+            'port' => 389,
+            'encryption' => 'none',
+            'base_dn' => 'dc=example,dc=com',
+            'bind_dn' => '',
+            'bind_pass' => '',
+            'filter' => '(objectClass=*)',
+            'email_attr' => 'mail',
+            'name_attr' => 'cn',
+            'photo_attr' => 'jpegPhoto',
+        ]);
 
-        $this->assertSame(15, $ldap->cacheSyncInterval());
+        $this->assertSame(15, $ldap->cacheSyncInterval($ldap->find($id)));
 
-        $ldap->setCacheSyncInterval(5);
-        $this->assertSame(5, $ldap->cacheSyncInterval());
+        $this->assertTrue($ldap->setBookCacheInterval($id, 5));
+        $this->assertSame(5, $ldap->cacheSyncInterval($ldap->find($id)));
 
-        $ldap->setCacheSyncInterval(5000);
-        $this->assertSame(1440, $ldap->cacheSyncInterval());
+        $ldap->setBookCacheInterval($id, 5000);
+        $this->assertSame(1440, $ldap->cacheSyncInterval($ldap->find($id)));
     }
 
     public function test_cache_settings_autosave_and_progress_snapshot(): void
     {
-        $this->postJson(route('desktop.ldap.cache'), [
+        $ldap = app(LdapSettings::class);
+        $id = $ldap->saveBook(null, [
+            'enabled' => true,
+            'name' => 'Corp',
+            'host' => 'ldap.example.com',
+            'port' => 389,
+            'encryption' => 'none',
+            'base_dn' => 'dc=example,dc=com',
+            'bind_dn' => '',
+            'bind_pass' => '',
+            'filter' => '(objectClass=*)',
+            'email_attr' => 'mail',
+            'name_attr' => 'cn',
+            'photo_attr' => 'jpegPhoto',
+        ]);
+
+        $this->postJson(route('desktop.ldap.cache', ['id' => $id]), [
             'interval' => 20,
-            'show_progress' => '1',
         ])->assertOk()->assertJson(['ok' => true]);
 
-        $this->assertSame(20, app(LdapSettings::class)->cacheSyncInterval());
-        $this->assertTrue(Setting::bool('show_ldap_cache_progress', false));
+        $this->assertSame(20, $ldap->cacheSyncInterval($ldap->find($id)));
+
+        $this->postJson(route('desktop.ldap.cache.reset', ['id' => $id]))
+            ->assertOk()
+            ->assertJson(['ok' => true]);
 
         $progress = app(LdapCacheProgress::class);
         $progress->start(2);
@@ -90,9 +122,8 @@ class LdapTruststoreTest extends TestCase
         $this->assertSame(100, $progress->snapshot()['percent'] ?? null);
 
         $sync = app(LdapCacheSync::class);
-        $sync->requestSync('desktop_ldap_abc');
         $force = $sync->consumeForceRequest();
-        $this->assertSame('desktop_ldap_abc', $force['book'] ?? null);
+        $this->assertSame($id, $force['book'] ?? null);
         $this->assertNull($sync->consumeForceRequest());
     }
 

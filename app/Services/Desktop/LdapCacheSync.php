@@ -118,6 +118,14 @@ class LdapCacheSync
     }
 
     /**
+     * Remove one book's cached snapshot so the next sync rebuilds it.
+     */
+    public function clearBook(string $bookId): void
+    {
+        @unlink(self::snapshotPath($bookId));
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function consumeForceRequest(): ?array

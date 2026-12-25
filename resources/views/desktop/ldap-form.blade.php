@@ -70,6 +70,10 @@
                     <span>{{ __('app.settings_page.ldap_photo_attr') }}</span>
                     <input type="text" name="photo_attr" value="{{ old('photo_attr', $book['photo_attr'] ?? 'jpegPhoto') }}">
                 </div>
+                <div class="field">
+                    <span>{{ __('app.ldap.cache_interval') }}</span>
+                    <input type="number" name="cache_interval" min="1" max="1440" value="{{ old('cache_interval', $book['cache_interval'] ?? 15) }}">
+                </div>
                 <p class="small muted">{{ __('app.settings_page.ldap_help') }}</p>
                 @if (empty($book['id']))
                     <input type="hidden" name="test_token" value="">

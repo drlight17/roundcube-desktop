@@ -184,6 +184,12 @@ class AccountController extends Controller
 
         $account->delete();
 
+        try {
+            app(\App\Services\Desktop\OrphanAccountCleanup::class)->cleanupAccount((int) $account->getKey());
+        } catch (\Throwable) {
+            // Best effort cleanup.
+        }
+
         if ((int) session('current_account_id') === (int) $account->getKey()) {
             session()->forget('current_account_id');
         }

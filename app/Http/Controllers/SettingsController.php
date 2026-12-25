@@ -42,6 +42,7 @@ class SettingsController extends Controller
             'uiZoom' => $zoom->current(),
             'closeToTray' => $windows->closeToTray(),
             'showImapCacheProgress' => Setting::bool('show_imap_cache_progress', false),
+            'showLdapCacheProgress' => Setting::bool('show_ldap_cache_progress', false),
             'runAtStartup' => $startup->runAtStartup(),
             'runAtStartupBlocked' => $startup->devMode(),
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
@@ -254,6 +255,7 @@ class SettingsController extends Controller
         Setting::set('notification_account_label', $request->input('notification_account_label') === 'email' ? 'email' : 'name');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');
         Setting::set('show_imap_cache_progress', $request->boolean('show_imap_cache_progress') ? '1' : '0');
+        Setting::set('show_ldap_cache_progress', $request->boolean('show_ldap_cache_progress') ? '1' : '0');
 
         Setting::set('unread_scope', $request->boolean('unread_scope') ? 'all' : 'inbox');
         Setting::set('unread_display', json_encode($displays));
@@ -396,6 +398,29 @@ class SettingsController extends Controller
      * Danger zone: clear all accounts, settings, caches and stored data, then
      * restart the application so it starts from the initial configuration.
      */
+    public function cleanupOrphans(\App\Services\Desktop\OrphanAccountCleanup $cleanup)
+    {
+        $result = $cleanup->cleanup();
+        $count = array_sum($result);
+        $message = __('app.flash.orphans_cleaned', [
+            'count' => $count,
+            'directories' => $result['directories'],
+            'files' => $result['files'],
+            'settings' => $result['settings'],
+            'rows' => $result['rows'],
+        ]);
+
+        if (request()->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'result' => $result,
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('status', $message);
+    }
+
     public function resetApplication()
     {
         try {

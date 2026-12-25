@@ -15,7 +15,7 @@ class WatchLdap extends Command
 
     public function handle(LdapSettings $ldap, LdapCacheSync $sync): int
     {
-        $lastRun = 0;
+        $lastRunByBook = [];
         $lastSignature = null;
         $forcedInterval = max(0, (int) $this->option('interval'));
 
@@ -28,23 +28,57 @@ class WatchLdap extends Command
                 if ($force !== null) {
                     $book = isset($force['book']) && is_string($force['book']) && $force['book'] !== '' ? $force['book'] : null;
                     $sync->syncAll($book);
-                    $lastRun = time();
+                    $now = time();
+
+                    if ($book !== null) {
+                        $lastRunByBook[$book] = $now;
+                    } else {
+                        foreach (array_keys($ldap->cacheSchedules()) as $id) {
+                            $lastRunByBook[$id] = $now;
+                        }
+                    }
+
                     $lastSignature = $sync->signature();
                     sleep(1);
                     continue;
                 }
 
-                $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $ldap->cacheSyncInterval() * 60);
+                $schedules = $ldap->cacheSchedules();
                 $signature = $sync->signature();
                 $now = time();
+                $lastRunByBook = array_intersect_key($lastRunByBook, $schedules);
 
-                if ($lastRun === 0 || $signature !== $lastSignature || $now - $lastRun >= $interval) {
-                    $sync->syncAll();
-                    $lastRun = time();
+                if ($lastSignature === null || $signature !== $lastSignature || ($lastRunByBook === [] && $schedules !== [])) {
+                    if ($schedules !== []) {
+                        $sync->syncAll();
+                        foreach (array_keys($schedules) as $id) {
+                            $lastRunByBook[$id] = time();
+                        }
+                    }
+
                     $lastSignature = $signature;
+                } else {
+                    foreach ($schedules as $id => $minutes) {
+                        $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
+
+                        if (!isset($lastRunByBook[$id]) || $now - $lastRunByBook[$id] >= $interval) {
+                            $sync->syncAll($id);
+                            $lastRunByBook[$id] = time();
+                        }
+                    }
                 }
 
-                $sleep = max(1, min(5, $interval - (time() - $lastRun)));
+                $sleep = 5;
+                $now = time();
+
+                foreach ($schedules as $id => $minutes) {
+                    $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
+                    $last = $lastRunByBook[$id] ?? $now;
+                    $remaining = $interval - ($now - $last);
+                    $sleep = min($sleep, max(1, $remaining));
+                }
+
+                $sleep = max(1, min(5, $sleep));
             } catch (Throwable) {
                 $sleep = 5;
             }

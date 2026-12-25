@@ -21,8 +21,7 @@ class SettingsTransfer
             'app_locale', 'app_theme', 'ui_zoom', 'close_to_tray', 'run_at_startup',
             'start_hidden', 'provider_icon', 'account_colors_tabs', 'account_colors_mailbox',
             'tab_sender_icons', 'test_notification_button',
-            'ldap_cache_sync_interval', 'show_ldap_cache_progress',
-            'show_imap_cache_progress',
+            'show_ldap_cache_progress', 'show_imap_cache_progress',
         ],
         'notifications' => [
             'notifications_enabled', 'notification_account_label',
@@ -193,6 +192,7 @@ class SettingsTransfer
                 'email_attr' => $book['email_attr'],
                 'name_attr' => $book['name_attr'],
                 'photo_attr' => $book['photo_attr'],
+                'cache_interval' => (int) ($book['cache_interval'] ?? 15),
             ], $books);
         }
 

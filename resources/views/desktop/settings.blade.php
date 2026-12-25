@@ -244,6 +244,13 @@
                 <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.show_imap_cache_progress_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="show_ldap_cache_progress" value="0">
+                    <input type="checkbox" name="show_ldap_cache_progress" value="1" @checked($showLdapCacheProgress)>
+                    {{ __('app.ldap.show_cache_progress') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.show_ldap_cache_progress_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="tab_sender_icons" value="0">
                     <input type="checkbox" name="tab_sender_icons" value="1" @checked($tabSenderIcons)>
                     {{ __('app.settings_page.tab_sender_icons') }}
@@ -347,6 +354,11 @@
             <form method="POST" action="{{ route('desktop.settings.reset') }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.settings_page.danger_confirm') }}">
                 @csrf
                 <button type="submit" class="btn danger">{{ __('app.settings_page.danger_reset') }}</button>
+            </form>
+            <p style="margin-top:14px">{{ __('app.settings_page.danger_cleanup_orphans_help') }}</p>
+            <form method="POST" action="{{ route('desktop.settings.cleanup_orphans') }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.settings_page.danger_cleanup_orphans_confirm') }}">
+                @csrf
+                <button type="submit" class="btn danger">{{ __('app.settings_page.danger_cleanup_orphans') }}</button>
             </form>
         </div>
 
