@@ -68,7 +68,7 @@ class RoundcubeConfigWriter
             'check_all_folders' => true,
             // Reply on top (no indent) and HTML editor always except plain text replies.
             'reply_mode' => 1,
-            'htmleditor' => 3,
+            'htmleditor' => 1,
             'desktop_theme' => app(\App\Services\Desktop\AppTheme::class)->roundcubeMode(),
             'dont_override' => ['language'],
             'skin' => 'elastic',

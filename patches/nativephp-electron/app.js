@@ -557,10 +557,10 @@ app.whenReady().then(() => {
             const url = item.getURL();
             const isPart = /[?&]_part=/.test(url);
             const isDownload = /[?&]_download=/.test(url);
-            const extwin = /[?&]_extwin=1/.test(url);
-            // Preview loads, and the Show fallback inside a tab/window (which
-            // otherwise opens a save dialog alongside the preview) are cancelled.
-            const preview = isPart && (!isDownload || extwin);
+            // Preview loads without an explicit download flag are cancelled.
+            // Explicit downloads (_download=1) must always be allowed, even in
+            // attachment windows/message tabs that carry _extwin=1.
+            const preview = isPart && !isDownload;
 
             if (preview) {
                 event.preventDefault();

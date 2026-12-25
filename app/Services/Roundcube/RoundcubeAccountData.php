@@ -19,7 +19,7 @@ class RoundcubeAccountData
         'skip_deleted' => true,
         'check_all_folders' => true,
         'reply_mode' => 1,
-        'htmleditor' => 3,
+        'htmleditor' => 1,
     ];
 
     public function __construct(
@@ -190,6 +190,15 @@ class RoundcubeAccountData
                     $prefs[$key] = $value;
                     $changed = true;
                 }
+            }
+
+            if (empty($prefs['desktop_htmleditor_v1'])) {
+                if (array_key_exists('htmleditor', $prefs) && in_array((int) $prefs['htmleditor'], [3, 4], true)) {
+                    $prefs['htmleditor'] = 1;
+                }
+
+                $prefs['desktop_htmleditor_v1'] = 1;
+                $changed = true;
             }
 
             if ($changed) {
