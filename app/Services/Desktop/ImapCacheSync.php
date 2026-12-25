@@ -19,7 +19,6 @@ class ImapCacheSync
     public const PROGRESS_SETTING = 'show_imap_cache_progress';
 
     public function __construct(
-        protected ImapCacheProgress $progress,
         protected RoundcubeManager $roundcube,
         protected AppPaths $paths,
     ) {}
@@ -425,8 +424,6 @@ class ImapCacheSync
         foreach (Account::query()->get() as $account) {
             $this->clearAccount($account);
         }
-
-        $this->progress->clear();
     }
 
     public function syncAll(?int $onlyAccountId = null, ?string $onlyFolder = null): void
@@ -528,14 +525,8 @@ class ImapCacheSync
         }
 
         if ($plans === []) {
-            $this->progress->clear();
-
             return;
         }
-
-        $totalFolders = array_sum(array_map(fn ($plan) => count($plan['folders']), $plans));
-        $this->progress->start($totalFolders);
-        $globalBefore = 0;
 
         foreach ($plans as $plan) {
             $account = $plan['account'];
@@ -550,12 +541,16 @@ class ImapCacheSync
             $limit = $full ? null : $this->messageLimit($account);
             $chunk = 5;
             $aborted = false;
+            $cacheBaseUrl = null;
+
+            try {
+                $cacheBaseUrl = $this->roundcube->cacheUrl($account);
+            } catch (Throwable) {
+                $cacheBaseUrl = null;
+            }
 
             for (; $index < $totalForAccount; $index++) {
                 $folder = $folders[$index];
-                $label = $account->name . ' — ' . $folder;
-                $globalPercent = (int) floor(($globalBefore + $index) / max(1, $totalFolders) * 100);
-                $this->progress->update($globalBefore + $index, $totalFolders, $label, $globalPercent);
 
                 $this->persistState($account, [
                     'in_progress' => true,
@@ -578,15 +573,20 @@ class ImapCacheSync
                         break;
                     }
 
+                    if ($cacheBaseUrl === null) {
+                        $aborted = true;
+                        break;
+                    }
+
                     try {
-                        $url = $this->roundcube->cacheUrl($account, [
+                        $url = $cacheBaseUrl . '&' . http_build_query([
                             '_task' => 'mail',
                             '_action' => 'plugin.desktop_auth.cache_sync',
                             '_mode' => 'folder',
                             '_folder' => $folder,
                             '_limit' => $full ? $chunk : min($chunk, $limit - $currentOffset),
                             '_offset' => $currentOffset,
-                        ]);
+                        ], '', '&', PHP_QUERY_RFC3986);
                         $response = Http::timeout(45)->get($url);
                         $data = $response->json();
 
@@ -624,13 +624,6 @@ class ImapCacheSync
                         'label' => $folder,
                     ], !$forced);
 
-                    $globalFraction = ($index + $fraction) / max(1, $totalForAccount);
-                    $this->progress->update(
-                        (int) floor($globalBefore + $globalFraction),
-                        $totalFolders,
-                        $label,
-                        (int) floor(($globalBefore + $globalFraction) / max(1, $totalFolders) * 100)
-                    );
                 }
 
                 if ($aborted) {
@@ -666,16 +659,7 @@ class ImapCacheSync
                 ], !$forced);
             }
 
-            $globalBefore += $totalForAccount;
-            $this->progress->update(
-                $globalBefore,
-                $totalFolders,
-                $account->name . ' — ' . ($folder ?? ''),
-                (int) floor($globalBefore / max(1, $totalFolders) * 100)
-            );
         }
-
-        $this->progress->finish();
 
         foreach ($accounts as $account) {
             try {

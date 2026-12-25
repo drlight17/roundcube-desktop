@@ -1412,6 +1412,8 @@
             touch-action: none;
             backdrop-filter: blur(3px);
             -webkit-backdrop-filter: blur(3px);
+            max-height: calc(100vh - 16px);
+            overflow-y: auto;
             transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
         }
 
@@ -1471,6 +1473,52 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+        .avatar-progress-workers {
+            display: grid;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .avatar-progress-workers[hidden] { display: none; }
+
+        .avatar-progress-worker-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .avatar-progress-worker-label {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .avatar-progress-worker-percent {
+            flex: none;
+            font-variant-numeric: tabular-nums;
+            color: var(--accent-2);
+        }
+
+        .avatar-progress-worker-track {
+            margin-top: 4px;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, .22);
+            overflow: hidden;
+        }
+
+        .avatar-progress-worker-fill {
+            height: 100%;
+            width: 0;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent), var(--accent-2));
+            transition: width .25s ease-out;
         }
 
         .app-dialog {

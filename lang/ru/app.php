@@ -466,7 +466,7 @@ return [
         'imap_cache_interval_help' => 'Как часто фоновый воркер обновляет кэш списков писем и тел писем для работы без сети.',
         'show_imap_cache_progress' => 'Показывать прогресс синхронизации кэша почты',
         'show_imap_cache_progress_help' => 'Показывает перетаскиваемую полосу прогресса во время кэширования списков писем и сообщений.',
-        'imap_cache_progress_title' => 'Кэширование почты для работы без сети',
+        'imap_cache_progress_title' => 'Кэширование почты',
         'imap_cache_progress_level' => 'Уровень синхронизации',
         'imap_cache_progress_preparing' => 'Подготовка кэша почты…',
         'imap_cache_progress_item' => 'Почта: %s',

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Desktop\ImapCacheSync;
+use App\Services\Desktop\ImapCacheWorkerRunner;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -12,17 +13,26 @@ class WatchImapCache extends Command
 
     protected $description = 'Keep Roundcube mailbox list and message caches warm in the foreground';
 
-    public function handle(ImapCacheSync $sync): int
+    public function handle(ImapCacheSync $sync, ImapCacheWorkerRunner $runner): int
     {
         $lastRunByAccount = [];
         $lastProbe = 0;
         $lastSignature = null;
         $forcedInterval = max(0, (int) $this->option('interval'));
+        $jobs = [];
 
         while (true) {
             $sleep = 2;
 
             try {
+                foreach ($jobs as $id => $job) {
+                    $result = $runner->reap($job);
+
+                    if ($result !== null) {
+                        unset($jobs[$id]);
+                    }
+                }
+
                 if (time() - $lastProbe >= 5) {
                     $online = $sync->probeAll();
                     $lastProbe = time();
@@ -43,18 +53,28 @@ class WatchImapCache extends Command
                 $force = $sync->consumeForceRequest();
 
                 if ($force !== null) {
-                    $accountId = isset($force['account_id']) ? (int) $force['account_id'] : null;
-                    $folder = isset($force['folder']) && is_string($force['folder']) ? $force['folder'] : null;
-                    $sync->syncAll($accountId, $folder);
-                    $now = time();
+                    $accountId = isset($force['account_id']) && (int) $force['account_id'] > 0
+                        ? (int) $force['account_id']
+                        : null;
+                    $folder = isset($force['folder']) && is_string($force['folder']) && $force['folder'] !== ''
+                        ? $force['folder']
+                        : null;
+                    $schedules = $sync->activeAccountSchedules();
+                    $targets = $accountId !== null ? [$accountId] : array_keys($schedules);
 
-                    if ($folder === null) {
-                        if ($accountId !== null) {
-                            $lastRunByAccount[$accountId] = $now;
-                        } else {
-                            foreach (array_keys($sync->activeAccountSchedules()) as $id) {
-                                $lastRunByAccount[$id] = $now;
+                    foreach ($targets as $id) {
+                        if ($id <= 0 || isset($jobs[$id]) || ($accountId !== null && !isset($schedules[$id]))) {
+                            continue;
+                        }
+
+                        try {
+                            $jobs[$id] = $runner->start($id, $folder);
+
+                            if ($folder === null) {
+                                $lastRunByAccount[$id] = time();
                             }
+                        } catch (Throwable) {
+                            // Try again on the next pass.
                         }
                     }
 
@@ -66,46 +86,59 @@ class WatchImapCache extends Command
                 $schedules = $sync->activeAccountSchedules();
                 $signature = $sync->signature();
                 $now = time();
+                $lastRunByAccount = array_intersect_key($lastRunByAccount, $schedules);
 
                 if ($lastSignature === null || $signature !== $lastSignature || ($lastRunByAccount === [] && $schedules !== [])) {
-                    if ($schedules !== []) {
-                        $sync->syncAll();
-                        foreach (array_keys($schedules) as $id) {
-                            $lastRunByAccount[$id] = time();
+                    foreach (array_keys($schedules) as $id) {
+                        if (isset($jobs[$id])) {
+                            unset($lastRunByAccount[$id]);
+
+                            continue;
+                        }
+
+                        try {
+                            $jobs[$id] = $runner->start($id);
+                            $lastRunByAccount[$id] = $now;
+                        } catch (Throwable) {
+                            // Try again on the next pass.
                         }
                     }
 
-                    $lastRunByAccount = array_intersect_key($lastRunByAccount, $schedules);
                     $lastSignature = $signature;
                 } else {
-                    $lastRunByAccount = array_intersect_key($lastRunByAccount, $schedules);
-                    $due = [];
-
                     foreach ($schedules as $id => $minutes) {
+                        if (isset($jobs[$id])) {
+                            continue;
+                        }
+
                         $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
 
                         if (!isset($lastRunByAccount[$id]) || $now - $lastRunByAccount[$id] >= $interval) {
-                            $due[] = $id;
+                            try {
+                                $jobs[$id] = $runner->start($id);
+                                $lastRunByAccount[$id] = $now;
+                            } catch (Throwable) {
+                                // Try again on the next pass.
+                            }
                         }
                     }
+                }
 
-                    foreach ($due as $id) {
-                        $sync->syncAll($id);
-                        $lastRunByAccount[$id] = time();
+                if ($jobs !== []) {
+                    $sleep = 1;
+                } else {
+                    $sleep = 5;
+                    $now = time();
+
+                    foreach ($schedules as $id => $minutes) {
+                        $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
+                        $last = $lastRunByAccount[$id] ?? $now;
+                        $remaining = $interval - ($now - $last);
+                        $sleep = min($sleep, max(1, $remaining));
                     }
+
+                    $sleep = max(1, min(5, $sleep));
                 }
-
-                $sleep = 5;
-                $now = time();
-
-                foreach ($schedules as $id => $minutes) {
-                    $interval = $forcedInterval > 0 ? $forcedInterval : max(5, $minutes * 60);
-                    $last = $lastRunByAccount[$id] ?? $now;
-                    $remaining = $interval - ($now - $last);
-                    $sleep = min($sleep, max(1, $remaining));
-                }
-
-                $sleep = max(1, min(5, $sleep));
             } catch (Throwable) {
                 $sleep = 5;
             }

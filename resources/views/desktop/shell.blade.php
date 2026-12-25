@@ -105,10 +105,11 @@
                     <span class="avatar-progress-title" id="avatar-progress-title">{{ __('app.avatar_progress.title') }}</span>
                     <span class="avatar-progress-percent" id="avatar-progress-percent">0%</span>
                 </div>
-                <div class="avatar-progress-track">
+                <div class="avatar-progress-track" id="avatar-progress-track">
                     <div class="avatar-progress-fill" id="avatar-progress-fill"></div>
                 </div>
                 <div class="avatar-progress-current" id="avatar-progress-current"></div>
+                <div class="avatar-progress-workers" id="avatar-progress-workers" hidden></div>
             </div>
         </div>
     </div>
@@ -3205,8 +3206,10 @@
                         const avatarProgressEl = document.getElementById('avatar-progress');
                         const avatarProgressTitle = document.getElementById('avatar-progress-title');
                         const avatarProgressPercent = document.getElementById('avatar-progress-percent');
+                        const avatarProgressTrack = document.getElementById('avatar-progress-track');
                         const avatarProgressFill = document.getElementById('avatar-progress-fill');
                         const avatarProgressCurrent = document.getElementById('avatar-progress-current');
+                        const avatarProgressWorkers = document.getElementById('avatar-progress-workers');
                         let avatarProgressPos = null;
                         let avatarProgressDrag = null;
 
@@ -3268,6 +3271,8 @@
                             const percent = Math.max(0, Math.min(100, Math.round(Number(progress.percent) || 0)));
                             const type = String(progress.type || '');
                             const value = String(progress.value || '');
+                            const workers = Array.isArray(progress.workers) ? progress.workers : [];
+                            const hasWorkers = workers.length > 0;
                             let text = labels[type] || '';
 
                             if (text.includes('%s')) {
@@ -3278,7 +3283,58 @@
                                 text = labels.idle || '';
                             }
 
-                            avatarProgressCurrent.textContent = text;
+                            if (avatarProgressTrack) {
+                                avatarProgressTrack.hidden = hasWorkers;
+                            }
+
+                            if (avatarProgressCurrent) {
+                                avatarProgressCurrent.hidden = hasWorkers;
+                                avatarProgressCurrent.textContent = hasWorkers ? '' : text;
+                            }
+
+                            if (avatarProgressWorkers) {
+                                avatarProgressWorkers.hidden = !hasWorkers;
+                                avatarProgressWorkers.replaceChildren();
+
+                                workers.forEach((worker) => {
+                                    const workerPercent = Math.max(0, Math.min(100, Math.round(Number(worker.percent) || 0)));
+                                    const row = document.createElement('div');
+                                    row.className = 'avatar-progress-worker';
+
+                                    const head = document.createElement('div');
+                                    head.className = 'avatar-progress-worker-head';
+
+                                    const labelEl = document.createElement('span');
+                                    labelEl.className = 'avatar-progress-worker-label';
+                                    let workerLabel = String(worker.name || '');
+
+                                    if (worker.label) {
+                                        workerLabel += (workerLabel ? ' — ' : '') + String(worker.label);
+                                    }
+
+                                    labelEl.textContent = workerLabel;
+
+                                    const percentEl = document.createElement('span');
+                                    percentEl.className = 'avatar-progress-worker-percent';
+                                    percentEl.textContent = `${workerPercent}%`;
+
+                                    head.appendChild(labelEl);
+                                    head.appendChild(percentEl);
+
+                                    const track = document.createElement('div');
+                                    track.className = 'avatar-progress-worker-track';
+
+                                    const fill = document.createElement('div');
+                                    fill.className = 'avatar-progress-worker-fill';
+                                    fill.style.width = `${workerPercent}%`;
+                                    track.appendChild(fill);
+
+                                    row.appendChild(head);
+                                    row.appendChild(track);
+                                    avatarProgressWorkers.appendChild(row);
+                                });
+                            }
+
                             avatarProgressPercent.textContent = `${percent}%`;
                             avatarProgressFill.style.width = `${percent}%`;
                         };

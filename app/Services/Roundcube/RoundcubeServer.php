@@ -11,6 +11,11 @@ use RuntimeException;
 
 class RoundcubeServer
 {
+    /**
+     * @var array<int, int>
+     */
+    protected array $cachePorts = [];
+
     public function __construct(
         protected AppPaths $paths,
         protected RoundcubeInstaller $installer,
@@ -49,9 +54,24 @@ class RoundcubeServer
 
     public function ensureCacheRunning(Account $account): int
     {
+        $id = (int) $account->getKey();
+
+        if (isset($this->cachePorts[$id]) && $this->isPortOpen($this->cachePorts[$id])) {
+            return $this->cachePorts[$id];
+        }
+
+        $key = 'roundcube.cache.' . $account->getKey();
+        $cached = Cache::get($key);
+
+        if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
+            $this->cachePorts[$id] = (int) $cached;
+
+            return (int) $cached;
+        }
+
         $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
-        return $lock->block(20, function () use ($account) {
+        return $lock->block(20, function () use ($account, $id) {
             $core = $this->installer->ensureInstalled();
             $this->config->write($account);
             $this->database->ensure($account);
@@ -61,6 +81,8 @@ class RoundcubeServer
             $cached = Cache::get($key);
 
             if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
+                $this->cachePorts[$id] = (int) $cached;
+
                 return (int) $cached;
             }
 
@@ -75,6 +97,7 @@ class RoundcubeServer
             }
 
             Cache::forever($key, $port);
+            $this->cachePorts[$id] = $port;
 
             return $port;
         });
@@ -82,6 +105,8 @@ class RoundcubeServer
 
     public function stopCache(Account $account): void
     {
+        unset($this->cachePorts[(int) $account->getKey()]);
+
         Cache::forget('roundcube.cache.' . $account->getKey());
 
         if ($this->isNative()) {
