@@ -12,14 +12,90 @@ class AccountLogoController extends Controller
 {
     public function edit(Account $account, ProviderIcon $icons)
     {
+        $cached = $icons->cached($account);
+        $selected = (string) ($account->provider_icon ?? '');
+        $uploadedPath = $icons->uploadedIconPath($account);
+        $uploaded = !empty($account->uploaded_icon) && is_file($uploadedPath);
+
+        $candidates = array_map(function (array $candidate) {
+            $url = parse_url((string) $candidate['url']);
+            $path = ($url['host'] ?? '') . ($url['path'] ?? '');
+
+            return $candidate + $this->iconDetails((string) $candidate['data'], $path);
+        }, $cached);
+
+        $automaticPath = __('app.account_logo.generated');
+
+        if ($uploaded) {
+            $automaticPath = 'storage/app/account-icons/' . basename($uploadedPath);
+        } else {
+            foreach ($candidates as $candidate) {
+                if ($selected !== '' && $candidate['key'] === $selected) {
+                    $automaticPath = $candidate['path'];
+                    break;
+                }
+            }
+
+            if ($automaticPath === __('app.account_logo.generated') && $candidates !== []) {
+                $automaticPath = $candidates[0]['path'];
+            }
+        }
+
+        $automaticIcon = $icons->forAccount($account);
+        $uploadedMeta = null;
+
+        if ($uploaded) {
+            $data = @file_get_contents($uploadedPath);
+
+            if ($data !== false) {
+                $uploadedMeta = $this->iconDetails($data, 'storage/app/account-icons/' . basename($uploadedPath));
+            }
+        }
+
         return view('desktop.account-logo', [
             'account' => $account,
-            'candidates' => $icons->cached($account),
-            'selected' => (string) ($account->provider_icon ?? ''),
+            'candidates' => $candidates,
+            'selected' => $selected,
             'color' => app(AccountColor::class)->resolve($account),
             'colorEnabled' => app(AccountColor::class)->enabled('tabs') || app(AccountColor::class)->enabled('mailbox'),
-            'uploaded' => !empty($account->uploaded_icon) && is_file($icons->uploadedIconPath($account)),
+            'uploaded' => $uploaded,
+            'uploadedMeta' => $uploadedMeta,
+            'automaticMeta' => $this->iconDetails((string) $automaticIcon['data'], $automaticPath),
         ]);
+    }
+
+    /**
+     * @return array{path: string, resolution: string, size_bytes: int, size_formatted: string}
+     */
+    private function iconDetails(string $data, string $path): array
+    {
+        $bytes = strlen($data);
+        $width = 0;
+        $height = 0;
+        $info = @getimagesizefromstring($data);
+
+        if (is_array($info)) {
+            $width = (int) ($info[0] ?? 0);
+            $height = (int) ($info[1] ?? 0);
+        } elseif (stripos($data, '<svg') !== false) {
+            if (preg_match('/<svg[^>]*\bwidth=["\']?([\d.]+)/i', $data, $m)) {
+                $width = (int) round((float) $m[1]);
+            }
+            if (preg_match('/<svg[^>]*\bheight=["\']?([\d.]+)/i', $data, $m)) {
+                $height = (int) round((float) $m[1]);
+            }
+            if ((!$width || !$height) && preg_match('/viewBox=["\']?[\d.\-]+[\s,]+[\d.\-]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i', $data, $m)) {
+                $width = $width ?: (int) round((float) $m[1]);
+                $height = $height ?: (int) round((float) $m[2]);
+            }
+        }
+
+        return [
+            'path' => $path,
+            'resolution' => $width > 0 && $height > 0 ? $width . '×' . $height : '',
+            'size_bytes' => $bytes,
+            'size_formatted' => \App\Services\Desktop\ImapCacheSync::formatBytes($bytes),
+        ];
     }
 
     /**

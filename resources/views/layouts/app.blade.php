@@ -770,6 +770,9 @@
         .account-upload-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
         .account-upload-current { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
         .account-upload-current img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
+        .account-upload-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+        .account-upload-info .logo-meta { color: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
+        .account-upload-info .logo-path { color: var(--muted); font-size: 10.5px; word-break: break-all; line-height: 1.25; }
         .account-upload-remove { margin-left: auto; }
 
         .account-color { margin-top: 18px; }
@@ -1176,6 +1179,20 @@
             white-space: nowrap;
             color: var(--muted);
             font-size: 11px;
+        }
+
+        .logo-option .logo-meta {
+            color: var(--text);
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .logo-option .logo-path {
+            color: var(--muted);
+            font-size: 10.5px;
+            white-space: normal;
+            word-break: break-all;
+            line-height: 1.25;
         }
 
         .footer-note { margin-top: 18px; color: var(--muted); font-size: 12px; }

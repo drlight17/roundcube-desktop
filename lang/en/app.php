@@ -48,6 +48,7 @@ return [
         'title' => 'Account logo',
         'intro' => 'Choose the icon used for :account in the account switcher and Settings.',
         'automatic' => 'Automatic (first available)',
+        'generated' => 'Generated icon',
         'saved' => 'Account logo saved.',
         'empty' => 'No icons were found on the account domains. A generated icon will be used.',
         'provider_off' => 'Mail server icons are disabled in Preferences, so the generated icon is used until you enable them.',

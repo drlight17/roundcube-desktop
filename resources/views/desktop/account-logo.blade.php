@@ -26,14 +26,16 @@
                         <input type="radio" name="provider_icon" value="" @checked($selected === '' || ! collect($candidates)->contains(fn ($candidate) => $candidate['key'] === $selected))>
                         <img src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
                         <span>{{ __('app.account_logo.automatic') }}</span>
+                        <span class="logo-meta">{{ $automaticMeta['resolution'] ?: '—' }} · {{ $automaticMeta['size_formatted'] }}</span>
+                        <span class="logo-path">{{ $automaticMeta['path'] }}</span>
                     </label>
 
                     @foreach ($candidates as $candidate)
-                        @php($url = parse_url($candidate['url']))
                         <label class="logo-option">
                             <input type="radio" name="provider_icon" value="{{ $candidate['key'] }}" @checked($selected === $candidate['key'])>
                             <img src="{{ route('desktop.account.icon.candidate', ['account' => $account, 'key' => $candidate['key']]) }}" alt="">
-                            <span>{{ $url['host'] ?? '' }}{{ $url['path'] ?? '' }}</span>
+                            <span class="logo-meta">{{ $candidate['resolution'] ?: '—' }} · {{ $candidate['size_formatted'] }}</span>
+                            <span class="logo-path">{{ $candidate['path'] }}</span>
                         </label>
                     @endforeach
                 </div>
@@ -43,6 +45,30 @@
                 @endif
 
                 <button type="submit" class="btn small account-logo-refresh" form="account-logo-refresh">{{ __('app.account_logo.refresh_icons') }}</button>
+
+                <div class="account-upload">
+                    <h2>{{ __('app.account_logo.upload_title') }}</h2>
+                    <p class="small muted">{{ __('app.account_logo.upload_help') }}</p>
+
+                    @if ($uploaded)
+                        <div class="account-upload-current">
+                            <img src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
+                            <div class="account-upload-info">
+                                <span>{{ __('app.account_logo.upload_current') }}</span>
+                                @if ($uploadedMeta)
+                                    <span class="logo-meta">{{ $uploadedMeta['resolution'] ?: '—' }} · {{ $uploadedMeta['size_formatted'] }}</span>
+                                    <span class="logo-path">{{ $uploadedMeta['path'] }}</span>
+                                @endif
+                            </div>
+                            <button type="submit" class="btn small" form="account-upload-remove-form">{{ __('app.account_logo.upload_remove') }}</button>
+                        </div>
+                    @endif
+
+                    <div class="account-upload-form">
+                        <input type="file" name="icon" form="account-upload-form" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" required>
+                        <button type="submit" class="btn" form="account-upload-form">{{ __('app.account_logo.upload_button') }}</button>
+                    </div>
+                </div>
 
                 @if ($colorEnabled)
                     <div class="account-color">
@@ -83,27 +109,14 @@
                 @csrf
             </form>
 
-            <div class="account-upload">
-                <h2>{{ __('app.account_logo.upload_title') }}</h2>
-                <p class="small muted">{{ __('app.account_logo.upload_help') }}</p>
+            <form id="account-upload-form" method="POST" action="{{ route('desktop.accounts.logo.upload', ['account' => $account]) }}" enctype="multipart/form-data" hidden>
+                @csrf
+            </form>
 
-                @if ($uploaded)
-                    <div class="account-upload-current">
-                        <img src="{{ route('desktop.account.icon', ['account' => $account]) }}" alt="">
-                        <span>{{ __('app.account_logo.upload_current') }}</span>
-                        <form method="POST" action="{{ route('desktop.accounts.logo.upload.remove', ['account' => $account]) }}" class="account-upload-remove">
-                            @csrf
-                            <button type="submit" class="btn small">{{ __('app.account_logo.upload_remove') }}</button>
-                        </form>
-                    </div>
-                @endif
+            <form id="account-upload-remove-form" method="POST" action="{{ route('desktop.accounts.logo.upload.remove', ['account' => $account]) }}" hidden>
+                @csrf
+            </form>
 
-                <form method="POST" action="{{ route('desktop.accounts.logo.upload', ['account' => $account]) }}" enctype="multipart/form-data" class="account-upload-form">
-                    @csrf
-                    <input type="file" name="icon" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" required>
-                    <button type="submit" class="btn">{{ __('app.account_logo.upload_button') }}</button>
-                </form>
-            </div>
         </div>
     </div>
 @endsection
