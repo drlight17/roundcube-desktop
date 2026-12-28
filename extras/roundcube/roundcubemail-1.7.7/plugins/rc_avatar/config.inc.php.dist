@@ -1,0 +1,22 @@
+<?php
+
+// rc_avatar configuration. Copy to config.inc.php in this directory and adjust.
+// Keys can also be set in Roundcube's main config/config.inc.php.
+
+$config['rc_avatar_enabled'] = true;
+$config['rc_avatar_gravatar'] = true;
+$config['rc_avatar_gravatar_rating'] = 'g';
+$config['rc_avatar_custom_source'] = '';
+$config['rc_avatar_size'] = 128;
+$config['rc_avatar_letters'] = true;
+$config['rc_avatar_domain_icons'] = false;
+$config['rc_avatar_sent_recipient'] = false;
+
+// Fetch missing avatars/icons synchronously on a request. Set false when a
+// background process drains the wanted markers (the desktop app does this).
+$config['rc_avatar_fetch_on_request'] = true;
+$config['rc_avatar_domain_timeout'] = 8;
+
+// Optional cache root. Empty uses Roundcube's temp_dir. Cache subdirectories:
+// ldap-photos, desktop-avatars, desktop-avatar-domains.
+$config['rc_avatar_cache_dir'] = '';

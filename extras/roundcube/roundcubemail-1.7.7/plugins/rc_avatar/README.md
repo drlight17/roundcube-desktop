@@ -1,0 +1,28 @@
+# rc_avatar
+
+Sender avatar plugin for Roundcube Webmail. Resolves avatars from:
+
+1. cached LDAP contact photos (`ldap-photos` cache directory)
+2. Gravatar and an optional custom URL template (`desktop-avatars` cache)
+3. sender domain site icons/favicons (`desktop-avatar-domains` cache)
+4. coloured initial letter fallback (GD)
+
+It also supports showing the recipient avatar in Sent messages, and exposes
+`plugin.rc_avatar.state` for version polling.
+
+## Installation
+
+1. Copy the `rc_avatar` directory into Roundcube's `plugins/` directory.
+2. Add the plugin to `$config['plugins']` in `config/config.inc.php`:
+   ```php
+   $config['plugins'][] = 'rc_avatar';
+   ```
+3. Copy `config.inc.php.dist` to `config.inc.php` inside the plugin directory
+   (or set the `$config['rc_avatar_*']` keys in Roundcube's main config) and
+   adjust options as needed.
+
+## Background fetching
+
+By default `rc_avatar_fetch_on_request` is true, so missing avatars/icons are
+fetched on demand with bounded timeouts. Set it to false if an external worker
+should process the `wanted` marker files in the cache directories.

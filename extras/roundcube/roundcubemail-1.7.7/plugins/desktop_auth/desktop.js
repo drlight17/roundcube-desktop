@@ -1656,7 +1656,7 @@ function desktopMessageDeleted(uid) {
         inFlight = true;
 
         try {
-            const response = await fetch(rcmail.url('plugin.desktop_avatar_state') + '&' + query.toString(), {
+            const response = await fetch(rcmail.url('plugin.rc_avatar.state') + '&' + query.toString(), {
                 headers: { 'Accept': 'application/json' },
                 cache: 'no-store',
             });

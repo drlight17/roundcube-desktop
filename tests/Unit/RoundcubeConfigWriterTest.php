@@ -100,7 +100,7 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['dont_override'] = array (\n  0 => 'language',\n);", $contents);
         $this->assertStringContainsString("\$config['plugins'] = array", $contents);
 
-        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'desktop_banner', 'desktop_avatars', 'gravatar'] as $plugin) {
+        foreach (['desktop_auth', 'managesieve', 'infinitescroll', 'contextmenu', 'attachment_reminder', 'acl', 'archive', 'markasjunk', 'swipe', 'zipdownload', 'desktop_banner', 'rc_avatar'] as $plugin) {
             $this->assertStringContainsString("'{$plugin}'", $contents);
         }
 
@@ -110,11 +110,12 @@ class RoundcubeConfigWriterTest extends TestCase
         $this->assertStringContainsString("\$config['attachment_reminder'] = true;", $contents);
         $this->assertStringContainsString("\$config['acl_advanced_mode'] = false;", $contents);
         $this->assertStringContainsString("\$config['zipdownload_selection'] = '50MB';", $contents);
-        $this->assertStringContainsString("\$config['gravatar_enabled'] = true;", $contents);
-        $this->assertStringContainsString("\$config['gravatar_size'] = 128;", $contents);
-        $this->assertStringContainsString("\$config['desktop_avatar_size'] = 128;", $contents);
-        $this->assertStringContainsString("\$config['desktop_avatars_domain_icons'] = false;", $contents);
-        $this->assertStringContainsString("\$config['desktop_avatars_sent_recipient'] = false;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_enabled'] = true;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_gravatar'] = true;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_size'] = 128;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_domain_icons'] = false;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_sent_recipient'] = false;", $contents);
+        $this->assertStringContainsString("\$config['rc_avatar_fetch_on_request'] = false;", $contents);
         $this->assertStringContainsString("\$config['max_message_size'] = '100M';", $contents);
         $this->assertStringContainsString("\$config['compose_extwin'] = true;", $contents);
         $this->assertStringContainsString("\$config['message_extwin'] = true;", $contents);

@@ -39,7 +39,7 @@ class desktop_auth extends rcube_plugin
         $this->auth = (array) $config->get('desktop_auth', []);
         $this->theme = (string) $config->get('desktop_theme', 'system');
         $this->providerIcon = (bool) $config->get('desktop_provider_icon', false);
-        $this->sentRecipient = (bool) $config->get('desktop_avatars_sent_recipient', false);
+        $this->sentRecipient = (bool) $config->get('rc_avatar_sent_recipient', false);
 
         $smtpPassword = getenv('DESKTOP_SMTP_PASSWORD');
 

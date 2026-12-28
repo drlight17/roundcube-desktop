@@ -137,6 +137,7 @@ return [
             'swipe-select' => 'Выбрать',
             'checkmail' => 'Проверить почту',
         ],
+        'rc_avatar' => ['name' => 'Аватары отправителей (rc_avatar)'],
         'desktop_avatars' => ['name' => 'Аватары отправителей'],
         'avatars' => [
             'name' => 'Аватары отправителей',

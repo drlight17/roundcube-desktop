@@ -26,7 +26,7 @@ class PluginSettings
      * Entries shown in the plugins list that are implemented by more than one
      * Roundcube plugin (and so are not in ORDER, which builds that list).
      */
-    public const UI_PLUGINS = ['desktop_avatars'];
+    public const UI_PLUGINS = ['rc_avatar'];
 
     public const SWIPE_ACTIONS = [
         'none' => 'None',
@@ -59,7 +59,7 @@ class PluginSettings
             'swipe' => true,
             'zipdownload' => true,
             'desktop_banner' => true,
-            'desktop_avatars' => true,
+            'rc_avatar' => true,
         ],
         'managesieve' => [
             'host' => '',

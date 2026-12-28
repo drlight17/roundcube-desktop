@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Mirrors the Roundcube desktop_avatars plugin's generated letter avatar
+ * Mirrors the Roundcube rc_avatar plugin's generated letter avatar
  * (same seed colour, initial, font and layout) so tabs, notifications and the
  * mailbox/email view show the same image.
  */
@@ -74,7 +74,7 @@ class LetterAvatar
 
     protected static function fontPath(): string
     {
-        $relative = 'roundcube/roundcubemail-' . \App\Services\Roundcube\RoundcubeInstaller::VERSION . '/plugins/desktop_avatars/fonts/DejaVuSans-Bold.ttf';
+        $relative = 'roundcube/roundcubemail-' . \App\Services\Roundcube\RoundcubeInstaller::VERSION . '/plugins/rc_avatar/fonts/DejaVuSans-Bold.ttf';
 
         try {
             $extras = app(\App\Services\Roundcube\AppPaths::class)->extrasRoot();

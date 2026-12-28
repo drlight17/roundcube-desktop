@@ -31,7 +31,7 @@
                 </div>
             </div>
 
-            <div class="panel" data-plugin-panel="desktop_avatars">
+            <div class="panel" data-plugin-panel="rc_avatar">
                 <h2>{{ __('app.plugins.avatars.name') }}</h2>
                 <label class="check">
                     <input type="hidden" name="avatars_gravatar" value="0">

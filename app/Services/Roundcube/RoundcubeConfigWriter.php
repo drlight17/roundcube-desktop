@@ -153,14 +153,7 @@ class RoundcubeConfigWriter
         }
 
         if ($preferences->get('avatars.enabled', true)) {
-            if ($preferences->get('avatars.letters', true) || $preferences->get('avatars.domain_icons', false)) {
-                $plugins[] = 'desktop_avatars';
-            }
-
-            if ($preferences->get('avatars.gravatar', true) || trim((string) $preferences->get('avatars.custom_source', '')) !== '') {
-                // Gravatar must remain the last address-book plugin.
-                $plugins[] = 'gravatar';
-            }
+            $plugins[] = 'rc_avatar';
         }
 
         return $plugins;
@@ -241,28 +234,15 @@ class RoundcubeConfigWriter
         }
 
         if ($preferences->get('avatars.enabled', true)) {
-            $size = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
-            $custom = trim((string) $preferences->get('avatars.custom_source', ''));
-            $useGravatar = (bool) $preferences->get('avatars.gravatar', true);
-
-            if ($useGravatar || $custom !== '') {
-                $config['gravatar_enabled'] = $useGravatar;
-                $config['gravatar_size'] = $size;
-                $config['gravatar_rating'] = 'g';
-                $config['gravatar_https'] = true;
-
-                if ($custom !== '') {
-                    $config['gravatar_custom'] = true;
-                    $config['gravatar_custom_photo_api'] = $custom;
-                }
-            }
-
-            if ($preferences->get('avatars.letters', true) || $preferences->get('avatars.domain_icons', false)) {
-                $config['desktop_avatar_size'] = $size;
-                $config['desktop_avatars_domain_icons'] = (bool) $preferences->get('avatars.domain_icons', false);
-            }
-
-            $config['desktop_avatars_sent_recipient'] = (bool) $preferences->get('avatars.sent_recipient', false);
+            $config['rc_avatar_enabled'] = true;
+            $config['rc_avatar_gravatar'] = (bool) $preferences->get('avatars.gravatar', true);
+            $config['rc_avatar_custom_source'] = trim((string) $preferences->get('avatars.custom_source', ''));
+            $config['rc_avatar_size'] = max(32, min(512, (int) $preferences->get('avatars.size', 128)));
+            $config['rc_avatar_letters'] = (bool) $preferences->get('avatars.letters', true);
+            $config['rc_avatar_domain_icons'] = (bool) $preferences->get('avatars.domain_icons', false);
+            $config['rc_avatar_sent_recipient'] = (bool) $preferences->get('avatars.sent_recipient', false);
+            $config['rc_avatar_fetch_on_request'] = false;
+            $config['rc_avatar_domain_timeout'] = 8;
         }
 
         return $config;

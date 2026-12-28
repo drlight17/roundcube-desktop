@@ -1,30 +1,69 @@
 <?php
 
+require_once __DIR__ . '/rc_avatar_favicon.php';
+
 /**
- * Letter-avatar fallback for the desktop shell.
+ * Sender avatar plugin for Roundcube.
  *
  * Gravatar/custom photos are supplied by the gravatar plugin. When neither
  * source has an image, this plugin returns a stable coloured circle with the
  * sender's initial.
  */
-class desktop_avatars extends rcube_plugin
+class rc_avatar extends rcube_plugin
 {
     public $task = 'mail|addressbook';
+
+    private bool $enabled = true;
+
+    private bool $gravatar = true;
+
+    private string $customSource = '';
+
+    private int $size = 128;
+
+    private bool $letters = true;
 
     private bool $domainIcons = false;
 
     private bool $sentRecipient = false;
 
+    private bool $fetchOnRequest = true;
+
+    private int $domainTimeout = 8;
+
+    private string $cacheRoot = '';
+
     public function init()
     {
+        $this->load_config();
+
         $config = rcmail::get_instance()->config;
-        $this->domainIcons = (bool) $config->get('desktop_avatars_domain_icons', false);
-        $this->sentRecipient = (bool) $config->get('desktop_avatars_sent_recipient', false);
+        $this->enabled = (bool) $config->get('rc_avatar_enabled', true);
+        $this->gravatar = (bool) $config->get('rc_avatar_gravatar', true);
+        $this->customSource = trim((string) $config->get('rc_avatar_custom_source', ''));
+        $this->size = max(32, min(512, (int) $config->get('rc_avatar_size', 128)));
+        $this->letters = (bool) $config->get('rc_avatar_letters', true);
+        $this->domainIcons = (bool) $config->get('rc_avatar_domain_icons', false);
+        $this->sentRecipient = (bool) $config->get('rc_avatar_sent_recipient', false);
+        $this->fetchOnRequest = (bool) $config->get('rc_avatar_fetch_on_request', true);
+        $this->domainTimeout = max(1, min(30, (int) $config->get('rc_avatar_domain_timeout', 8)));
+        $this->cacheRoot = rtrim((string) $config->get('rc_avatar_cache_dir', ''), '/\\');
+
+        if ($this->cacheRoot === '') {
+            $this->cacheRoot = rtrim((string) $config->get('temp_dir', sys_get_temp_dir()), '/\\');
+        }
+
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('startup', [$this, 'on_startup']);
         $this->add_hook('template_object_contactphoto', [$this, 'on_template_object_contactphoto']);
+        $this->register_action('plugin.rc_avatar.state', [$this, 'avatar_state']);
         $this->register_action('plugin.desktop_avatar_state', [$this, 'avatar_state']);
+    }
+
+    private function cacheDir(string $sub): string
+    {
+        return $this->cacheRoot . '/' . trim($sub, '/');
     }
 
     /**
@@ -34,7 +73,7 @@ class desktop_avatars extends rcube_plugin
      */
     public function on_startup(array $args): array
     {
-        if (!$this->sentRecipient) {
+        if (!$this->enabled || !$this->sentRecipient) {
             return $args;
         }
 
@@ -64,7 +103,7 @@ class desktop_avatars extends rcube_plugin
      */
     public function on_template_object_contactphoto(array $args): array
     {
-        if (!$this->sentRecipient) {
+        if (!$this->enabled || !$this->sentRecipient) {
             return $args;
         }
 
@@ -92,6 +131,14 @@ class desktop_avatars extends rcube_plugin
     public function avatar_state()
     {
         $rcmail = rcmail::get_instance();
+
+        if (!$this->enabled) {
+            $rcmail->output->sendExit(json_encode(['versions' => (object) []]), [
+                'Content-Type' => 'application/json; charset=UTF-8',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+
         $emails = rcube_utils::get_input_value('_emails', rcube_utils::INPUT_GET);
         $emails = is_array($emails) ? array_slice($emails, 0, 100) : [];
 
@@ -113,6 +160,10 @@ class desktop_avatars extends rcube_plugin
 
     public function on_messages_list(array $args): array
     {
+        if (!$this->enabled) {
+            return $args;
+        }
+
         $cols = (array) ($args['cols'] ?? []);
         $messages = $args['messages'] ?? [];
         $layout = $_GET['_layout'] ?? $_SESSION['layout'] ?? 'widescreen';
@@ -200,37 +251,23 @@ class desktop_avatars extends rcube_plugin
             $email = $this->firstValue($record['email'] ?? null);
         }
 
-        // LDAP contact photos are fetched in the background by the desktop app
-        // (the photo request no longer queries LDAP, which blocks on the server).
-        if ($email !== '') {
-            $ldap = $this->cachedLdapPhoto($email);
-
-            if ($ldap !== null) {
-                if (!empty($args['attrib'])) {
-                    $args['url'] = 'data:' . $ldap['mime'] . ';base64,' . base64_encode($ldap['data']);
-                } else {
-                    $args['data'] = $ldap['data'];
-                }
-
-                return $args;
-            }
+        if (!$this->enabled) {
+            return $args;
         }
 
-        if ($this->domainIcons && $email !== '') {
-            $icon = $this->fetchDomainIcon($email);
+        $photo = $email !== '' ? $this->resolvePhoto($email) : null;
 
-            if ($icon !== null) {
-                if (!empty($args['attrib'])) {
-                    $args['url'] = 'data:' . $icon['mime'] . ';base64,' . base64_encode($icon['data']);
-                } else {
-                    $args['data'] = $icon['data'];
-                }
-
-                return $args;
+        if ($photo !== null) {
+            if (!empty($args['attrib'])) {
+                $args['url'] = 'data:' . $photo['mime'] . ';base64,' . base64_encode($photo['data']);
+            } else {
+                $args['data'] = $photo['data'];
             }
+
+            return $args;
         }
 
-        if (!function_exists('imagecreatetruecolor')) {
+        if (!$this->letters || !function_exists('imagecreatetruecolor')) {
             return $args;
         }
 
@@ -259,6 +296,149 @@ class desktop_avatars extends rcube_plugin
     }
 
     /**
+     * Resolve a sender photo from cache, fetching remotely when configured.
+     *
+     * @return array{data: string, mime: string}|null
+     */
+    private function resolvePhoto(string $email): ?array
+    {
+        $email = strtolower(trim($email));
+
+        if ($email === '') {
+            return null;
+        }
+
+        $ldap = $this->cachedLdapPhoto($email);
+
+        if ($ldap !== null) {
+            return $ldap;
+        }
+
+        $photo = $this->gravatarPhoto($email);
+
+        if ($photo !== null) {
+            return $photo;
+        }
+
+        if ($this->domainIcons) {
+            return $this->fetchDomainIcon($email);
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    private function gravatarPhoto(string $email): ?array
+    {
+        $vars = [
+            '%%' => '%',
+            '%z' => (string) $this->size,
+            '%r' => (string) rcmail::get_instance()->config->get('rc_avatar_gravatar_rating', rcmail::get_instance()->config->get('gravatar_rating', 'g')),
+            '%s' => 'https',
+            '%e' => rawurlencode($email),
+            '%m' => md5($email),
+            '%a' => sha1($email),
+            '%d' => rawurlencode((string) (explode('@', $email, 2)[1] ?? '')),
+        ];
+        $urls = [];
+
+        if ($this->customSource !== '') {
+            $urls[] = strtr($this->customSource, $vars);
+        }
+
+        if ($this->gravatar) {
+            $urls[] = strtr('%s://www.gravatar.com/avatar/%m?s=%z&r=%r&d=404', $vars);
+        }
+
+        $dir = $this->cacheDir('desktop-avatars');
+
+        foreach ($urls as $url) {
+            $file = $dir . '/' . sha1($url);
+            $cached = $this->readImage($file, 86400);
+
+            if ($cached !== null) {
+                return $cached;
+            }
+
+            if (!$this->fetchOnRequest) {
+                $this->queueFetch($url, $dir);
+
+                continue;
+            }
+
+            $fetched = $this->fetchImage($url);
+
+            if ($fetched !== null) {
+                $this->storeImage($file, $fetched['data']);
+
+                return $fetched;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    private function readImage(string $file, ?int $maxAge = 86400): ?array
+    {
+        if (!is_file($file) || ($maxAge !== null && filemtime($file) <= time() - $maxAge)) {
+            return null;
+        }
+
+        $data = @file_get_contents($file);
+        $mime = $data !== false ? $this->imageMime($data) : null;
+
+        return $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
+    }
+
+    /**
+     * @return array{data: string, mime: string}|null
+     */
+    private function fetchImage(string $url): ?array
+    {
+        if (!preg_match('#^https?://#i', $url)) {
+            return null;
+        }
+
+        $context = stream_context_create([
+            'http' => ['timeout' => 4, 'follow_location' => 1, 'max_redirects' => 3, 'ignore_errors' => true, 'user_agent' => 'rc_avatar/1.0'],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $data = @file_get_contents($url, false, $context);
+        $mime = $data !== false ? $this->imageMime($data) : null;
+
+        return $mime !== null ? ['data' => $data, 'mime' => $mime] : null;
+    }
+
+    private function storeImage(string $file, string $data): void
+    {
+        $dir = dirname($file);
+
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return;
+        }
+
+        $tmp = $file . '.' . bin2hex(random_bytes(4));
+        @file_put_contents($tmp, $data, LOCK_EX);
+        @rename($tmp, $file);
+    }
+
+    private function queueFetch(string $url, string $cacheDir): void
+    {
+        $wanted = $cacheDir . '/wanted';
+
+        if (!is_dir($wanted) && !@mkdir($wanted, 0700, true) && !is_dir($wanted)) {
+            return;
+        }
+
+        @file_put_contents($wanted . '/' . sha1($url), $url . "\n", LOCK_EX);
+    }
+
+    /**
      * Fetch the sender domain's site icon (apple-touch-icon or favicon).
      *
      * @return array{data: string, mime: string}|null
@@ -271,8 +451,7 @@ class desktop_avatars extends rcube_plugin
             return null;
         }
 
-        $cacheDir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\')
-            . '/desktop-avatar-domains';
+        $cacheDir = $this->cacheDir('desktop-avatar-domains');
 
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0700, true);
@@ -283,21 +462,31 @@ class desktop_avatars extends rcube_plugin
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
             $data = @file_get_contents($cache);
+            $mime = $data !== false ? $this->imageMime($data) : null;
 
-            if ($data !== false) {
-                $icon = $this->imageMime($data);
-
-                if ($icon !== null) {
-                    return ['data' => $data, 'mime' => $icon];
-                }
+            if ($mime !== null) {
+                return ['data' => $data, 'mime' => $mime];
             }
         }
 
-        // Never fetch remotely during a request: the iframe's PHP worker serves
-        // every other request too, so a slow host would freeze the mailbox.
-        // Ask the desktop app to fetch the icon in the background instead; the
-        // next render picks it up from the cache.
         if (is_file($miss) && filemtime($miss) > time() - 3600) {
+            return null;
+        }
+
+        if ($this->fetchOnRequest) {
+            $finder = new rc_avatar_favicon();
+            $icon = $finder->first($domain, microtime(true) + $this->domainTimeout);
+
+            if ($icon !== null) {
+                $this->storeImage($cache, $icon['data']);
+                @unlink($miss);
+
+                return ['data' => $icon['data'], 'mime' => $icon['mime']];
+            }
+
+            @mkdir($cacheDir, 0700, true);
+            @touch($miss);
+
             return null;
         }
 
@@ -314,14 +503,30 @@ class desktop_avatars extends rcube_plugin
     private function photoVersion(string $email): int
     {
         $email = strtolower(trim($email));
-        $temp = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\');
         $domain = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
-
         $candidates = [
-            $temp . '/ldap-photos/' . sha1($email),
-            $temp . '/desktop-avatars/' . sha1($email),
-            $temp . '/desktop-avatar-domains/' . sha1('domain-v2|' . $domain),
+            $this->cacheDir('ldap-photos') . '/' . sha1($email),
+            $this->cacheDir('desktop-avatar-domains') . '/' . sha1('domain-v2|' . $domain),
         ];
+
+        $vars = [
+            '%%' => '%',
+            '%z' => (string) $this->size,
+            '%r' => (string) rcmail::get_instance()->config->get('rc_avatar_gravatar_rating', rcmail::get_instance()->config->get('gravatar_rating', 'g')),
+            '%s' => 'https',
+            '%e' => rawurlencode($email),
+            '%m' => md5($email),
+            '%a' => sha1($email),
+            '%d' => rawurlencode($domain),
+        ];
+
+        if ($this->customSource !== '') {
+            $candidates[] = $this->cacheDir('desktop-avatars') . '/' . sha1(strtr($this->customSource, $vars));
+        }
+
+        if ($this->gravatar) {
+            $candidates[] = $this->cacheDir('desktop-avatars') . '/' . sha1(strtr('%s://www.gravatar.com/avatar/%m?s=%z&r=%r&d=404', $vars));
+        }
 
         $version = 0;
 
@@ -343,7 +548,7 @@ class desktop_avatars extends rcube_plugin
     private function cachedLdapPhoto(string $email): ?array
     {
         $email = strtolower(trim($email));
-        $dir = rtrim((string) rcmail::get_instance()->config->get('temp_dir', sys_get_temp_dir()), '/\\') . '/ldap-photos';
+        $dir = $this->cacheDir('ldap-photos');
         $file = $dir . '/' . sha1($email);
 
         if (is_file($file)) {
@@ -402,8 +607,7 @@ class desktop_avatars extends rcube_plugin
 
     private function render(string $seed, string $letter): ?string
     {
-        $size = (int) rcmail::get_instance()->config->get('desktop_avatar_size', 128);
-        $size = max(32, min(512, $size));
+        $size = $this->size;
 
         [$r, $g, $b] = $this->color($seed);
 

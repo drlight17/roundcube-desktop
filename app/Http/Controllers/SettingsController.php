@@ -200,7 +200,7 @@ class SettingsController extends Controller
                 'charset' => (string) $request->input('zipdownload_charset', 'ISO-8859-1'),
             ],
             'avatars' => [
-                'enabled' => (bool) ($enabled['desktop_avatars'] ?? true),
+                'enabled' => (bool) ($enabled['rc_avatar'] ?? true),
                 'gravatar' => $request->boolean('avatars_gravatar'),
                 'custom_source' => (string) $request->input('avatars_custom_source', ''),
                 'size' => (int) $request->input('avatars_size', 128),

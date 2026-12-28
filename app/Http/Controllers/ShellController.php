@@ -867,7 +867,7 @@ class ShellController extends Controller
 
     protected function letterAvatarData(WindowTab $tab, string $email): array
     {
-        // Same generated avatar as the mailbox/email view (desktop_avatars):
+        // Same generated avatar as the mailbox/email view (rc_avatar):
         // same seed colour and initial derived from the email address.
         try {
             $size = (int) app(\App\Services\Desktop\PluginSettings::class)->get('avatars.size', 128);

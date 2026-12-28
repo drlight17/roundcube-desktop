@@ -6,7 +6,7 @@ use App\Models\Account;
 use App\Services\Roundcube\AppPaths;
 
 /**
- * Reads the avatars the Roundcube Gravatar/desktop_avatars plugins already
+ * Reads the avatars the Roundcube rc_avatar plugin already
  * fetched and cached, so the shell and notifications show the same image.
  */
 class AvatarCache
@@ -19,7 +19,7 @@ class AvatarCache
     /**
      * Photo version for an email: the newest mtime among the caches that can hold
      * its photo (LDAP, Gravatar/custom, domain icon). 0 while none is cached. Must
-     * match desktop_avatars::photoVersion(), so a URL token from either side
+     * match rc_avatar::photoVersion(), so a URL token from either side
      * changes at the same time.
      */
     public function version(Account $account, string $email): int
@@ -244,7 +244,7 @@ class AvatarCache
 
     /**
      * Domain site icon, using the same cache file and fetch order as the
-     * desktop_avatars plugin, so notifications show what the mailbox shows.
+     * rc_avatar plugin, so notifications show what the mailbox shows.
      * A missing icon is fetched here, so a notification does not need a prior
      * message view to show the sender's icon.
      */

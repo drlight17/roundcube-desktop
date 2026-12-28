@@ -137,6 +137,7 @@ return [
             'swipe-select' => 'Select',
             'checkmail' => 'Check mail',
         ],
+        'rc_avatar' => ['name' => 'Sender avatars (rc_avatar)'],
         'desktop_avatars' => ['name' => 'Sender avatars'],
         'avatars' => [
             'name' => 'Sender avatars',
