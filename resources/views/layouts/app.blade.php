@@ -740,6 +740,29 @@
             object-fit: cover;
         }
 
+        .tab-badge {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+
+        .tab-flag-badge {
+            color: #f59e0b;
+            font-size: 13px;
+        }
+
+        .tab-spam-badge {
+            padding: 2px 5px;
+            border-radius: 5px;
+            background: #dc2626;
+            color: #fff;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: .04em;
+        }
+
         .tabbar-tabs .tab {
             flex: 0 1 200px;
             flex-shrink: 1;

@@ -52,6 +52,12 @@
                                 @if (! empty($tab['sender_icon']))
                                     <img class="tab-sender-icon" src="{{ $tab['sender_icon'] }}" alt="" onerror="this.remove()">
                                 @endif
+                                @if (! empty($tab['flagged']))
+                                    <span class="tab-badge tab-flag-badge" title="{{ __('app.tabs.flagged') }}" aria-label="{{ __('app.tabs.flagged') }}">⚑</span>
+                                @endif
+                                @if (! empty($tab['spam']))
+                                    <span class="tab-badge tab-spam-badge" title="{{ __('app.tabs.spam') }}" aria-label="{{ __('app.tabs.spam') }}">{{ __('app.tabs.spam_badge') }}</span>
+                                @endif
                                 <span class="tab-title">{{ $tab['title'] }}</span>
                                 <button type="button" class="tab-close" data-tab-close="{{ $tab['key'] }}" aria-label="{{ __('app.tabs.close') }}">×</button>
                             </a>
@@ -177,6 +183,9 @@
                 deletePermanent: @json(__('app.tabs.delete_permanent')),
                 deletePermanentMany: @json(__('app.tabs.delete_permanent_many')),
                 deletePermanentConfirm: @json(__('app.tabs.delete_permanent_confirm')),
+                flagged: @json(__('app.tabs.flagged')),
+                spam: @json(__('app.tabs.spam')),
+                spamBadge: @json(__('app.tabs.spam_badge')),
             };
             let closedTabs = @json($closedTabs ?? []);
             const markedTabs = new Set();
@@ -264,7 +273,7 @@
                 }
 
                 if (data.type === 'desktop-open-message' && data.uid) {
-                    openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender, data.senderEmail);
+                    openMessageTab(data.uid, data.mailbox || 'INBOX', data.subject, data.sender, data.senderEmail, !!data.flagged, !!data.spam);
 
                     return;
                 }
@@ -524,7 +533,7 @@
 
                     if (data.messages.length === 1) {
                         const message = data.messages[0];
-                        openMessageTab(message.uid, mailbox, message.subject, message.sender, message.senderEmail);
+                        openMessageTab(message.uid, mailbox, message.subject, message.sender, message.senderEmail, !!message.flagged, !!message.spam);
                     } else {
                         openMessageTabs(data.messages, mailbox, '', accountId);
                     }
@@ -1772,6 +1781,38 @@
 
             const tabTooltip = (tab) => [tab?.title, tab?.subtitle, tab?.folder].filter((part) => part !== null && part !== undefined && String(part) !== '').join(' — ');
 
+            const syncTabBadges = (link, tab) => {
+                link.querySelectorAll('.tab-badge').forEach((badge) => badge.remove());
+
+                const insertBeforeTitle = (badge) => {
+                    const titleNode = link.querySelector('.tab-title');
+
+                    if (titleNode) {
+                        link.insertBefore(badge, titleNode);
+                    } else {
+                        link.appendChild(badge);
+                    }
+                };
+
+                if (tab?.flagged) {
+                    const badge = document.createElement('span');
+                    badge.className = 'tab-badge tab-flag-badge';
+                    badge.title = tabLabels.flagged;
+                    badge.setAttribute('aria-label', tabLabels.flagged);
+                    badge.textContent = '⚑';
+                    insertBeforeTitle(badge);
+                }
+
+                if (tab?.spam) {
+                    const badge = document.createElement('span');
+                    badge.className = 'tab-badge tab-spam-badge';
+                    badge.title = tabLabels.spam;
+                    badge.setAttribute('aria-label', tabLabels.spam);
+                    badge.textContent = tabLabels.spamBadge;
+                    insertBeforeTitle(badge);
+                }
+            };
+
             const createTabElement = (tab, animate = false) => {
                 const link = document.createElement('a');
                 link.className = 'tab';
@@ -1805,6 +1846,7 @@
                 close.setAttribute('aria-label', tabLabels.close);
                 close.textContent = '×';
                 link.appendChild(close);
+                syncTabBadges(link, tab);
 
                 if (animate) {
                     link.classList.add('tab-enter');
@@ -2685,6 +2727,8 @@
                 } else if (!tab.sender_icon && icon) {
                     icon.remove();
                 }
+
+                syncTabBadges(link, tab);
             };
 
             const refreshActiveTab = async (data) => {
@@ -2706,6 +2750,8 @@
                             subject: data.subject,
                             sender: data.sender,
                             sender_email: data.senderEmail,
+                            flagged: !!data.flagged,
+                            spam: !!data.spam,
                         }),
                     });
 
@@ -2906,7 +2952,7 @@
                 });
             };
 
-            const openMessageTab = async (uid, mailbox, subject, sender, senderEmail) => {
+            const openMessageTab = async (uid, mailbox, subject, sender, senderEmail, flagged = false, spam = false) => {
                 const token = beginNav();
                 const key = `message:${String(currentAccountId)}:${mailbox}:${uid}`;
 
@@ -2918,7 +2964,7 @@
                     const response = await fetch(storeUrl, {
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ uid, mailbox, subject, sender, sender_email: senderEmail }),
+                        body: JSON.stringify({ uid, mailbox, subject, sender, sender_email: senderEmail, flagged, spam }),
                     });
 
                     if (!response.ok) {

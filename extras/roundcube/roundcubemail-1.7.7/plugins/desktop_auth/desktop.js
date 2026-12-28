@@ -373,6 +373,8 @@ function desktopMessageDeleted(uid) {
             role: meta.role || 'from',
             recipient: meta.recipient || undefined,
             recipientEmail: meta.recipient_email || undefined,
+            flagged: !!meta.flagged,
+            spam: !!meta.spam,
         }, '*');
 
         return true;
@@ -458,6 +460,8 @@ function desktopMessageDeleted(uid) {
                     subject: item.subject || undefined,
                     sender: item.sender || undefined,
                     senderEmail: item.email || undefined,
+                    flagged: !!item.flagged,
+                    spam: !!item.spam,
                 };
             });
     };
@@ -635,7 +639,13 @@ function desktopMessageDeleted(uid) {
 
         subject = subject.replace(/\s+[-–—|]\s+.*$/, '').trim();
 
-        const key = [env.uid, env.mailbox, recipientEmail || sender, subject].join('\n');
+        const flags = Array.isArray(env.message_flags) ? env.message_flags.map((flag) => String(flag).toLowerCase()) : [];
+        const flagged = document.body.classList.contains('status-flagged');
+        const mailboxName = String(env.mailbox || 'INBOX');
+        const spam = env.desktop_tab_spam !== undefined
+            ? !!env.desktop_tab_spam
+            : (flags.includes('junk') || flags.includes('spam'));
+        const key = [env.uid, env.mailbox, recipientEmail || sender, subject, flagged ? 1 : 0, spam ? 1 : 0].join('\n');
 
         if (key === last) {
             return;
@@ -646,10 +656,12 @@ function desktopMessageDeleted(uid) {
         window.parent.postMessage({
             type: 'desktop-tab-updated',
             uid: Number(env.uid),
-            mailbox: env.mailbox || 'INBOX',
+            mailbox: mailboxName,
             sender: name || undefined,
             senderEmail: match ? match[0] : undefined,
             subject: subject || undefined,
+            flagged,
+            spam,
         }, '*');
     };
 

@@ -207,6 +207,8 @@ class ShellController extends Controller
             'role' => ['nullable', 'string', 'in:from,to'],
             'recipient' => ['nullable', 'string', 'max:255'],
             'recipient_email' => ['nullable', 'string', 'max:255'],
+            'flagged' => ['nullable', 'boolean'],
+            'spam' => ['nullable', 'boolean'],
         ]);
 
         if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
@@ -221,7 +223,16 @@ class ShellController extends Controller
         // Title/sender/email come from the list metadata; do not fetch from IMAP
         // here, so opening a tab never blocks on a slow mail server.
 
-        $tab = $this->tabs->openMessage($account, (int) $data['uid'], $mailbox, $subject, $sender, $senderEmail);
+        $tab = $this->tabs->openMessage(
+            $account,
+            (int) $data['uid'],
+            $mailbox,
+            $subject,
+            $sender,
+            $senderEmail,
+            $request->boolean('flagged'),
+            $request->boolean('spam'),
+        );
         session(['current_account_id' => $account->getKey()]);
         Setting::set('last_tab_key', $tab->key);
         return response()->json([
@@ -247,6 +258,8 @@ class ShellController extends Controller
             'messages.*.subject' => ['nullable', 'string', 'max:255'],
             'messages.*.sender' => ['nullable', 'string', 'max:255'],
             'messages.*.sender_email' => ['nullable', 'string', 'max:255'],
+            'messages.*.flagged' => ['nullable', 'boolean'],
+            'messages.*.spam' => ['nullable', 'boolean'],
         ]);
 
         $remaining = max(0, TabManager::MAX_TABS - WindowTab::query()->count());
@@ -272,7 +285,16 @@ class ShellController extends Controller
 
             // Use the metadata sent by the list; no blocking IMAP lookup here.
 
-            $last = $this->tabs->openMessage($account, $uid, $mailbox, $subject, $sender, $senderEmail);
+            $last = $this->tabs->openMessage(
+                $account,
+                $uid,
+                $mailbox,
+                $subject,
+                $sender,
+                $senderEmail,
+                !empty($message['flagged']),
+                !empty($message['spam']),
+            );
 
             if (!$exists) {
                 $remaining--;
@@ -396,6 +418,8 @@ class ShellController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'sender' => ['nullable', 'string', 'max:255'],
             'sender_email' => ['nullable', 'string', 'max:255'],
+            'flagged' => ['nullable', 'boolean'],
+            'spam' => ['nullable', 'boolean'],
         ]);
 
         $params = (array) $tab->params;
@@ -411,6 +435,22 @@ class ShellController extends Controller
                 $params['sender_email'] = $email;
                 unset($params['sender_checked_at']);
                 $changed = true;
+            }
+
+            if ($request->has('flagged')) {
+                $flagged = $request->boolean('flagged');
+                if ((bool) ($params['flagged'] ?? false) !== $flagged) {
+                    $params['flagged'] = $flagged;
+                    $changed = true;
+                }
+            }
+
+            if ($request->has('spam')) {
+                $spam = $request->boolean('spam');
+                if ((bool) ($params['spam'] ?? false) !== $spam) {
+                    $params['spam'] = $spam;
+                    $changed = true;
+                }
             }
 
             $subject = \App\Support\MimeText::decode($data['subject'] ?? '');
@@ -448,6 +488,14 @@ class ShellController extends Controller
 
         $params['uid'] = (int) $data['uid'];
         $params['mailbox'] = (string) ($data['mailbox'] ?? 'INBOX');
+
+        if ($request->has('flagged')) {
+            $params['flagged'] = $request->boolean('flagged');
+        }
+
+        if ($request->has('spam')) {
+            $params['spam'] = $request->boolean('spam');
+        }
 
         if (!empty($data['sender_email'])) {
             $params['sender_email'] = strtolower($data['sender_email']);
@@ -1238,6 +1286,8 @@ class ShellController extends Controller
             'title' => $tab->title ?: __('app.tabs.no_subject'),
             'subtitle' => $tab->subtitle,
             'folder' => (string) ($tab->params['mailbox'] ?? ''),
+            'flagged' => !empty($tab->params['flagged']),
+            'spam' => !empty($tab->params['spam']),
             'account_id' => (int) $tab->account_id,
             'url' => route('desktop.tab', ['key' => $tab->key]),
             'color' => $account ? app(\App\Services\Desktop\AccountColor::class)->display($account) : null,

@@ -20,7 +20,7 @@ class TabManager
         return 'message:' . $account->getKey() . ':' . $mailbox . ':' . $uid;
     }
 
-    public function openMessage(Account $account, int $uid, string $mailbox = 'INBOX', ?string $subject = null, ?string $sender = null, ?string $senderEmail = null): WindowTab
+    public function openMessage(Account $account, int $uid, string $mailbox = 'INBOX', ?string $subject = null, ?string $sender = null, ?string $senderEmail = null, ?bool $flagged = null, ?bool $spam = null): WindowTab
     {
         $key = $this->messageKey($account, $uid, $mailbox);
         $tab = WindowTab::query()->where('key', $key)->first();
@@ -33,6 +33,18 @@ class TabManager
             $params['sender_email'] = $senderEmail;
         } elseif (is_array($tab?->params) && !empty($tab->params['sender_email'])) {
             $params['sender_email'] = $tab->params['sender_email'];
+        }
+
+        if ($flagged !== null) {
+            $params['flagged'] = $flagged;
+        } elseif (is_array($tab?->params) && !empty($tab->params['flagged'])) {
+            $params['flagged'] = true;
+        }
+
+        if ($spam !== null) {
+            $params['spam'] = $spam;
+        } elseif (is_array($tab?->params) && !empty($tab->params['spam'])) {
+            $params['spam'] = true;
         }
 
         if ($tab === null) {

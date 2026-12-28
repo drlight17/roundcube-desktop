@@ -415,6 +415,16 @@ class desktop_auth extends rcube_plugin
     {
         $this->rc->output->set_env('desktop_test_notification', (bool) $this->rc->config->get('desktop_test_notification', false));
 
+        if (($this->rc->task ?? '') === 'mail' && in_array((string) ($this->rc->action ?? ''), ['show', 'preview', 'get'], true)) {
+            $flags = array_map('strtolower', array_map('strval', (array) $this->rc->output->get_env('message_flags')));
+            $mailbox = $this->currentMailbox();
+            $this->rc->output->set_env('desktop_tab_flagged', in_array('flagged', $flags, true));
+            $this->rc->output->set_env(
+                'desktop_tab_spam',
+                in_array('junk', $flags, true) || in_array('spam', $flags, true) || $this->isJunkFolder($mailbox)
+            );
+        }
+
         $accountId = (int) ($_SESSION['desktop_account_id'] ?? 0);
         $iconUrl = $accountId > 0 ? $this->accountIconUrl($accountId) : '';
 
@@ -503,6 +513,8 @@ class desktop_auth extends rcube_plugin
                 'role' => $role,
                 'recipient' => $recipientName,
                 'recipient_email' => $recipientEmail,
+                'flagged' => $this->headerHasFlag($header, 'flagged'),
+                'spam' => $this->isJunkFolder($folder) || $this->headerHasFlag($header, 'junk') || $this->headerHasFlag($header, 'spam'),
             ];
         }
 
@@ -511,6 +523,50 @@ class desktop_auth extends rcube_plugin
         }
 
         return $args;
+    }
+
+    private function headerHasFlag($header, string $name): bool
+    {
+        $name = strtolower($name);
+
+        foreach ((array) ($header->flags ?? []) as $flag => $value) {
+            if ($value && strtolower((string) $flag) === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isJunkFolder(string $mbox): bool
+    {
+        if ($mbox === '' || strtoupper($mbox) === 'INBOX') {
+            return false;
+        }
+
+        $delim = $this->rc->storage ? $this->rc->storage->get_hierarchy_delimiter() : '.';
+        $configured = (string) $this->rc->config->get('junk_mbox', 'Junk');
+        $names = array_filter([$configured]);
+
+        try {
+            if ($this->rc->storage) {
+                $specials = $this->rc->storage->get_special_folders(true);
+
+                if (!empty($specials['junk'])) {
+                    $names[] = (string) $specials['junk'];
+                }
+            }
+        } catch (\Throwable) {
+            // Ignore special folder lookup failures.
+        }
+
+        foreach ($names as $junk) {
+            if ($junk !== '' && str_starts_with($mbox . $delim, $junk . $delim)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function currentMailbox(): string
