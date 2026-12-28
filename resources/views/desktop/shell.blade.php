@@ -2778,6 +2778,7 @@
             const tabPreviewEl = document.getElementById('tab-preview');
             const tabPreviewFrame = document.getElementById('tab-preview-frame');
             let tabPreviewTimer = null;
+            let tabPreviewHoverKey = null;
 
             const hideTabPreview = () => {
                 if (tabPreviewTimer !== null) {
@@ -2785,10 +2786,42 @@
                     tabPreviewTimer = null;
                 }
 
+                tabPreviewHoverKey = null;
+
                 if (tabPreviewEl) {
                     tabPreviewEl.hidden = true;
                 }
             };
+
+            const revealTabPreview = (key) => {
+                if (!tabPreviewEl || tabPreviewHoverKey !== key) {
+                    return;
+                }
+
+                const tab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+
+                if (tab && tab.matches(':hover')) {
+                    window.requestAnimationFrame(() => {
+                        window.requestAnimationFrame(() => {
+                            window.setTimeout(() => {
+                                if (tabPreviewHoverKey === key && tab.matches(':hover')) {
+                                    tabPreviewEl.hidden = false;
+                                }
+                            }, 120);
+                        });
+                    });
+                } else {
+                    hideTabPreview();
+                }
+            };
+
+            tabPreviewFrame?.addEventListener('load', () => {
+                tabPreviewFrame.dataset.loaded = '1';
+
+                if (tabPreviewHoverKey) {
+                    revealTabPreview(tabPreviewHoverKey);
+                }
+            });
 
             const showTabPreview = async (tab) => {
                 if (!tabPreviewsEnabled || !tabPreviewEl || !tabPreviewFrame || tab.classList.contains('tab-pending')
@@ -2843,13 +2876,16 @@
                     tabPreviewEl.style.left = left + 'px';
                     tabPreviewEl.style.top = top + 'px';
                     tabPreviewFrame.style.transform = 'scale(' + (width / 1280) + ')';
+                    tabPreviewHoverKey = key;
+                    tabPreviewEl.hidden = true;
 
                     if (tabPreviewFrame.dataset.src !== url) {
+                        tabPreviewFrame.dataset.loaded = '0';
                         tabPreviewFrame.dataset.src = url;
                         tabPreviewFrame.src = url;
+                    } else if (tabPreviewFrame.dataset.loaded === '1') {
+                        revealTabPreview(key);
                     }
-
-                    tabPreviewEl.hidden = false;
                 } catch (error) {
                     hideTabPreview();
                 }
