@@ -2991,3 +2991,72 @@ function desktopMessageDeleted(uid) {
         }
     });
 })();
+
+/* Deduplicate toolbar popup menu entries (e.g. duplicated markasjunk buttons
+   in the top RC toolbar menu), mirroring the context-menu dedupe. */
+(function () {
+    'use strict';
+
+    if (window.parent === window || !window.rcmail) {
+        return;
+    }
+
+    const dedupe = () => {
+        document.querySelectorAll('#toolbar-menu, #toolbar-list-menu, #markmessage-menu > ul, #message-menu > ul').forEach((menu) => {
+            const seen = new Set();
+
+            Array.from(menu.children).forEach((item) => {
+                if (item.tagName !== 'LI' || item.classList.contains('spacer')) {
+                    return;
+                }
+
+                const link = item.querySelector(':scope > a');
+
+                if (!link) {
+                    return;
+                }
+
+                let key = link.dataset.command || '';
+                const onclick = link.getAttribute('onclick') || '';
+                const match = onclick.match(/rcmail\.command\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]/);
+
+                if (!key && match) {
+                    key = match[1] + ':' + match[2];
+                }
+
+                if (!key) {
+                    key = (link.className || '') + '|' + (link.textContent || '').trim();
+                }
+
+                if (!key) {
+                    return;
+                }
+
+                if (seen.has(key)) {
+                    item.remove();
+                } else {
+                    seen.add(key);
+                }
+            });
+        });
+    };
+
+    const run = () => {
+        dedupe();
+        window.setTimeout(dedupe, 100);
+        window.setTimeout(dedupe, 500);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', run);
+    } else {
+        run();
+    }
+
+    if (window.rcmail.addEventListener) {
+        window.rcmail.addEventListener('init', run);
+        window.rcmail.addEventListener('responseafter', () => window.setTimeout(dedupe, 0));
+    }
+
+    window.setTimeout(run, 150);
+})();
