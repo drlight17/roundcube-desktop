@@ -105,7 +105,25 @@ class rcmail_action_mail_check_recent extends rcmail_action_mail_index
                 $rcmail->output->command('set_quota', self::quota_content(null, $mbox_name));
             }
 
-            if ($status && $is_current) {
+            // On refresh, compare the rendered page UIDs with the current
+            // folder index. This catches new messages even when session folder
+            // stats were already updated by another request.
+            $list_changed = false;
+
+            if ($is_current && !empty($_POST['_list']) && !empty($_POST['_uids']) && empty($search_request)) {
+                try {
+                    $posted = array_map('strval', explode(',', (string) $_POST['_uids']));
+                    $posted = array_map(fn ($uid) => explode('-', $uid, 2)[0], $posted);
+                    $index = $rcmail->storage->index($mbox_name, self::sort_column(), self::sort_order());
+                    $all_uids = array_map('strval', $index->get());
+                    $page_uids = array_slice($all_uids, max(0, ($page - 1) * $page_size), $page_size);
+                    $list_changed = $posted !== $page_uids;
+                } catch (\Throwable) {
+                    $list_changed = false;
+                }
+            }
+
+            if (($status && $is_current) || $list_changed) {
                 // refresh saved search set
                 if (!empty($search_request) && isset($_SESSION['search'])) {
                     unset($search_request);  // only do this once

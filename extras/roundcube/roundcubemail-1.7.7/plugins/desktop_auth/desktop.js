@@ -2951,3 +2951,31 @@ function desktopMessageDeleted(uid) {
 
     window.setTimeout(() => window.clearInterval(timer), 15000);
 })();
+
+/* Refresh the mailbox view (folder badge + message list) when the desktop
+   shell detects an unread counter change for this account. */
+(function () {
+    'use strict';
+
+    const rcmail = window.rcmail;
+
+    if (!rcmail || rcmail.env?.task !== 'mail' || window.parent === window) {
+        return;
+    }
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || event.data?.type !== 'desktop-checkmail') {
+            return;
+        }
+
+        try {
+            if (typeof rcmail.command === 'function') {
+                rcmail.command('checkmail', '', null, null);
+            } else if (typeof rcmail.checkmail === 'function') {
+                rcmail.checkmail();
+            }
+        } catch (error) {
+            // The mailbox view is not ready yet.
+        }
+    });
+})();

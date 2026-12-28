@@ -291,14 +291,38 @@ class rcube_imap_cache
         if ($data === null) {
             // Get mailbox data (UIDVALIDITY, counters, etc.) for status check
             $mbox_data = $this->imap->folder_data($mailbox);
-            $data = $this->get_index_data($mailbox, $sort_field, $sort_order, $mbox_data);
 
-            if (isset($mbox_data['HIGHESTMODSEQ'])) {
-                $modseq = $mbox_data['HIGHESTMODSEQ'];
+            if (empty($mbox_data)) {
+                // No connection/folder metadata: never overwrite the cached index
+                // with an empty one. Rebuild from cached headers if available.
+                $cachedUids = $this->cached_message_uids($mailbox);
+
+                if (!empty($cachedUids)) {
+                    $sorted = $this->sort_cached_index_from_uids($mailbox, $cachedUids, $sort_field, $sort_order);
+
+                    if ($sorted !== null) {
+                        $this->icache[$mailbox]['index'] = [
+                            'validated' => true,
+                            'object' => $sorted,
+                            'sort_field' => $sort_field,
+                            'modseq' => $modseq ?? null,
+                        ];
+
+                        return $sorted;
+                    }
+                }
+
+                $data = new rcube_result_index($mailbox);
+            } else {
+                $data = $this->get_index_data($mailbox, $sort_field, $sort_order, $mbox_data);
+
+                if (isset($mbox_data['HIGHESTMODSEQ'])) {
+                    $modseq = $mbox_data['HIGHESTMODSEQ'];
+                }
+
+                // insert/update
+                $this->add_index_row($mailbox, $sort_field, $data, $mbox_data, $exists, $modseq);
             }
-
-            // insert/update
-            $this->add_index_row($mailbox, $sort_field, $data, $mbox_data, $exists, $modseq);
         }
 
         $this->icache[$mailbox]['index'] = [
@@ -892,8 +916,10 @@ class rcube_imap_cache
         // Desktop cache-first behaviour: serve the cached index immediately
         // (online or offline). The foreground worker refreshes it from IMAP,
         // and an explicit refresh/worker sync forces live validation.
-        $action = (string) ($_GET['_action'] ?? $_POST['_action'] ?? '');
-        $force = str_starts_with($action, 'plugin.desktop_auth.cache_');
+        $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+        $force = str_starts_with($action, 'plugin.desktop_auth.cache_')
+            || $action === 'refresh'
+            || ($action === 'list' && !empty($_REQUEST['_refresh']));
 
         if (!$force) {
             return true;

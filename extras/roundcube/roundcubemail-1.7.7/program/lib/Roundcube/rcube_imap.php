@@ -264,7 +264,7 @@ class rcube_imap extends rcube_storage
         $readActions = ['', 'list', 'search', 'show', 'preview', 'print', 'get', 'getunread', 'refresh', 'check-recent', 'checkrecent'];
 
         if (in_array($action, $readActions, true)) {
-            if ($action === 'refresh' || $this->is_offline_cached()) {
+            if ($this->is_offline_cached()) {
                 return false;
             }
 
@@ -812,8 +812,10 @@ class rcube_imap extends rcube_storage
                 $this->set_folder_stats($folder, 'maxuid', $msg_count ? $this->id2uid($msg_count, $folder) : 0);
             }
         }
-        // Prefer cached index/count immediately without blocking on IMAP.
-        elseif (($mode === 'ALL' || $mode === 'EXISTS') && ($mcache = $this->get_mcache_engine())
+        // Prefer cached index/count immediately without blocking on IMAP,
+        // except explicit forced refresh while online.
+        elseif (($mode === 'ALL' || $mode === 'EXISTS') && (!$force || $this->is_offline_cached())
+            && ($mcache = $this->get_mcache_engine())
             && ($index = $mcache->get_index($folder, $this->sort_field, $this->sort_order, true))) {
             $count = (int) $index->count();
             $a_folder_cache[$folder][$mode] = $count;
@@ -4394,6 +4396,13 @@ class rcube_imap extends rcube_storage
     #[\Override]
     public function folder_sync($folder)
     {
+        $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
+        $live = $action === 'refresh' || ($action === 'list' && !empty($_REQUEST['_refresh']));
+
+        if ($live && !$this->check_read_connection()) {
+            return;
+        }
+
         if ($mcache = $this->get_mcache_engine()) {
             $mcache->synchronize($folder);
         }

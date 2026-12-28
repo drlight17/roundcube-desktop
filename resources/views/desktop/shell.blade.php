@@ -1006,7 +1006,21 @@
                 const byId = new Map(accounts.map((account) => [String(account.id), account]));
                 const showCounts = display?.accounts !== false;
                 accounts.forEach((account) => {
-                    accountState[String(account.id)] = { unread: Number(account.unread || 0) };
+                    const id = String(account.id);
+                    const unread = Number(account.unread || 0);
+                    const previous = accountState[id]?.unread;
+
+                    accountState[id] = { unread };
+
+                    if (previous !== undefined && Number(previous) !== unread) {
+                        const frame = panels.get('account:' + id);
+
+                        try {
+                            frame?.contentWindow?.postMessage({ type: 'desktop-checkmail' }, '*');
+                        } catch (error) {
+                            // Cross-origin or detached frame.
+                        }
+                    }
                 });
                 syncAccountToggle();
 
