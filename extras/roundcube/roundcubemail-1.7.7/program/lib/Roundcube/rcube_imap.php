@@ -819,6 +819,11 @@ class rcube_imap extends rcube_storage
             $a_folder_cache[$folder][$mode] = $count;
             $this->update_cache('messagecount', $a_folder_cache);
 
+            if ($status) {
+                $this->set_folder_stats($folder, 'cnt', $count);
+                $this->set_folder_stats($folder, 'maxuid', $count ? (int) $index->max() : 0);
+            }
+
             return $count;
         }
         // Need connection here; offline fall back to cached counts/index

@@ -265,8 +265,10 @@ class rcube_imap_cache
             }
         }
 
-        // Recover an empty/corrupt cached index from cached message headers.
-        if ($data === null) {
+        // Recover an empty/corrupt cached index from cached message headers,
+        // but only while offline. When online the index must be refreshed from
+        // IMAP so new messages/folders are picked up and written back to the DB.
+        if ($data === null && method_exists($this->imap, 'is_offline_cached') && $this->imap->is_offline_cached()) {
             $cachedUids = $this->cached_message_uids($mailbox);
 
             if (!empty($cachedUids)) {
