@@ -999,9 +999,8 @@
         }
 
         .tab.pinned .tab-close,
-        .tab.pinned .tab-badge,
-        .tab.pinned .tab-spam-badge,
-        .tab.pinned .tab-flag-badge {
+        .tab.pinned .tab-badge:not(.tab-flag-badge),
+        .tab.pinned .tab-spam-badge {
             display: none !important;
         }
 
