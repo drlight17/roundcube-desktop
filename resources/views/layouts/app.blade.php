@@ -822,6 +822,19 @@
             cursor: pointer;
             user-select: none;
             transition: background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease;
+            overflow: hidden;
+        }
+
+        .tab:not(.pinned):has(.tab-spam-badge) {
+            min-width: 118px;
+        }
+
+        .tab:not(.pinned):has(.tab-flag-badge) {
+            min-width: 108px;
+        }
+
+        .tab:not(.pinned):has(.tab-flag-badge):has(.tab-spam-badge) {
+            min-width: 138px;
         }
 
         .account-logo-search { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }

@@ -2865,12 +2865,49 @@
             const tabPreviewEl = document.getElementById('tab-preview');
             const tabPreviewFrame = document.getElementById('tab-preview-frame');
             let tabPreviewTimer = null;
+            let tabPreviewScrollTimer = null;
             let tabPreviewHoverKey = null;
+            let tabPreviewPointerX = null;
+            let tabPreviewPointerY = null;
+
+            const updateTabPreviewPointer = (event) => {
+                if (Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY)) {
+                    tabPreviewPointerX = event.clientX;
+                    tabPreviewPointerY = event.clientY;
+                }
+            };
+
+            ['pointermove', 'pointerdown', 'wheel'].forEach((type) => {
+                tabbar?.addEventListener(type, updateTabPreviewPointer, { passive: true });
+            });
+
+            const isTabHovered = (tab) => {
+                if (!tab) {
+                    return false;
+                }
+
+                if (tab.matches(':hover')) {
+                    return true;
+                }
+
+                if (tabPreviewPointerX === null || tabPreviewPointerY === null) {
+                    return false;
+                }
+
+                const under = document.elementFromPoint(tabPreviewPointerX, tabPreviewPointerY);
+
+                return under?.closest?.('.tab') === tab;
+            };
 
             const hideTabPreview = () => {
                 if (tabPreviewTimer !== null) {
                     clearTimeout(tabPreviewTimer);
                     tabPreviewTimer = null;
+                }
+
+                if (tabPreviewScrollTimer !== null) {
+                    clearTimeout(tabPreviewScrollTimer);
+                    tabPreviewScrollTimer = null;
                 }
 
                 tabPreviewHoverKey = null;
@@ -2887,11 +2924,11 @@
 
                 const tab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
 
-                if (tab && tab.matches(':hover')) {
+                if (isTabHovered(tab)) {
                     window.requestAnimationFrame(() => {
                         window.requestAnimationFrame(() => {
                             window.setTimeout(() => {
-                                if (tabPreviewHoverKey === key && tab.matches(':hover')) {
+                                if (tabPreviewHoverKey === key && isTabHovered(tab)) {
                                     tabPreviewEl.hidden = false;
                                 }
                             }, 120);
@@ -2944,7 +2981,7 @@
                         return;
                     }
 
-                    if (!tab.matches(':hover')) {
+                    if (!isTabHovered(tab)) {
                         return;
                     }
 
@@ -2978,20 +3015,28 @@
                 }
             };
 
+            const scheduleTabPreview = (tab) => {
+                if (!tabPreviewsEnabled || !tab) {
+                    return;
+                }
+
+                if (tabPreviewTimer !== null) {
+                    clearTimeout(tabPreviewTimer);
+                }
+
+                tabPreviewTimer = window.setTimeout(() => {
+                    tabPreviewTimer = null;
+                    showTabPreview(tab);
+                }, 300);
+            };
+
             const bindTabs = () => {
                 tabbarTabs?.querySelectorAll('.tab').forEach((tab) => {
                     if (tab.dataset.previewBound !== '1') {
                         tab.dataset.previewBound = '1';
-                        tab.addEventListener('mouseenter', () => {
-                            if (!tabPreviewsEnabled) {
-                                return;
-                            }
-
-                            if (tabPreviewTimer !== null) {
-                                clearTimeout(tabPreviewTimer);
-                            }
-
-                            tabPreviewTimer = window.setTimeout(() => showTabPreview(tab), 300);
+                        tab.addEventListener('mouseenter', (event) => {
+                            updateTabPreviewPointer(event);
+                            scheduleTabPreview(tab);
                         });
                         tab.addEventListener('mouseleave', hideTabPreview);
                     }
@@ -3417,6 +3462,25 @@
             tabbarTabs?.addEventListener('scroll', () => {
                 hideTabPreview();
                 syncTabbarOverflow();
+
+                if (!tabPreviewsEnabled || tabPreviewPointerX === null || tabPreviewPointerY === null) {
+                    return;
+                }
+
+                tabPreviewScrollTimer = window.setTimeout(() => {
+                    tabPreviewScrollTimer = null;
+
+                    if (tabPreviewPointerX === null || tabPreviewPointerY === null) {
+                        return;
+                    }
+
+                    const under = document.elementFromPoint(tabPreviewPointerX, tabPreviewPointerY);
+                    const tab = under?.closest?.('.tab');
+
+                    if (tab) {
+                        scheduleTabPreview(tab);
+                    }
+                }, 140);
             }, { passive: true });
 
             if (tabbarScrollThumb) {
