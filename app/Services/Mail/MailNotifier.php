@@ -316,17 +316,17 @@ class MailNotifier
         }
 
         try {
-            // Use already-fetched cached avatars only: never do a live LDAP/HTTP
-            // lookup while building a notification. A cache miss queues the
-            // lookup for the background worker and uses the letter for now.
-            $avatar = $email !== '' ? app(AvatarCache::class)->cachedForEmail($account, $email) : null;
+            // Prefer cached fetched avatars, but if none is cached yet resolve it
+            // now (LDAP/Gravatar/custom/domain icon) so the notification waits
+            // for the real sender avatar instead of immediately showing a letter.
+            $avatar = $email !== '' ? app(AvatarCache::class)->forEmail($account, $email, true) : null;
             $path = $this->writeIconFile($avatar);
 
             if ($path !== null) {
                 return $path;
             }
 
-            // No fetched photo: use the same generated letter icon as the tabs.
+            // No fetched photo available: use the same generated letter icon as the tabs.
             return $this->letterIconPath($label ?? $email, $email) ?? $this->icon();
         } catch (Throwable) {
             return $this->icon();
@@ -454,6 +454,14 @@ class MailNotifier
 
             if (str_starts_with($chunk, "\x89PNG\r\n\x1a\n")) {
                 return $chunk;
+            }
+
+            $dibSize = strlen($chunk) >= 40 ? unpack('V', substr($chunk, 0, 4))[1] : 0;
+            $bitCount = strlen($chunk) >= 16 ? unpack('v', substr($chunk, 14, 2))[1] : 0;
+            $compression = strlen($chunk) >= 20 ? unpack('V', substr($chunk, 16, 4))[1] : 0;
+
+            if ($dibSize < 40 || $compression !== 0 || !in_array($bitCount, [24, 32], true)) {
+                continue;
             }
 
             if ($width > $bmpWidth) {
