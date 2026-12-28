@@ -20,7 +20,7 @@ class SettingsTransfer
         'general' => [
             'app_locale', 'app_theme', 'ui_zoom', 'close_to_tray', 'run_at_startup',
             'start_hidden', 'provider_icon', 'account_colors_tabs', 'account_colors_mailbox',
-            'tab_sender_icons', 'test_notification_button',
+            'tab_sender_icons', 'tab_previews', 'test_notification_button',
             'show_ldap_cache_progress', 'show_imap_cache_progress',
         ],
         'notifications' => [

@@ -715,6 +715,36 @@ class ShellController extends Controller
      * Sender photo for a tab. The account's Roundcube already resolves Gravatar,
      * custom photos and a letter fallback; the bytes are cached per sender.
      */
+    public function previewTab(Request $request, string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->first();
+
+        if (!$tab || !$tab->account || !$tab->account->is_active) {
+            abort(404);
+        }
+
+        $uid = (int) ($tab->params['uid'] ?? 0);
+
+        if ($uid <= 0) {
+            abort(404);
+        }
+
+        $url = $this->roundcube->messageUrl(
+            $tab->account,
+            $uid,
+            (string) ($tab->params['mailbox'] ?? 'INBOX'),
+        );
+        $theme = strtolower((string) $request->query('theme', ''));
+
+        if (in_array($theme, ['dark', 'light'], true)) {
+            $url .= '&_desktop_preview_theme=' . $theme;
+        }
+
+        return response()->json([
+            'url' => $this->withAppUrl($url),
+        ]);
+    }
+
     public function senderIcon(string $key)
     {
         $tab = WindowTab::query()->where('key', $key)->first();
@@ -1257,6 +1287,7 @@ class ShellController extends Controller
             'closedTabs' => $this->closedPayload(),
             'showAvatarProgress' => Setting::bool('show_avatar_progress', false),
             'avatarProgressPosition' => $this->avatarProgressPosition(),
+            'tabPreviewsEnabled' => Setting::bool('tab_previews', true),
         ]);
     }
 

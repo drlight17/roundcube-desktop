@@ -501,6 +501,8 @@ return [
         'imap_cache_progress_idle' => 'Caching mail…',
         'tab_sender_icons' => 'Show the sender icon on message tabs',
         'tab_sender_icons_help' => 'The icon comes from the sender photo, with a letter fallback.',
+        'tab_previews' => 'Show mini preview on tab hover',
+        'tab_previews_help' => 'Shows a small live preview of the tab content while hovering over a message tab.',
         'show_avatar_progress' => 'Show avatar caching progress bar',
         'avatars_cache_clear' => 'Clear avatar cache',
         'test_notification_button' => 'Show a "Generate test notification" button (testing)',

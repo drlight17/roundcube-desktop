@@ -740,6 +740,31 @@
             object-fit: cover;
         }
 
+        .tab-preview {
+            position: fixed;
+            z-index: 20000;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--panel, #0f172a);
+            box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+            pointer-events: none;
+        }
+
+        .tab-preview[hidden] {
+            display: none !important;
+        }
+
+        .tab-preview iframe {
+            display: block;
+            width: 1280px;
+            height: 800px;
+            border: 0;
+            transform-origin: top left;
+            pointer-events: none;
+            background: #fff;
+        }
+
         .tab-badge {
             flex: 0 0 auto;
             display: inline-flex;

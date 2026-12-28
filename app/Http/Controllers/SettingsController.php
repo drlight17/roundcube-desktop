@@ -48,6 +48,7 @@ class SettingsController extends Controller
             'providerIcon' => \App\Models\Setting::bool('provider_icon', true),
             'accountColorsTabs' => app(\App\Services\Desktop\AccountColor::class)->enabled('tabs'),
             'tabSenderIcons' => \App\Models\Setting::bool('tab_sender_icons', true),
+            'tabPreviews' => \App\Models\Setting::bool('tab_previews', true),
             'testNotificationButton' => \App\Models\Setting::bool('test_notification_button', false),
             'notificationAccountLabel' => \App\Models\Setting::get('notification_account_label', 'name'),
             'accountColorsMailbox' => app(\App\Services\Desktop\AccountColor::class)->enabled('mailbox'),
@@ -253,6 +254,7 @@ class SettingsController extends Controller
         Setting::set('account_colors_tabs', $request->boolean('account_colors_tabs') ? '1' : '0');
         Setting::set('account_colors_mailbox', $request->boolean('account_colors_mailbox') ? '1' : '0');
         Setting::set('tab_sender_icons', $request->boolean('tab_sender_icons') ? '1' : '0');
+        Setting::set('tab_previews', $request->boolean('tab_previews') ? '1' : '0');
         Setting::set('test_notification_button', $request->boolean('test_notification_button') ? '1' : '0');
         Setting::set('notification_account_label', $request->input('notification_account_label') === 'email' ? 'email' : 'name');
         Setting::set('start_hidden', $request->boolean('start_hidden') ? '1' : '0');

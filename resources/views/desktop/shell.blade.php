@@ -121,6 +121,10 @@
         </div>
     </div>
 
+    <div id="tab-preview" class="tab-preview" hidden aria-hidden="true">
+        <iframe id="tab-preview-frame" tabindex="-1" sandbox="allow-same-origin" title=""></iframe>
+    </div>
+
     @push('scripts')
         <script>
             const total = document.getElementById('unread-total');
@@ -187,6 +191,7 @@
                 spam: @json(__('app.tabs.spam')),
                 spamBadge: @json(__('app.tabs.spam_badge')),
             };
+            const tabPreviewsEnabled = @json($tabPreviewsEnabled ?? true);
             let closedTabs = @json($closedTabs ?? []);
             const markedTabs = new Set();
             let markAnchorKey = '';
@@ -2770,8 +2775,103 @@
                 }
             };
 
+            const tabPreviewEl = document.getElementById('tab-preview');
+            const tabPreviewFrame = document.getElementById('tab-preview-frame');
+            let tabPreviewTimer = null;
+
+            const hideTabPreview = () => {
+                if (tabPreviewTimer !== null) {
+                    clearTimeout(tabPreviewTimer);
+                    tabPreviewTimer = null;
+                }
+
+                if (tabPreviewEl) {
+                    tabPreviewEl.hidden = true;
+                }
+            };
+
+            const showTabPreview = async (tab) => {
+                if (!tabPreviewsEnabled || !tabPreviewEl || !tabPreviewFrame || tab.classList.contains('tab-pending')
+                    || tab.classList.contains('active') || tab.dataset.tabKey === (tabbar?.dataset.active || '')
+                ) {
+                    return;
+                }
+
+                const key = tab.dataset.tabKey;
+
+                if (!key) {
+                    return;
+                }
+
+                try {
+                    const theme = document.documentElement.dataset.theme || '';
+                    const response = await fetch('/tabs/' + encodeURIComponent(key) + '/preview?theme=' + encodeURIComponent(theme), {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+
+                    if (!response.ok) {
+                        hideTabPreview();
+
+                        return;
+                    }
+
+                    const data = await response.json();
+                    const url = data?.url;
+
+                    if (!url) {
+                        hideTabPreview();
+
+                        return;
+                    }
+
+                    if (!tab.matches(':hover')) {
+                        return;
+                    }
+
+                    const width = Math.min(320, window.innerWidth - 16);
+                    const height = Math.round(width * 0.625);
+                    const rect = tab.getBoundingClientRect();
+                    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8));
+                    let top = rect.bottom + 8;
+
+                    if (top + height > window.innerHeight - 8) {
+                        top = Math.max(8, rect.top - height - 8);
+                    }
+
+                    tabPreviewEl.style.width = width + 'px';
+                    tabPreviewEl.style.height = height + 'px';
+                    tabPreviewEl.style.left = left + 'px';
+                    tabPreviewEl.style.top = top + 'px';
+                    tabPreviewFrame.style.transform = 'scale(' + (width / 1280) + ')';
+
+                    if (tabPreviewFrame.dataset.src !== url) {
+                        tabPreviewFrame.dataset.src = url;
+                        tabPreviewFrame.src = url;
+                    }
+
+                    tabPreviewEl.hidden = false;
+                } catch (error) {
+                    hideTabPreview();
+                }
+            };
+
             const bindTabs = () => {
                 tabbarTabs?.querySelectorAll('.tab').forEach((tab) => {
+                    if (tab.dataset.previewBound !== '1') {
+                        tab.dataset.previewBound = '1';
+                        tab.addEventListener('mouseenter', () => {
+                            if (!tabPreviewsEnabled) {
+                                return;
+                            }
+
+                            if (tabPreviewTimer !== null) {
+                                clearTimeout(tabPreviewTimer);
+                            }
+
+                            tabPreviewTimer = window.setTimeout(() => showTabPreview(tab), 300);
+                        });
+                        tab.addEventListener('mouseleave', hideTabPreview);
+                    }
                     if (tab.dataset.bound === '1') {
                         return;
                     }
@@ -3191,7 +3291,10 @@
             syncTabbarOverflow();
             window.addEventListener('resize', syncTabbarOverflow);
             new ResizeObserver(syncTabbarOverflow).observe(tabbarTabs);
-            tabbarTabs?.addEventListener('scroll', syncTabbarOverflow, { passive: true });
+            tabbarTabs?.addEventListener('scroll', () => {
+                hideTabPreview();
+                syncTabbarOverflow();
+            }, { passive: true });
 
             if (tabbarScrollThumb) {
                 let scrollDrag = null;

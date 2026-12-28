@@ -42,6 +42,7 @@ Route::get('/desktop/clipboard', [ShellController::class, 'clipboardRead'])->nam
 Route::post('/desktop/clipboard', [ShellController::class, 'clipboardWrite'])->name('desktop.clipboard.write');
 Route::post('/desktop/clipboard/image', [ShellController::class, 'clipboardImage'])->name('desktop.clipboard.image');
 Route::get('/tabs/{key}/sender-icon', [ShellController::class, 'senderIcon'])->where('key', '.+')->name('desktop.tab.sender_icon');
+Route::get('/tabs/{key}/preview', [ShellController::class, 'previewTab'])->where('key', '.+')->name('desktop.tab.preview');
 Route::get('/tabs/{key}', [ShellController::class, 'tab'])->where('key', '.+')->name('desktop.tab');
 Route::delete('/tabs/{key}', [ShellController::class, 'closeTab'])->where('key', '.+')->name('desktop.tabs.close');
 Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs'])->where('key', '.+')->name('desktop.tabs.close-others');

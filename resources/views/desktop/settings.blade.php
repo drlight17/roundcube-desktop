@@ -274,6 +274,13 @@
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_sender_icons_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
+                    <input type="hidden" name="tab_previews" value="0">
+                    <input type="checkbox" name="tab_previews" value="1" @checked($tabPreviews ?? true)>
+                    {{ __('app.settings_page.tab_previews') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_previews_help') }}</p>
+
+                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="unread_scope" value="0">
                     <input type="checkbox" name="unread_scope" value="1" @checked($unreadScopeAll)>
                     {{ __('app.settings_page.unread_scope') }}

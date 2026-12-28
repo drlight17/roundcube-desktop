@@ -414,6 +414,8 @@ class desktop_auth extends rcube_plugin
     public function on_render_page(array $args): array
     {
         $this->rc->output->set_env('desktop_test_notification', (bool) $this->rc->config->get('desktop_test_notification', false));
+        $previewTheme = strtolower((string) ($_GET['_desktop_preview_theme'] ?? ''));
+        $this->rc->output->set_env('desktop_preview_dark', $previewTheme === 'dark');
 
         if (($this->rc->task ?? '') === 'mail' && in_array((string) ($this->rc->action ?? ''), ['show', 'preview', 'get'], true)) {
             $flags = array_map('strtolower', array_map('strval', (array) $this->rc->output->get_env('message_flags')));
@@ -904,6 +906,17 @@ class desktop_auth extends rcube_plugin
         }
 
         $this->captureAccountId();
+
+        // These env values are consumed by the layout template while it is
+        // parsed, which happens before the render_page hook.
+        $previewTheme = strtolower((string) ($_GET['_desktop_preview_theme'] ?? ''));
+        $this->rc->output->set_env('desktop_preview_dark', $previewTheme === 'dark');
+
+        $color = $this->rc->config->get('desktop_account_color');
+
+        if (is_string($color) && preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+            $this->rc->output->set_env('desktop_account_color', strtolower($color));
+        }
 
         // A desktop token means the session can be opened directly, without an
         // IMAP login handshake. Online this uses the real password; offline the
