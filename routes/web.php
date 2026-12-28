@@ -47,6 +47,8 @@ Route::get('/tabs/{key}', [ShellController::class, 'tab'])->where('key', '.+')->
 Route::delete('/tabs/{key}', [ShellController::class, 'closeTab'])->where('key', '.+')->name('desktop.tabs.close');
 Route::post('/tabs/{key}/close-others', [ShellController::class, 'closeOtherTabs'])->where('key', '.+')->name('desktop.tabs.close-others');
 Route::post('/tabs/{key}/window', [ShellController::class, 'openTabWindow'])->where('key', '.+')->name('desktop.tabs.window');
+Route::post('/tabs/{key}/pin', [ShellController::class, 'togglePin'])->where('key', '.+')->name('desktop.tabs.pin');
+Route::post('/tabs/pin', [ShellController::class, 'pinTabs'])->name('desktop.tabs.pin_many');
 Route::get('/accounts/{account}', [ShellController::class, 'account'])->name('desktop.account');
 Route::post('/accounts/{account}/mailbox-state', [ShellController::class, 'rememberMailbox'])->name('desktop.account.mailbox_state');
 Route::post('/accounts/{account}/unread', [ShellController::class, 'adjustUnread'])->name('desktop.account.unread');

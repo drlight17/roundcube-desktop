@@ -972,6 +972,46 @@
         .message-dragging,
         .message-dragging * { cursor: grabbing !important; }
 
+        .tab.pinned {
+            flex: 0 0 84px;
+            min-width: 72px;
+            max-width: 84px;
+            padding: 7px 16px 7px 8px;
+            position: relative;
+        }
+
+        .tab.pinned .tab-title {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .tab.pinned .tab-close,
+        .tab.pinned .tab-badge,
+        .tab.pinned .tab-spam-badge,
+        .tab.pinned .tab-flag-badge {
+            display: none !important;
+        }
+
+        .tab-pin-badge {
+            position: absolute;
+            top: 2px;
+            right: 3px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 10px;
+            height: 10px;
+            color: var(--accent, #3b82f6);
+            opacity: .9;
+            pointer-events: none;
+        }
+
+        .tab-pin-badge svg {
+            width: 9px;
+            height: 9px;
+            display: block;
+        }
+
         .tab-title {
             flex: 1;
             min-width: 0;

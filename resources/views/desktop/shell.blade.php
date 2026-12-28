@@ -42,7 +42,7 @@
                     <div class="tabbar-tabs" id="tabbar-tabs">
                         @foreach ($tabs as $tab)
                             <a
-                                class="tab @if (($activeTabKey ?? '') === $tab['key']) active @endif @if (request()->boolean('new') && ($activeTabKey ?? '') === $tab['key']) tab-enter @endif"
+                                class="tab @if (($activeTabKey ?? '') === $tab['key']) active @endif @if (! empty($tab['pinned'])) pinned @endif @if (request()->boolean('new') && ($activeTabKey ?? '') === $tab['key']) tab-enter @endif"
                                 href="{{ $tab['url'] }}"
                                 data-tab-key="{{ $tab['key'] }}"
                                 draggable="true"
@@ -57,6 +57,9 @@
                                 @endif
                                 @if (! empty($tab['spam']))
                                     <span class="tab-badge tab-spam-badge" title="{{ __('app.tabs.spam') }}" aria-label="{{ __('app.tabs.spam') }}">{{ __('app.tabs.spam_badge') }}</span>
+                                @endif
+                                @if (! empty($tab['pinned']))
+                                    <span class="tab-pin-badge" title="{{ __('app.tabs.pinned') }}" aria-label="{{ __('app.tabs.pinned') }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M16 9V7l-4-4V1H4v2L0 7v2h7v5l1 1 1-1V9h7z"/></svg></span>
                                 @endif
                                 <span class="tab-title">{{ $tab['title'] }}</span>
                                 <button type="button" class="tab-close" data-tab-close="{{ $tab['key'] }}" aria-label="{{ __('app.tabs.close') }}">×</button>
@@ -190,6 +193,11 @@
                 flagged: @json(__('app.tabs.flagged')),
                 spam: @json(__('app.tabs.spam')),
                 spamBadge: @json(__('app.tabs.spam_badge')),
+                pinned: @json(__('app.tabs.pinned')),
+                pin: @json(__('app.tabs.pin')),
+                unpin: @json(__('app.tabs.unpin')),
+                pinMany: @json(__('app.tabs.pin_many')),
+                unpinMany: @json(__('app.tabs.unpin_many')),
             };
             const tabPreviewsEnabled = @json($tabPreviewsEnabled ?? true);
             let closedTabs = @json($closedTabs ?? []);
@@ -1477,8 +1485,10 @@
                 }
 
                 const dragged = new Set(draggedKeys);
+                const draggedElement = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(draggedKey || draggedKeys[0] || '')}"]`);
+                const pinnedGroup = !!draggedElement?.classList.contains('pinned');
                 const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
-                    .filter((item) => !dragged.has(item.dataset.tabKey));
+                    .filter((item) => !dragged.has(item.dataset.tabKey) && item.classList.contains('pinned') === pinnedGroup);
                 const stripRect = tabbarTabs.getBoundingClientRect();
                 const contentX = pointX - stripRect.left + tabbarTabs.scrollLeft;
                 const offsetBase = tabbarTabs.offsetLeft;
@@ -1509,6 +1519,8 @@
                 animateTabStripReorder(() => {
                     if (reference) {
                         reference.insertAdjacentElement(after ? 'afterend' : 'beforebegin', tabDragPreview);
+                    } else if (pinnedGroup) {
+                        tabbarTabs.insertBefore(tabDragPreview, tabbarTabs.firstChild);
                     } else {
                         tabbarTabs.appendChild(tabDragPreview);
                     }
@@ -1619,11 +1631,14 @@
                     let reference = null;
                     let after = false;
 
+                    const draggedElement = tabbarTabs.querySelector(`[data-tab-key="${CSS.escape(draggedKey || draggedKeys[0] || '')}"]`);
+                    const pinnedGroup = !!draggedElement?.classList.contains('pinned');
+
                     if (tabDragPreview?.parentNode === tabbarTabs) {
                         reference = tabDragPreview;
                     } else {
                         const tabs = Array.from(tabbarTabs.querySelectorAll('[data-tab-key]'))
-                            .filter((item) => !dragged.has(item.dataset.tabKey));
+                            .filter((item) => !dragged.has(item.dataset.tabKey) && item.classList.contains('pinned') === pinnedGroup);
                         const stripRect = tabbarTabs.getBoundingClientRect();
                         const contentX = event.clientX - stripRect.left + tabbarTabs.scrollLeft;
                         const offsetBase = tabbarTabs.offsetLeft;
@@ -1648,6 +1663,8 @@
 
                         if (reference) {
                             tabbarTabs.insertBefore(fragment, after ? reference.nextSibling : reference);
+                        } else if (pinnedGroup) {
+                            tabbarTabs.insertBefore(fragment, tabbarTabs.firstChild);
                         } else {
                             tabbarTabs.appendChild(fragment);
                         }
@@ -1786,6 +1803,27 @@
 
             const tabTooltip = (tab) => [tab?.title, tab?.subtitle, tab?.folder].filter((part) => part !== null && part !== undefined && String(part) !== '').join(' — ');
 
+            const tabPinSvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M16 9V7l-4-4V1H4v2L0 7v2h7v5l1 1 1-1V9h7z"/></svg>';
+
+            const syncTabPinned = (link, tab) => {
+                const pinned = !!tab?.pinned;
+                link.classList.toggle('pinned', pinned);
+                let badge = link.querySelector('.tab-pin-badge');
+
+                if (pinned) {
+                    if (!badge) {
+                        badge = document.createElement('span');
+                        badge.className = 'tab-pin-badge';
+                        badge.title = tabLabels.pinned;
+                        badge.setAttribute('aria-label', tabLabels.pinned);
+                        badge.innerHTML = tabPinSvg;
+                        link.appendChild(badge);
+                    }
+                } else if (badge) {
+                    badge.remove();
+                }
+            };
+
             const syncTabBadges = (link, tab) => {
                 link.querySelectorAll('.tab-badge').forEach((badge) => badge.remove());
 
@@ -1852,6 +1890,7 @@
                 close.textContent = '×';
                 link.appendChild(close);
                 syncTabBadges(link, tab);
+                syncTabPinned(link, tab);
 
                 if (animate) {
                     link.classList.add('tab-enter');
@@ -2345,6 +2384,35 @@
                 }
             };
 
+            const togglePinned = async (keys, pinned) => {
+                const targets = Array.isArray(keys) ? keys.filter(Boolean) : [keys].filter(Boolean);
+
+                if (targets.length === 0) {
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/tabs/pin', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ keys: targets, pinned }),
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const data = await response.json();
+                    replaceTabs(data.tabs || [], tabbar?.dataset.active || '');
+                } catch (error) {
+                    // Ignore transient failures.
+                }
+            };
+
             const closeTabMenu = () => {
                 tabMenu?.remove();
                 tabMenu = null;
@@ -2379,6 +2447,15 @@
                 // acts on the whole selection and uses its plural label; otherwise
                 // offer an explicit action for the marked tabs.
                 if (multipleSelected && !(key && markedTabs.has(key))) {
+                    const selectedAllPinned = selectedKeys.length > 0 && selectedKeys.every((target) => {
+                        return tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(target)}"]`)?.classList.contains('pinned');
+                    });
+                    addAction(
+                        selectedAllPinned
+                            ? `${tabLabels.unpinMany} (${selectedKeys.length})`
+                            : `${tabLabels.pinMany} (${selectedKeys.length})`,
+                        () => togglePinned(selectedKeys, !selectedAllPinned),
+                    );
                     addAction(`${tabLabels.closeSelected} (${selectedKeys.length})`, () => closeTabs(selectedKeys));
                 }
 
@@ -2390,6 +2467,15 @@
                     if (messageInfo) {
                         addAction(tabLabels.goToEmail, () => showMailboxEmail(messageInfo.accountId, messageInfo.mailbox, messageInfo.uid));
                     }
+
+                    const pinTargets = targetsFor(key);
+                    const allPinned = pinTargets.length > 0 && pinTargets.every((target) => {
+                        return tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(target)}"]`)?.classList.contains('pinned');
+                    });
+                    const pinLabel = pinTargets.length > 1
+                        ? (allPinned ? `${tabLabels.unpinMany} (${pinTargets.length})` : `${tabLabels.pinMany} (${pinTargets.length})`)
+                        : (allPinned ? tabLabels.unpin : tabLabels.pin);
+                    addAction(pinLabel, () => togglePinned(pinTargets, !allPinned));
 
                     addAction(multiple ? tabLabels.closeMany : tabLabels.close, () => (multiple ? closeTabs(targets) : closeTab(key)));
                     addAction(tabLabels.openWindow, () => targets.forEach((target) => openTabWindow(target)));
@@ -2734,6 +2820,7 @@
                 }
 
                 syncTabBadges(link, tab);
+                syncTabPinned(link, tab);
             };
 
             const refreshActiveTab = async (data) => {

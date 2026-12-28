@@ -539,6 +539,40 @@ class ShellController extends Controller
         ]);
     }
 
+    public function togglePin(Request $request, string $key)
+    {
+        $tab = WindowTab::query()->where('key', $key)->firstOrFail();
+        $data = $request->validate([
+            'pinned' => ['required', 'boolean'],
+        ]);
+
+        $this->tabs->setPinned($tab, (bool) $data['pinned']);
+
+        return response()->json([
+            'tab' => $this->tabPayload($tab->fresh()),
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+        ]);
+    }
+
+    public function pinTabs(Request $request)
+    {
+        $data = $request->validate([
+            'keys' => ['required', 'array', 'min:1'],
+            'keys.*' => ['string', 'max:190'],
+            'pinned' => ['required', 'boolean'],
+        ]);
+
+        $pinned = (bool) $data['pinned'];
+        $keys = array_values(array_unique(array_map('strval', $data['keys'])));
+
+        WindowTab::query()->whereIn('key', $keys)->get()
+            ->each(fn (WindowTab $tab) => $this->tabs->setPinned($tab, $pinned));
+
+        return response()->json([
+            'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+        ]);
+    }
+
     public function reorderTabs(Request $request)
     {
         $data = $request->validate([
@@ -1319,6 +1353,7 @@ class ShellController extends Controller
             'folder' => (string) ($tab->params['mailbox'] ?? ''),
             'flagged' => !empty($tab->params['flagged']),
             'spam' => !empty($tab->params['spam']),
+            'pinned' => !empty($tab->params['pinned']),
             'account_id' => (int) $tab->account_id,
             'url' => route('desktop.tab', ['key' => $tab->key]),
             'color' => $account ? app(\App\Services\Desktop\AccountColor::class)->display($account) : null,

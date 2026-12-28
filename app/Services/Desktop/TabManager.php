@@ -123,7 +123,30 @@ class TabManager
      */
     public function all(): Collection
     {
-        return WindowTab::query()->orderBy('sort_order')->orderBy('id')->get();
+        return WindowTab::query()->orderBy('sort_order')->orderBy('id')->get()
+            ->sort(function (WindowTab $a, WindowTab $b) {
+                $aPinned = !empty($a->params['pinned']) ? 0 : 1;
+                $bPinned = !empty($b->params['pinned']) ? 0 : 1;
+
+                return [$aPinned, (int) $a->sort_order, (int) $a->id]
+                    <=> [$bPinned, (int) $b->sort_order, (int) $b->id];
+            })
+            ->values();
+    }
+
+    public function setPinned(WindowTab $tab, bool $pinned): WindowTab
+    {
+        $params = (array) $tab->params;
+
+        if ($pinned) {
+            $params['pinned'] = true;
+        } else {
+            unset($params['pinned']);
+        }
+
+        $tab->forceFill(['params' => $params])->save();
+
+        return $tab;
     }
 
     /**
