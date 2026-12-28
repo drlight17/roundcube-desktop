@@ -10,13 +10,37 @@ import { enable } from '@electron/remote/main/index.js';
 
 const router = express.Router();
 
+function applyDockBadge(): void {
+    if (process.platform !== 'darwin' || !app.dock) {
+        return;
+    }
+
+    const count = Number((state as any).badgeCount) || 0;
+
+    try {
+        app.setBadgeCount(count);
+    } catch (error) {
+        // Badge unavailable.
+    }
+
+    try {
+        app.dock.setBadge(count > 0 ? String(count) : '');
+    } catch (error) {
+        // Dock badge unavailable.
+    }
+}
+
 function setMainDockVisible(visible: boolean, id: string): void {
     if (process.platform !== 'darwin' || id !== 'main' || !app.dock) {
         return;
     }
 
     if (visible) {
-        app.dock.show().catch(() => {});
+        app.dock.show()
+            .then(() => {
+                applyDockBadge();
+            })
+            .catch(() => {});
     } else {
         app.dock.hide();
     }
@@ -417,11 +441,23 @@ router.post('/open', (req, res) => {
         });
     });
 
+    let minimizing = false;
+
     window.on('minimize', () => {
+        minimizing = true;
+
         notifyLaravel('events', {
             event: 'Native\\Desktop\\Events\\Windows\\WindowMinimized',
             payload: [id],
         });
+    });
+
+    window.on('restore', () => {
+        minimizing = false;
+
+        if (id === 'main' && !(state as any).startHidden) {
+            setMainDockVisible(true, id);
+        }
     });
 
     window.on('maximize', () => {
@@ -507,6 +543,10 @@ router.post('/open', (req, res) => {
 
     // @ts-ignore
     window.on('hide', () => {
+        if (id === 'main' && (minimizing || window.isMinimized())) {
+            return;
+        }
+
         if (id === 'main') {
             setMainDockVisible(false, id);
         }

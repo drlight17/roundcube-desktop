@@ -115,9 +115,9 @@ class TrayManager
     protected function applyBadge(bool $showTray, int $unread): void
     {
         try {
-            // Keep Linux taskbar (Unity LauncherEntry) / macOS dock / Windows
-            // taskbar badge in sync with the tray icon counter.
-            App::badgeCount($showTray ? max(0, $unread) : 0);
+            // Keep Linux taskbar / macOS dock / Windows taskbar badge synced
+            // with the total unread counter independently of tray-label prefs.
+            App::badgeCount(max(0, $unread));
         } catch (Throwable) {
             // Badge counts are not available on every platform.
         }

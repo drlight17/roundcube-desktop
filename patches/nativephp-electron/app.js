@@ -18,12 +18,24 @@ if (process.platform === 'win32') {
     app.setAppUserModelId('com.roundcube.desktop');
 }
 
-function clearTaskbarBadge() {
+function applyTaskbarBadge(count) {
+    const value = Number(count) || 0;
+    state.badgeCount = value;
     try {
-        app.setBadgeCount(0);
+        app.setBadgeCount(value);
     }
     catch (error) {
     }
+    if (process.platform === 'darwin' && app.dock) {
+        try {
+            app.dock.setBadge(value > 0 ? String(value) : '');
+        }
+        catch (error) {
+        }
+    }
+}
+function clearTaskbarBadge() {
+    applyTaskbarBadge(0);
 }
 app.on('before-quit', () => {
     state.quitting = true;
@@ -108,6 +120,31 @@ else {
     });
 }
 
+// Clicking the pinned Dock icon on macOS must reveal the running main window
+// even when it was hidden to the tray or started hidden.
+app.on('activate', () => {
+    const stateWindows = state.windows || {};
+    const mainWindow = stateWindows.main && !stateWindows.main.isDestroyed()
+        ? stateWindows.main
+        : BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) || null;
+    if (!mainWindow) {
+        return;
+    }
+    state.startHidden = false;
+    if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+    try {
+        if (process.platform === 'darwin') {
+            app.dock?.show();
+        }
+        app.focus({ steal: true });
+    }
+    catch (error) {
+    }
+});
 // The application menu is removed, so register the platform quit shortcuts on
 // every window instead: Cmd+Q on macOS and Alt+X on Windows and Linux.
 const isMac = process.platform === 'darwin';
@@ -309,7 +346,7 @@ router.get('/version', (req, res) => {
     });
 });
 router.post('/badge-count', (req, res) => {
-    app.setBadgeCount(req.body.count);
+    applyTaskbarBadge(Number(req.body.count) || 0);
     res.sendStatus(200);
 });
 router.get('/badge-count', (req, res) => {

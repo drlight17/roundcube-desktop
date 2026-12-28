@@ -75,7 +75,21 @@ router.post('/create', (req, res) => {
     res.sendStatus(200);
     let shouldSendCreatedEvent = true;
     if (state.activeMenuBar) {
-        state.activeMenuBar.tray.destroy();
+        try {
+            state.activeMenuBar.tray.destroy();
+        }
+        catch (error) {
+        }
+        state.activeMenuBar = null;
+        shouldSendCreatedEvent = false;
+    }
+    if (state.tray) {
+        try {
+            state.tray.destroy();
+        }
+        catch (error) {
+        }
+        state.tray = null;
         shouldSendCreatedEvent = false;
     }
     const { width, height, minWidth, minHeight, maxWidth, maxHeight, url, label, alwaysOnTop, vibrancy, backgroundColor, transparency, icon, showDockIcon, onlyShowContextMenu, windowPosition, showOnAllWorkspaces, contextMenu, tooltip, resizable, webPreferences, } = req.body;

@@ -101,7 +101,24 @@ router.post('/create', (req, res) => {
     let shouldSendCreatedEvent = true;
 
     if (state.activeMenuBar) {
-        state.activeMenuBar.tray.destroy();
+        try {
+            state.activeMenuBar.tray.destroy();
+        } catch (error) {
+            // Tray may already be destroyed.
+        }
+
+        (state as any).activeMenuBar = null;
+        shouldSendCreatedEvent = false;
+    }
+
+    if (state.tray) {
+        try {
+            state.tray.destroy();
+        } catch (error) {
+            // Tray may already be destroyed.
+        }
+
+        (state as any).tray = null;
         shouldSendCreatedEvent = false;
     }
 

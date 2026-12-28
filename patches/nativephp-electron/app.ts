@@ -11,12 +11,28 @@ if (process.platform === 'win32') {
 }
 
 
-function clearTaskbarBadge() {
+function applyTaskbarBadge(count: number) {
+    const value = Number(count) || 0;
+
+    (state as any).badgeCount = value;
+
     try {
-        app.setBadgeCount(0);
+        app.setBadgeCount(value);
     } catch (error) {
         // Platform without taskbar badge support.
     }
+
+    if (process.platform === 'darwin' && app.dock) {
+        try {
+            app.dock.setBadge(value > 0 ? String(value) : '');
+        } catch (error) {
+            // Dock badge unavailable.
+        }
+    }
+}
+
+function clearTaskbarBadge() {
+    applyTaskbarBadge(0);
 }
 
 // Clear the Unity LauncherEntry / taskbar badge on exit so KDE does not keep a
@@ -119,6 +135,38 @@ if (!gotSingleInstanceLock) {
         }
     });
 }
+
+// Clicking the pinned Dock icon on macOS must reveal the running main window
+// even when it was hidden to the tray or started hidden.
+app.on('activate', () => {
+    const stateWindows = (state as any).windows || {};
+    const mainWindow = stateWindows.main && !stateWindows.main.isDestroyed()
+        ? stateWindows.main
+        : BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) || null;
+
+    if (!mainWindow) {
+        return;
+    }
+
+    (state as any).startHidden = false;
+
+    if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+    }
+
+    mainWindow.show();
+    mainWindow.focus();
+
+    try {
+        if (process.platform === 'darwin') {
+            app.dock?.show();
+        }
+
+        app.focus({ steal: true });
+    } catch (error) {
+        // app.focus() options are platform specific.
+    }
+});
 
 // The application menu is removed, so register the platform quit shortcuts on
 // every window instead: Cmd+Q on macOS and Alt+X on Windows and Linux.
@@ -370,7 +418,7 @@ router.get('/version', (req, res) => {
 });
 
 router.post('/badge-count', (req, res) => {
-    app.setBadgeCount(req.body.count);
+    applyTaskbarBadge(Number(req.body.count) || 0);
     res.sendStatus(200);
 });
 
