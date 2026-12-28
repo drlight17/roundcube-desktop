@@ -83,7 +83,10 @@ if (relaunchParent !== null) {
     }
 }
 
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
+const cliImportRequested = process.argv.slice(1).some((arg) =>
+    arg === '-i' || arg === '--import' || arg.startsWith('--import='),
+);
+const gotSingleInstanceLock = cliImportRequested ? true : app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
     app.exit(0);

@@ -19,12 +19,14 @@ $sources = [
     'php.js' => $base . '/patches/nativephp-electron/php.js',
     'alert.ts' => $base . '/patches/nativephp-electron/alert.ts',
     'alert.js' => $base . '/patches/nativephp-electron/alert.js',
+    'main-index.js' => $base . '/patches/nativephp-electron/main-index.js',
 ];
 $targets = [
     'menuBar.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/menuBar.ts',
     'menuBar.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/menuBar.js',
     'window.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/window.ts',
     'window.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/window.js',
+    'main-index.js' => $base . '/vendor/nativephp/desktop/resources/electron/src/main/index.js',
     'app.ts' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/src/server/api/app.ts',
     'app.js' => $base . '/vendor/nativephp/desktop/resources/electron/electron-plugin/dist/server/api/app.js',
     'electron-builder.mjs' => $base . '/vendor/nativephp/desktop/resources/electron/electron-builder.mjs',
