@@ -34,6 +34,18 @@ itself is bundled exactly as published by the Roundcube project.
   preview; clicking a notification opens the message in Roundcube.
 - Background IMAP polling and unread count synchronization.
 
+## Interface screenshots
+
+![Roundcube Desktop interface](screenshot1.png)
+
+![Roundcube Desktop interface](screenshot2.png)
+
+![Roundcube Desktop interface](screenshot3.png)
+
+![Roundcube Desktop interface](screenshot4.png)
+
+![Roundcube Desktop interface](screenshot5.png)
+
 ## Architecture
 
 ```text
