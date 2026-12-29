@@ -309,7 +309,16 @@ class rc_avatar extends rcube_plugin
             return $args;
         }
 
-        $photo = $email !== '' ? $this->resolvePhoto($email) : null;
+        $photo = null;
+
+        if ($email !== '') {
+            try {
+                $photo = $this->resolvePhoto($email);
+            } catch (\Throwable $e) {
+                // Fetch errors must fall through to the generated fallback.
+                $photo = null;
+            }
+        }
 
         if ($photo !== null) {
             if (!empty($args['attrib'])) {
@@ -321,7 +330,24 @@ class rc_avatar extends rcube_plugin
             return $args;
         }
 
-        if (!$this->letters || !function_exists('imagecreatetruecolor')) {
+        $needsFallback = $this->letters || !empty($_GET['_error']);
+
+        if (!$needsFallback) {
+            return $args;
+        }
+
+        if (!function_exists('imagecreatetruecolor')) {
+            if (!empty($_GET['_error'])) {
+                // A transparent 1x1 PNG avoids a broken-image icon when GD is unavailable.
+                $blank = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+
+                if (!empty($args['attrib'])) {
+                    $args['url'] = 'data:image/png;base64,' . base64_encode($blank);
+                } else {
+                    $args['data'] = $blank;
+                }
+            }
+
             return $args;
         }
 
