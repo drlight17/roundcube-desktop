@@ -228,6 +228,7 @@ return [
         'account_enabled' => 'Account enabled.',
         'account_disabled' => 'Account disabled.',
         'account_removed' => 'Account removed.',
+        'account_password_missing' => 'The saved password for :account is missing from the system keychain. Enter it again to continue.',
         'save_failed' => 'Could not save changes.',
         'settings_saved' => 'Settings saved.',
         'orphans_cleaned' => 'Orphan account data cleaned: :directories directories, :files files, :settings settings entries, :rows rows removed.',
@@ -262,6 +263,7 @@ return [
         'label_subject' => 'subject',
         'label_from' => 'mail from',
         'label_to' => 'mail to',
+        'account_auth_failed_body' => 'IMAP authentication failed for :account. The account was disabled; update its password in settings.',
     ],
 
     'unread_places' => [
@@ -556,6 +558,8 @@ return [
 
     'error' => [
         'title' => 'Roundcube could not start',
+        'password_missing' => 'The saved password for :account is missing from the system keychain. Open the account settings and enter it again.',
+        'imap_auth_failed' => 'IMAP authentication failed for :account. Enter the current password or update the account settings to continue.',
         'intro' => 'The desktop shell could not launch the official Roundcube instance for',
         'help' => 'Roundcube 1.7.7 ships read-only inside the application. Make sure the app resources are readable and that the app data directory is writable, then try again.',
         'try_again' => 'Try again',

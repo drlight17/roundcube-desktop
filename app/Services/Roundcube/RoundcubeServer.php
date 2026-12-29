@@ -2,6 +2,7 @@
 
 namespace App\Services\Roundcube;
 
+use App\Exceptions\MissingAccountPasswordException;
 use App\Models\Account;
 use App\Services\Desktop\CredentialStore;
 use App\Services\Roundcube\RoundcubeAccountData;
@@ -28,6 +29,7 @@ class RoundcubeServer
         $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
         return $lock->block(20, function () use ($account) {
+            $this->assertCredentials($account);
             $core = $this->installer->ensureInstalled();
             $this->config->write($account);
             $this->database->ensure($account);
@@ -72,6 +74,7 @@ class RoundcubeServer
         $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
         return $lock->block(20, function () use ($account, $id) {
+            $this->assertCredentials($account);
             $core = $this->installer->ensureInstalled();
             $this->config->write($account);
             $this->database->ensure($account);
@@ -190,11 +193,18 @@ class RoundcubeServer
         ];
 
         $credentials = app(CredentialStore::class);
+        $imapPassword = $credentials->get($account, 'imap');
+
+        if (!is_string($imapPassword) || $imapPassword === '') {
+            throw new MissingAccountPasswordException($account);
+        }
+
+        $smtpPassword = $credentials->get($account, 'smtp');
 
         $environment = [
             'ROUNDCUBE_CONFIG_DIR' => $configDir,
-            'DESKTOP_IMAP_PASSWORD' => (string) ($credentials->get($account, 'imap') ?? ''),
-            'DESKTOP_SMTP_PASSWORD' => (string) ($credentials->get($account, 'smtp') ?? ''),
+            'DESKTOP_IMAP_PASSWORD' => $imapPassword,
+            'DESKTOP_SMTP_PASSWORD' => is_string($smtpPassword) ? $smtpPassword : '',
         ];
 
         if (PHP_OS_FAMILY !== 'Windows') {
@@ -371,6 +381,15 @@ class RoundcubeServer
     protected function pidCacheKey(Account $account): string
     {
         return 'roundcube.pid.' . $account->getKey();
+    }
+
+    protected function assertCredentials(Account $account): void
+    {
+        $password = app(CredentialStore::class)->get($account, 'imap');
+
+        if (!is_string($password) || $password === '') {
+            throw new MissingAccountPasswordException($account);
+        }
     }
 
     protected function isNative(): bool

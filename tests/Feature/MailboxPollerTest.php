@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Account;
 use App\Models\SeenMessage;
+use App\Services\Desktop\AppNotifications;
 use App\Services\Desktop\TrayManager;
 use App\Services\Imap\ImapAccountClient;
 use App\Services\Mail\MailboxPoller;
@@ -93,6 +94,31 @@ class MailboxPollerTest extends TestCase
 
         $this->assertSame('Connection refused', $result['error']);
         $this->assertSame('Connection refused', $account->fresh()->last_poll_error);
+    }
+
+    public function test_imap_auth_failure_disables_the_account_and_notifies(): void
+    {
+        $account = $this->account();
+
+        $imap = Mockery::mock(ImapAccountClient::class);
+        $imap->shouldReceive('fetch')->once()->andThrow(new \RuntimeException('NO [AUTHENTICATIONFAILED] Authentication failed.'));
+
+        $notifier = Mockery::mock(MailNotifier::class);
+        $notifier->shouldNotReceive('notify');
+
+        $tray = Mockery::mock(TrayManager::class);
+        $tray->shouldReceive('refreshFromAccounts')->once();
+
+        $poller = new MailboxPoller($imap, $notifier, $tray);
+        $poller->poll($account, true);
+
+        $fresh = $account->fresh();
+        $this->assertFalse((bool) $fresh->is_active);
+        $this->assertTrue($fresh->imapAuthFailed());
+
+        $pending = AppNotifications::pull();
+        $this->assertCount(1, $pending);
+        $this->assertStringContainsString($account->name, $pending[0]['message']);
     }
 
     public function test_a_failed_fetch_keeps_new_messages_unseen_so_they_retry(): void

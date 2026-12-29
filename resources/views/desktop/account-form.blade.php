@@ -37,6 +37,7 @@
 
                 <input type="hidden" id="account-id" name="account_id" value="{{ $isEdit ? $account->getKey() : '' }}">
                 <input type="hidden" name="return" value="{{ request('return', 'mail') }}">
+                <input type="hidden" name="enable_after_save" value="{{ request('enable') ? '1' : '0' }}">
 
                 <section class="step active">
                     <div class="grid two">

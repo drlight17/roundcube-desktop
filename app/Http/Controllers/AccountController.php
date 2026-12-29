@@ -53,8 +53,16 @@ class AccountController extends Controller
             ->with('status', __('app.flash.account_added'));
     }
 
-    public function edit(Account $account)
+    public function edit(Request $request, Account $account)
     {
+        $reason = (string) $request->query('reason', '');
+
+        if ($reason === 'imap_auth') {
+            session()->flash('roundcube_warning', __('app.error.imap_auth_failed', ['account' => $account->name]));
+        } elseif ($reason === 'password_missing') {
+            session()->flash('roundcube_warning', __('app.error.password_missing', ['account' => $account->name]));
+        }
+
         return view('desktop.account-form', [
             'account' => $account,
             'action' => route('desktop.accounts.update', ['account' => $account]),
@@ -63,11 +71,13 @@ class AccountController extends Controller
         ]);
     }
 
-    public function update(Request $request, Account $account, RoundcubeServer $server)
+    public function update(Request $request, Account $account, RoundcubeServer $server, ImapAccountClient $imap)
     {
         $data = $this->validated($request, $account, false);
         $imapPassword = $data['imap_password'] ?? null;
         $smtpPassword = $data['smtp_password'] ?? null;
+        $enableAfterSave = $request->boolean('enable_after_save');
+        $returnTarget = $request->input('return') === 'settings' ? 'settings' : 'mail';
 
         unset($data['imap_password'], $data['smtp_password']);
 
@@ -75,9 +85,36 @@ class AccountController extends Controller
 
         $this->storePasswords($account, $imapPassword, $smtpPassword);
 
-        // Password change: drop the old check error and refresh status right away.
-        if ((is_string($imapPassword) && $imapPassword !== '') || (is_string($smtpPassword) && $smtpPassword !== '')) {
+        $credentialChanged = (is_string($imapPassword) && $imapPassword !== '')
+            || (is_string($smtpPassword) && $smtpPassword !== '');
+        $imapChanged = $account->wasChanged([
+            'imap_host', 'imap_port', 'imap_encryption', 'imap_username', 'imap_verify_tls',
+        ]);
+
+        // Credential/settings change: drop the old check error so the next poll
+        // validates the new setup instead of reusing a stale IMAP auth failure.
+        if ($credentialChanged || $imapChanged) {
             $account->forceFill(['last_poll_error' => null])->save();
+        }
+
+        if ($enableAfterSave) {
+            if ($account->imapAuthFailed() && !$this->imapAuthWorks($account, $imap)) {
+                $message = __('app.error.imap_auth_failed', ['account' => $account->name]);
+                $redirect = route('desktop.accounts.edit', [
+                    'account' => $account,
+                    'return' => $returnTarget,
+                    'reason' => 'imap_auth',
+                    'enable' => 1,
+                ]);
+
+                if ($request->expectsJson()) {
+                    return response()->json(['ok' => false, 'message' => $message, 'redirect' => $redirect], 422);
+                }
+
+                return redirect($redirect)->with('roundcube_warning', $message);
+            }
+
+            $account->forceFill(['is_active' => true, 'last_poll_error' => null])->save();
         }
 
         // Restart so new credentials and server settings are used immediately.
@@ -106,10 +143,36 @@ class AccountController extends Controller
      * Enable or disable an account. Disabled accounts are skipped by all
      * background workers and cannot be selected from the account switcher.
      */
-    public function toggleActive(Request $request, Account $account, RoundcubeServer $server)
+    public function toggleActive(Request $request, Account $account, RoundcubeServer $server, ImapAccountClient $imap)
     {
         $active = $request->boolean('is_active');
-        $account->forceFill(['is_active' => $active])->save();
+
+        if ($active && $account->imapAuthFailed()) {
+            if (!$this->imapAuthWorks($account, $imap)) {
+                $message = __('app.error.imap_auth_failed', ['account' => $account->name]);
+                $redirect = route('desktop.accounts.edit', [
+                    'account' => $account,
+                    'return' => 'settings',
+                    'reason' => 'imap_auth',
+                    'enable' => 1,
+                ]);
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'ok' => false,
+                        'active' => false,
+                        'message' => $message,
+                        'redirect' => $redirect,
+                    ], 422);
+                }
+
+                return redirect($redirect)->with('roundcube_warning', $message);
+            }
+
+            $account->forceFill(['is_active' => true, 'last_poll_error' => null])->save();
+        } else {
+            $account->forceFill(['is_active' => $active])->save();
+        }
 
         if ($active) {
             try {
@@ -436,6 +499,30 @@ class AccountController extends Controller
             }
         } catch (\Throwable $e) {
             report($e);
+        }
+    }
+
+    protected function imapAuthWorks(Account $account, ImapAccountClient $imap): bool
+    {
+        $password = (string) (app(CredentialStore::class)->get($account, 'imap') ?? '');
+
+        if ($password === '') {
+            return false;
+        }
+
+        try {
+            $imap->test([
+                'host' => $account->imap_host,
+                'port' => (int) $account->imap_port,
+                'encryption' => $account->imap_encryption,
+                'username' => $account->imap_username,
+                'password' => $password,
+                'verify_tls' => (bool) $account->imap_verify_tls,
+            ]);
+
+            return true;
+        } catch (Throwable) {
+            return false;
         }
     }
 

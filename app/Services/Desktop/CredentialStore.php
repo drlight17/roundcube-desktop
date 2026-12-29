@@ -91,30 +91,74 @@ class CredentialStore
 
     public const SERVICE = 'roundcube-desktop';
 
+    /**
+     * Keychain service scoped to this application's database so development
+     * and installed copies do not overwrite or orphan each other's entries.
+     */
+    public static function service(): string
+    {
+        $path = (string) config('database.connections.nativephp.database', '');
+
+        if ($path === '') {
+            $path = (string) config('nativephp-internal.database_path', '');
+        }
+
+        if ($path === '') {
+            $path = (string) config('database.connections.sqlite.database', '');
+        }
+
+        if ($path === '') {
+            $path = base_path();
+        }
+
+        return self::SERVICE . ':' . substr(hash('sha256', $path), 0, 12);
+    }
+
     public function get(Account $account, string $type): ?string
     {
         $column = $this->column($type);
         $key = $this->accountKey($account, $type);
+        $dbPassword = $this->decryptLocal($account, $column);
 
         if ($this->isNative()) {
-            try {
-                $response = app(Client::class)->get('app/keytar/get', [
-                    'service' => self::SERVICE,
-                    'account' => $key,
-                ]);
+            $password = $this->keytarGet(self::service(), $key);
 
-                if ($response->successful()) {
-                    $password = $response->json('password');
+            if ($password !== null) {
+                return $password;
+            }
 
-                    if (is_string($password) && $password !== '') {
-                        return $password;
-                    }
-                }
-            } catch (Throwable) {
-                // Fall back to the legacy encrypted local value.
+            // Upgrade from the old unscoped service. If the local encrypted
+            // value disagrees, the local database wins (another copy of the
+            // app may have written the old shared key).
+            $legacy = $this->keytarGet(self::SERVICE, $key);
+
+            if ($legacy !== null) {
+                $value = $dbPassword !== null && $dbPassword !== $legacy ? $dbPassword : $legacy;
+                $this->keytarSet(self::service(), $key, $value);
+
+                return $value;
             }
         }
 
+        return $dbPassword;
+    }
+
+    public function put(Account $account, string $type, string $password): bool
+    {
+        if ($this->isNative()) {
+            if ($this->keytarSet(self::service(), $this->accountKey($account, $type), $password)) {
+                return true;
+            }
+        }
+
+        $account->{$this->column($type)} = $password;
+        $account->save();
+
+        return false;
+    }
+
+    protected function decryptLocal(Account $account, string $column): ?string
+    {
         $raw = $account->getRawOriginal($column);
 
         if (!is_string($raw) || $raw === '') {
@@ -128,28 +172,49 @@ class CredentialStore
         }
     }
 
-    public function put(Account $account, string $type, string $password): bool
+    protected function keytarGet(string $service, string $key): ?string
     {
-        if ($this->isNative()) {
-            try {
-                $response = app(Client::class)->post('app/keytar/set', [
-                    'service' => self::SERVICE,
-                    'account' => $this->accountKey($account, $type),
-                    'password' => $password,
-                ]);
-
-                if ($response->successful()) {
-                    return true;
-                }
-            } catch (Throwable) {
-                // Fall back to the legacy encrypted local value.
-            }
+        if (!$this->isNative()) {
+            return null;
         }
 
-        $account->{$this->column($type)} = $password;
-        $account->save();
+        try {
+            $response = app(Client::class)->get('app/keytar/get', [
+                'service' => $service,
+                'account' => $key,
+            ]);
 
-        return false;
+            if ($response->successful()) {
+                $password = $response->json('password');
+
+                if (is_string($password) && $password !== '') {
+                    return $password;
+                }
+            }
+        } catch (Throwable) {
+            // Fall back to the legacy encrypted local value.
+        }
+
+        return null;
+    }
+
+    protected function keytarSet(string $service, string $key, string $password): bool
+    {
+        if (!$this->isNative()) {
+            return false;
+        }
+
+        try {
+            $response = app(Client::class)->post('app/keytar/set', [
+                'service' => $service,
+                'account' => $key,
+                'password' => $password,
+            ]);
+
+            return $response->successful();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     public function forget(Account $account, string $type): void
@@ -191,7 +256,7 @@ class CredentialStore
         }
 
         try {
-            $response = app(Client::class)->get('app/keytar/find', ['service' => self::SERVICE]);
+            $response = app(Client::class)->get('app/keytar/find', ['service' => self::service()]);
 
             if (!$response->successful()) {
                 return [];
@@ -222,7 +287,7 @@ class CredentialStore
 
         try {
             app(Client::class)->delete('app/keytar/delete', [
-                'service' => self::SERVICE,
+                'service' => self::service(),
                 'account' => $key,
             ]);
         } catch (Throwable) {

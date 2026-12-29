@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\MissingAccountPasswordException;
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
 use App\Models\Setting;
 use App\Models\WindowTab;
 use App\Services\Desktop\AppLocale;
+use App\Services\Desktop\AppNotifications;
 use App\Services\Desktop\AppTheme;
 use App\Services\Desktop\AvatarPriority;
 use App\Services\Desktop\AvatarProgress;
@@ -48,7 +50,25 @@ class ShellController extends Controller
         $account = $activeAccounts->firstWhere('id', (int) session('current_account_id')) ?? $activeAccounts->first();
 
         if (!$account) {
+            $preferred = $accounts->firstWhere('id', (int) session('current_account_id'));
+            $failed = $preferred && $preferred->imapAuthFailed()
+                ? $preferred
+                : $accounts->first(fn (Account $candidate) => $candidate->imapAuthFailed());
+
+            if ($failed) {
+                return redirect($this->imapAuthEditUrl($failed, 'mail', true))
+                    ->with('roundcube_warning', __('app.error.imap_auth_failed', ['account' => $failed->name]));
+            }
+
             return redirect()->route('desktop.settings');
+        }
+
+        if ($account->imapAuthFailed()) {
+            $healthy = $this->healthyAccountFor($account, $accounts);
+
+            if ($healthy) {
+                $account = $healthy;
+            }
         }
 
         session(['current_account_id' => $account->getKey()]);
@@ -59,11 +79,13 @@ class ShellController extends Controller
         if ($lastKey !== '') {
             $tab = WindowTab::query()->where('key', $lastKey)->first();
 
-            if ($tab && $tab->account && $tab->account->is_active) {
+            if ($tab && $tab->account && $tab->account->is_active && ! $tab->account->imapAuthFailed()) {
                 return redirect()->route('desktop.tab', ['key' => $tab->key]);
             }
 
-            Setting::set('last_tab_key', '');
+            if (!$tab || !$tab->account || !$tab->account->is_active) {
+                Setting::set('last_tab_key', '');
+            }
         }
 
         return $this->render($this->roundcube, $account, $accounts);
@@ -154,6 +176,10 @@ class ShellController extends Controller
 
     public function account(Request $request, Account $account)
     {
+        if ($account->imapAuthFailed()) {
+            return $this->imapAuthFailedResponse($request, $account);
+        }
+
         if (!$account->is_active) {
             if ($request->header('X-NativePHP-Partial')) {
                 return response()->json(['error' => __('app.flash.account_disabled')], 422);
@@ -168,11 +194,18 @@ class ShellController extends Controller
             $mailbox = $request->query('mailbox');
             $uid = (int) $request->query('uid', 0);
 
-            return response()->json([
-                'iframe_url' => is_string($mailbox) && $mailbox !== ''
+            try {
+                $url = is_string($mailbox) && $mailbox !== ''
                     ? $this->mailboxUrl($account, $mailbox, $uid > 0 ? $uid : null)
-                    : $this->mailboxUrl($account),
-            ]);
+                    : $this->mailboxUrl($account);
+            } catch (MissingAccountPasswordException $e) {
+                return response()->json([
+                    'error' => $e->getMessage(),
+                    'redirect' => route('desktop.accounts.edit', ['account' => $account, 'return' => 'mail', 'reason' => 'password_missing']),
+                ], 422);
+            }
+
+            return response()->json(['iframe_url' => $url]);
         }
 
         return $this->render($this->roundcube, $account, $this->accounts());
@@ -1038,6 +1071,7 @@ class ShellController extends Controller
 
         return response()->json([
             'total' => (int) $accounts->where('is_active', true)->where('exclude_from_unread', false)->sum('unread_count'),
+            'notifications' => AppNotifications::pull(),
             'scope' => $preferences->scope(),
             'locale' => app(AppLocale::class)->current(),
             'theme' => app(AppTheme::class)->preference(),
@@ -1057,7 +1091,10 @@ class ShellController extends Controller
             'ldap_progress' => $showLdapProgress ? app(LdapCacheProgress::class)->snapshot() : null,
             'imap_progress_enabled' => $showImapProgress = Setting::bool('show_imap_cache_progress', false),
             'imap_progress' => $showImapProgress ? app(ImapCacheProgress::class)->snapshot() : null,
-            'accounts' => $accounts->map(fn (Account $account) => [
+            'accounts' => $accounts->map(function (Account $account) use ($accounts, $icons, $imapCache) {
+                $healthy = $account->imapAuthFailed() ? $this->healthyAccountFor($account, $accounts) : null;
+
+                return [
                 'id' => $account->getKey(),
                 'name' => $account->name,
                 'active' => (bool) $account->is_active,
@@ -1069,7 +1106,15 @@ class ShellController extends Controller
                 'cache_size' => ($cacheSize = $imapCache->cacheSize($account)),
                 'cache_size_formatted' => \App\Services\Desktop\ImapCacheSync::formatBytes($cacheSize),
                 'last_poll_error' => $account->last_poll_error,
-            ])->values(),
+                'imap_auth_failed' => $account->imapAuthFailed(),
+                'edit_url' => $this->imapAuthEditUrl($account, 'mail', ! $account->is_active),
+                'auth_redirect_url' => $account->imapAuthFailed()
+                    ? ($healthy
+                        ? route('desktop.account', ['account' => $healthy])
+                        : $this->imapAuthEditUrl($account, 'mail', ! $account->is_active))
+                    : null,
+                ];
+            })->values(),
         ]);
     }
 
@@ -1304,8 +1349,22 @@ class ShellController extends Controller
 
     protected function render(RoundcubeManager $roundcube, Account $account, $accounts)
     {
+        if ($account->imapAuthFailed()) {
+            $healthy = $this->healthyAccountFor($account, $accounts);
+
+            if ($healthy) {
+                return redirect()->route('desktop.account', ['account' => $healthy]);
+            }
+
+            return $this->imapAuthFailedRedirect($account);
+        }
+
         try {
             $iframeUrl = $this->mailboxUrl($account);
+        } catch (MissingAccountPasswordException $e) {
+            return redirect()
+                ->route('desktop.accounts.edit', ['account' => $account, 'return' => 'mail', 'reason' => 'password_missing'])
+                ->with('roundcube_warning', $e->getMessage());
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }
@@ -1331,6 +1390,19 @@ class ShellController extends Controller
             'showAvatarProgress' => Setting::bool('show_avatar_progress', false),
             'avatarProgressPosition' => $this->avatarProgressPosition(),
             'tabPreviewsEnabled' => Setting::bool('tab_previews', true),
+            'accountInitialStates' => $accounts->mapWithKeys(function (Account $account) {
+                $params = ['account' => $account, 'return' => 'mail', 'reason' => 'imap_auth'];
+
+                if (! $account->is_active) {
+                    $params['enable'] = 1;
+                }
+
+                return [(string) $account->getKey() => [
+                    'unread' => (int) $account->unread_count,
+                    'authFailed' => $account->imapAuthFailed(),
+                    'editUrl' => route('desktop.accounts.edit', $params),
+                ]];
+            })->all(),
         ]);
     }
 
@@ -1338,12 +1410,26 @@ class ShellController extends Controller
     {
         $account = $tab->account;
 
+        if ($account->imapAuthFailed()) {
+            $healthy = $this->healthyAccountFor($account);
+
+            if ($healthy) {
+                return redirect()->route('desktop.account', ['account' => $healthy]);
+            }
+
+            return $this->imapAuthFailedRedirect($account);
+        }
+
         try {
             $iframeUrl = $this->withAppUrl($this->roundcube->messageUrl(
                 $account,
                 (int) ($tab->params['uid'] ?? 0),
                 (string) ($tab->params['mailbox'] ?? 'INBOX'),
             ));
+        } catch (MissingAccountPasswordException $e) {
+            return redirect()
+                ->route('desktop.accounts.edit', ['account' => $account, 'return' => 'mail', 'reason' => 'password_missing'])
+                ->with('roundcube_warning', $e->getMessage());
         } catch (Throwable $e) {
             return $this->errorView($account, $e);
         }
@@ -1387,6 +1473,48 @@ class ShellController extends Controller
 
         return $url . (str_contains($url, '?') ? '&' : '?')
             . '_desktop_app_url=' . rawurlencode($origin);
+    }
+
+    protected function healthyAccountFor(Account $failed, $accounts = null): ?Account
+    {
+        $accounts ??= $this->accounts();
+
+        return $accounts
+            ->where('is_active', true)
+            ->first(fn (Account $candidate) => (int) $candidate->getKey() !== (int) $failed->getKey() && ! $candidate->imapAuthFailed());
+    }
+
+    protected function imapAuthEditUrl(Account $account, string $return = 'mail', bool $enable = false): string
+    {
+        $params = [
+            'account' => $account,
+            'return' => $return,
+            'reason' => 'imap_auth',
+        ];
+
+        if ($enable) {
+            $params['enable'] = 1;
+        }
+
+        return route('desktop.accounts.edit', $params);
+    }
+
+    protected function imapAuthFailedResponse(Request $request, Account $account)
+    {
+        $url = $this->imapAuthEditUrl($account, 'mail', ! $account->is_active);
+        $message = __('app.error.imap_auth_failed', ['account' => $account->name]);
+
+        if ($request->header('X-NativePHP-Partial')) {
+            return response()->json(['error' => $message, 'redirect' => $url], 422);
+        }
+
+        return redirect($url)->with('roundcube_warning', $message);
+    }
+
+    protected function imapAuthFailedRedirect(Account $account)
+    {
+        return redirect($this->imapAuthEditUrl($account, 'mail', ! $account->is_active))
+            ->with('roundcube_warning', __('app.error.imap_auth_failed', ['account' => $account->name]));
     }
 
     protected function errorView(Account $account, Throwable $e)

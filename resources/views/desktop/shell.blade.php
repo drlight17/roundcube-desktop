@@ -168,9 +168,10 @@
             const batchStoreUrl = @json(route('desktop.tabs.store-batch', ['account' => $currentAccount]));
             const accountsUrl = @json(url('/accounts'));
             let currentAccountId = @json((string) $currentAccount->getKey());
+            let authRedirecting = false;
             const accountIconUrls = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => route('desktop.account.icon', ['account' => $a])]));
             const accountColors = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => app(\App\Services\Desktop\AccountColor::class)->display($a)]));
-            let accountState = @json($accounts->mapWithKeys(fn ($a) => [(string) $a->getKey() => ['unread' => (int) $a->unread_count]]));
+            let accountState = @json($accountInitialStates);
             const accountOfflineStates = new Map();
             const tabLabels = {
                 close: @json(__('app.tabs.close')),
@@ -965,6 +966,14 @@
                         if (link.classList.contains('disabled') || link.getAttribute('aria-disabled') === 'true') {
                             event.preventDefault();
 
+                            const id = new URL(link.href, window.location.href).pathname.split('/').pop();
+                            const state = accountState[id];
+
+                            if (state?.authFailed && state?.editUrl) {
+                                closeAccountsMenu();
+                                window.location.href = state.editUrl;
+                            }
+
                             return;
                         }
 
@@ -1030,6 +1039,14 @@
                 });
             };
 
+            const showPendingNotifications = (items) => {
+                (items || []).forEach((item) => {
+                    if (item?.message) {
+                        window.AppNotify?.(item.message, item.type || 'warning');
+                    }
+                });
+            };
+
             const updateAccountSwitcher = (accounts, display) => {
                 bindAccountSwitcher();
 
@@ -1046,7 +1063,12 @@
                     const unread = Number(account.unread || 0);
                     const previous = accountState[id]?.unread;
 
-                    accountState[id] = { unread };
+                    accountState[id] = {
+                        ...(accountState[id] || {}),
+                        unread,
+                        authFailed: Boolean(account.imap_auth_failed),
+                        editUrl: account.edit_url || accountState[id]?.editUrl,
+                    };
 
                     if (previous !== undefined && Number(previous) !== unread) {
                         const frame = panels.get('account:' + id);
@@ -1114,7 +1136,14 @@
                 headers: { 'Accept': 'application/json' },
                 cache: 'no-store',
             }).then((response) => response.ok ? response.json() : null)
-                .then((data) => data && updateAccountSwitcher(data.accounts || [], data.display || {}))
+                .then((data) => {
+                    if (!data) {
+                        return;
+                    }
+
+                    showPendingNotifications(data.notifications);
+                    updateAccountSwitcher(data.accounts || [], data.display || {});
+                })
                 .catch(() => {});
 
             document.addEventListener('click', (event) => {
@@ -2143,6 +2172,14 @@
 
                     if (!iframeUrl) {
                         window.hidePageLoader?.();
+
+                        if (data?.error) {
+                            window.AppNotify?.(data.error, 'error');
+                        }
+
+                        if (data?.redirect) {
+                            window.location.href = data.redirect;
+                        }
 
                         return;
                     }
@@ -4173,7 +4210,24 @@
                     total.textContent = `${data.total} ${unreadLabel}`;
                     total.hidden = !data.display.toolbar;
 
+                    showPendingNotifications(data.notifications);
                     updateAccountSwitcher(data.accounts || [], data.display || {});
+
+                    const authFailed = (data.accounts || []).find((account) => String(account.id) === String(currentAccountId) && account.imap_auth_failed);
+
+                    if (authFailed && !authRedirecting) {
+                        authRedirecting = true;
+                        const target = authFailed.auth_redirect_url || authFailed.edit_url;
+                        const delay = (data.notifications || []).length ? 1200 : 0;
+
+                        if (delay > 0) {
+                            setTimeout(() => { window.location.href = target; }, delay);
+                        } else {
+                            window.location.href = target;
+                        }
+
+                        return;
+                    }
 
                     (data.accounts || []).forEach((account) => {
                         const id = String(account.id ?? '');

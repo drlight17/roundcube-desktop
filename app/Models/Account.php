@@ -114,4 +114,20 @@ class Account extends Model
 
         return ($scheme ? $scheme . '://' : '') . $this->smtp_host . ':' . $this->smtp_port;
     }
+
+    public static function isImapAuthError(string $error): bool
+    {
+        $error = trim($error);
+
+        if ($error === '') {
+            return false;
+        }
+
+        return (bool) preg_match('/authenticat\w*.*(?:fail|required|invalid)|(?:fail\w*|invalid|required).*authenticat\w*|login failed|invalid credentials|NEOBHODIM parol/i', $error);
+    }
+
+    public function imapAuthFailed(): bool
+    {
+        return self::isImapAuthError((string) $this->last_poll_error);
+    }
 }

@@ -4,6 +4,7 @@ namespace App\Services\Mail;
 
 use App\Models\Account;
 use App\Models\SeenMessage;
+use App\Services\Desktop\AppNotifications;
 use App\Services\Desktop\TrayManager;
 use App\Services\Desktop\UnreadPreferences;
 use App\Services\Imap\ImapAccountClient;
@@ -189,20 +190,43 @@ class MailboxPoller
             ]);
             $data = $this->imap->fetch($account, 100, $allFolders, $onFolder);
         } catch (Throwable $e) {
-            $account->forceFill([
+            $authFailed = Account::isImapAuthError($e->getMessage());
+
+            $account->forceFill(array_filter([
+                'is_active' => $authFailed ? false : null,
                 'last_polled_at' => now(),
                 'last_poll_error' => Str::limit($e->getMessage(), 500),
-            ])->save();
+            ], fn ($value) => $value !== null))->save();
 
             $this->log('poll.imap_failed', [
                 'account_id' => (int) $account->getKey(),
                 'error' => $e->getMessage(),
+                'auto_disabled' => $authFailed,
             ]);
 
             Log::warning('IMAP poll failed', [
                 'account' => $account->getKey(),
                 'error' => $e->getMessage(),
+                'auto_disabled' => $authFailed,
             ]);
+
+            if ($authFailed) {
+                if ((bool) config('nativephp-internal.running', false)) {
+                    try {
+                        app(\App\Services\Roundcube\RoundcubeServer::class)->stop($account);
+                    } catch (Throwable) {
+                        // Best effort stop.
+                    }
+
+                    try {
+                        app(\App\Services\Roundcube\RoundcubeServer::class)->stopCache($account);
+                    } catch (Throwable) {
+                        // Best effort stop.
+                    }
+                }
+
+                AppNotifications::push(__('app.notification.account_auth_failed_body', ['account' => $account->name]), 'warning');
+            }
 
             $this->tray->refreshFromAccounts();
 

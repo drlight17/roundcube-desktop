@@ -607,6 +607,13 @@
                         window.AppNotify?.(data.message || @json(__('app.flash.settings_saved')), 'success');
                     } else {
                         activeInput.checked = !active;
+
+                        if (data?.redirect) {
+                            window.location.href = data.redirect;
+
+                            return;
+                        }
+
                         window.AppNotify?.(data?.message || @json(__('app.flash.save_failed')), 'error');
                     }
                 } catch (error) {
