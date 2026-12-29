@@ -1304,13 +1304,19 @@ class rcmail_action_mail_index extends rcmail_action
                     $tempurl = rcube_utils::random_bytes(16);
                     $_SESSION['modcssurls'][$tempurl] = $attrib['href'];
                 }
-                $attrib['href'] = $rcmail->url([
+                $modcssParams = [
                     'task' => 'utils',
                     'action' => 'modcss',
                     'u' => $tempurl,
                     'c' => $washtml->get_config('container_id'),
                     'p' => $washtml->get_config('css_prefix'),
-                ]);
+                ];
+
+                if (!empty($_GET['_desktop_tab_preview'])) {
+                    $modcssParams['preview'] = 1;
+                }
+
+                $attrib['href'] = $rcmail->url($modcssParams);
                 $content = null;
             } elseif (preg_match('/^mailto:(.+)/i', $attrib['href'], $mailto)) {
                 $url_parts = explode('?', html_entity_decode($mailto[1], \ENT_QUOTES, 'UTF-8'), 2);

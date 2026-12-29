@@ -46,42 +46,79 @@ class rcmail_action_utils_modcss extends rcmail_action
             $rcmail->output->sendExitError(403, 'Invalid URL');
         }
 
-        $source = false;
-        $ctype = null;
-
-        try {
-            // Be strict, and limit the response size
-            $options = [
-                'allow_redirects' => false,
-                'connect_timeout' => 2,
-                'timeout' => 5,
-                'read_timeout' => 3,
-                'stream' => true,
-            ];
-
-            $client = rcube::get_instance()->get_http_client($options);
-            $response = $client->get($realurl);
-
-            $ctype = $response->getHeader('Content-Type');
-            $ctype = !empty($ctype) ? $ctype[0] : '';
-
-            $stream = $response->getBody();
-            $source = '';
-            while (!$stream->eof() && strlen($source) < self::MAX_SIZE) {
-                $source .= $stream->read(1024);
-            }
-            $stream->close();
-        } catch (\Exception $e) {
-            rcube::raise_error($e, true, false);
-        }
-
         $cid = rcube_utils::get_input_string('_c', rcube_utils::INPUT_GET);
         $prefix = rcube_utils::get_input_string('_p', rcube_utils::INPUT_GET);
 
         $container_id = preg_replace('/[^a-z0-9]/i', '', $cid);
         $css_prefix = preg_replace('/[^a-z0-9]/i', '', $prefix);
+        $preview = !empty($_GET['_preview']);
 
-        if ($source !== false && self::is_valid_css($source, $ctype)) {
+        $cacheDir = rtrim((string) $rcmail->config->get('temp_dir', sys_get_temp_dir()), '/\\') . '/modcss-cache';
+        $cacheFile = $cacheDir . '/' . sha1($realurl);
+        $missFile = $cacheFile . '.miss';
+
+        $source = false;
+        $ctype = 'text/css';
+
+        if (is_file($cacheFile)) {
+            $cached = @file_get_contents($cacheFile);
+
+            if ($cached !== false && $cached !== '') {
+                $source = $cached;
+            }
+        }
+
+        if ($source === false && !$preview && (!is_file($missFile) || filemtime($missFile) <= time() - 300)) {
+            try {
+                // Be strict, limit response size and fail fast; a slow external
+                // stylesheet must not block the message view.
+                $options = [
+                    'allow_redirects' => false,
+                    'connect_timeout' => 0.8,
+                    'timeout' => 1.5,
+                    'read_timeout' => 0.8,
+                    'stream' => true,
+                ];
+
+                $client = rcube::get_instance()->get_http_client($options);
+                $response = $client->get($realurl);
+
+                $ctypeHeader = $response->getHeader('Content-Type');
+                $ctype = !empty($ctypeHeader) ? $ctypeHeader[0] : '';
+
+                $stream = $response->getBody();
+                $fetched = '';
+                while (!$stream->eof() && strlen($fetched) < self::MAX_SIZE) {
+                    $fetched .= $stream->read(1024);
+                }
+                $stream->close();
+
+                if (self::is_valid_css($fetched, $ctype)) {
+                    $source = $fetched;
+
+                    if (!is_dir($cacheDir)) {
+                        @mkdir($cacheDir, 0700, true);
+                    }
+
+                    $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
+                    @file_put_contents($tmp, $source, LOCK_EX);
+                    @rename($tmp, $cacheFile);
+                    @unlink($missFile);
+                }
+            } catch (\Exception $e) {
+                rcube::raise_error($e, true, false);
+            }
+
+            if ($source === false) {
+                if (!is_dir($cacheDir)) {
+                    @mkdir($cacheDir, 0700, true);
+                }
+
+                @touch($missFile);
+            }
+        }
+
+        if ($source !== false) {
             $rcmail->output->sendExit(
                 rcube_utils::mod_css_styles($source, $container_id, false, $css_prefix),
                 [
@@ -91,7 +128,13 @@ class rcmail_action_utils_modcss extends rcmail_action
             );
         }
 
-        $rcmail->output->sendExitError(404, 'Invalid response returned by server');
+        // Missing/slow remote CSS: fail open with an empty stylesheet so the
+        // message view and tab previews are never blocked.
+        $rcmail->output->sendExit('', [
+            'Content-Type: text/css',
+            'Cache-Control: max-age=60',
+            'X-Content-Type-Options: nosniff',
+        ]);
     }
 
     /**

@@ -200,7 +200,7 @@ class RoundcubeServer
         if (PHP_OS_FAMILY !== 'Windows') {
             // Multiple workers keep the GUI responsive while the foreground
             // cache worker performs an IMAP request on the same server.
-            $environment['PHP_CLI_SERVER_WORKERS'] = '4';
+            $environment['PHP_CLI_SERVER_WORKERS'] = $alias === null ? '8' : '4';
         }
 
         if ($this->isNative()) {

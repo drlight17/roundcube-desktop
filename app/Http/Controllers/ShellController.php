@@ -774,6 +774,8 @@ class ShellController extends Controller
             $url .= '&_desktop_preview_theme=' . $theme;
         }
 
+        $url .= '&_desktop_tab_preview=1';
+
         return response()->json([
             'url' => $this->withAppUrl($url),
         ]);
