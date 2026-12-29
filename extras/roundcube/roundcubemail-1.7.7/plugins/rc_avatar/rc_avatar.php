@@ -13,6 +13,17 @@ class rc_avatar extends rcube_plugin
 {
     public $task = 'mail|addressbook';
 
+    public static function info()
+    {
+        return [
+            'name' => 'rc_avatar',
+            'vendor' => 'drlight17',
+            'version' => '1.0',
+            'license' => 'MIT',
+            'uri' => 'https://github.com/drlight17/rc_avatar',
+        ];
+    }
+
     private bool $enabled = true;
 
     private bool $gravatar = true;

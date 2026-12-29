@@ -1,5 +1,7 @@
 # rc_avatar
 
+[github.com/drlight17/rc_avatar](https://github.com/drlight17/rc_avatar) — version 1.0
+
 Sender avatar plugin for Roundcube Webmail. Resolves avatars from:
 
 1. cached LDAP contact photos (`ldap-photos` cache directory)

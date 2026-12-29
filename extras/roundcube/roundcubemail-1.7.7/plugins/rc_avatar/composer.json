@@ -1,8 +1,10 @@
 {
-    "name": "roundcube-desktop/rc_avatar",
+    "name": "drlight17/rc_avatar",
     "description": "Sender avatar plugin for Roundcube Webmail",
     "type": "roundcube-plugin",
+    "version": "1.0",
     "license": "MIT",
+    "homepage": "https://github.com/drlight17/rc_avatar",
     "require": {
         "php": ">=7.4"
     }
