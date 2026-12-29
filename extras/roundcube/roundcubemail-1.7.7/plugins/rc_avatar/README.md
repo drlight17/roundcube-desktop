@@ -12,6 +12,8 @@ Sender avatar plugin for Roundcube Webmail. Resolves avatars from:
 It also supports showing the recipient avatar in Sent messages, and exposes
 `plugin.rc_avatar.state` for version polling.
 
+Fully compatible with [Roundcube Desktop](https://github.com/drlight17/roundcube-desktop) app (it is already a part of it) and your selfhosted Webmail server!
+
 ## Installation
 
 Requires PHP 7.4+ and works with Roundcube 1.6+.
