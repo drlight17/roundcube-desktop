@@ -19,6 +19,92 @@ class ProviderIcon
      * @return array{data: string, mime: string}
      */
     /**
+     * @return array<string, mixed>
+     */
+    public function exportAccountIcon(Account $account): array
+    {
+        $result = [];
+
+        if (!empty($account->uploaded_icon)) {
+            $file = $this->uploadedIconPath($account);
+
+            if (is_file($file)) {
+                $data = @file_get_contents($file);
+
+                if ($data !== false) {
+                    $result['uploaded'] = [
+                        'extension' => preg_replace('/[^a-z0-9]/', '', strtolower((string) $account->uploaded_icon)),
+                        'data' => base64_encode($data),
+                    ];
+                }
+            }
+        }
+
+        $cacheFile = $this->cacheFile($account);
+
+        if (is_file($cacheFile)) {
+            $decoded = json_decode((string) @file_get_contents($cacheFile), true);
+
+            if (is_array($decoded) && $decoded !== []) {
+                $result['provider_cache'] = $decoded;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $icon
+     */
+    public function importAccountIcon(Account $account, array $icon): void
+    {
+        $uploaded = $icon['uploaded'] ?? null;
+
+        if (is_array($uploaded)) {
+            $ext = preg_replace('/[^a-z0-9]/', '', strtolower((string) ($uploaded['extension'] ?? '')));
+            $data = base64_decode((string) ($uploaded['data'] ?? ''), true);
+
+            if ($ext !== '' && $data !== false && $data !== '') {
+                $dir = storage_path('app/account-icons');
+                @mkdir($dir, 0700, true);
+                $file = $dir . DIRECTORY_SEPARATOR . $account->getKey() . '.' . $ext;
+                $tmp = $file . '.' . bin2hex(random_bytes(4));
+                @file_put_contents($tmp, $data, LOCK_EX);
+                @rename($tmp, $file);
+                @chmod($file, 0600);
+
+                $account->forceFill(['uploaded_icon' => $ext])->save();
+            }
+        }
+
+        $cache = $icon['provider_cache'] ?? null;
+
+        if (is_array($cache) && $cache !== []) {
+            $clean = [];
+
+            foreach ($cache as $item) {
+                if (is_array($item) && isset($item['data'])) {
+                    $clean[] = [
+                        'key' => (string) ($item['key'] ?? ''),
+                        'url' => (string) ($item['url'] ?? ''),
+                        'mime' => (string) ($item['mime'] ?? ''),
+                        'data' => (string) $item['data'],
+                    ];
+                }
+            }
+
+            if ($clean !== []) {
+                $file = $this->cacheFile($account);
+                @mkdir(dirname($file), 0700, true);
+                $tmp = $file . '.' . bin2hex(random_bytes(4));
+                @file_put_contents($tmp, json_encode($clean), LOCK_EX);
+                @rename($tmp, $file);
+                @chmod($file, 0600);
+            }
+        }
+    }
+
+    /**
      * Absolute path of an account's uploaded icon file.
      */
     public function uploadedIconPath(Account $account): string
