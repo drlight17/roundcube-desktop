@@ -20,9 +20,11 @@ Requires PHP 7.4+ and works with Roundcube 1.6+.
    ```php
    $config['plugins'][] = 'rc_avatar';
    ```
-3. Copy `config.inc.php.dist` to `config.inc.php` inside the plugin directory
-   (or set the `$config['rc_avatar_*']` keys in Roundcube's main config) and
-   adjust options as needed.
+3. Optionally copy `config.inc.php.dist` to `config.inc.php` inside the plugin
+   directory, or set the `$config['rc_avatar_*']` keys in Roundcube's main
+   config. A plugin-local `config.inc.php` takes precedence, as usual in
+   Roundcube; if it is absent, edited keys in `config.inc.php.dist` are also
+   honored, with explicit main-config values winning over those defaults.
 
 ## Background fetching
 

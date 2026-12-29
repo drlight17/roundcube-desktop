@@ -413,87 +413,141 @@ class rc_avatar_favicon
         $remaining = max(1, (int) ceil($deadline - microtime(true)));
         $timeout = max(1, min($timeout, $remaining));
 
+        // Follow redirects manually instead of using CURLOPT_FOLLOWLOCATION:
+        // PHP disables that option when open_basedir is active (common on shared
+        // hosting), which silently breaks cURL fetching there.
         if (function_exists('curl_init')) {
-            $handle = curl_init($url);
+            $currentUrl = $url;
+            $lastUrl = $url;
             $redirects = [];
-            $body = '';
-            $reject = false;
-            $currentStatus = 0;
             $limit = $expectImage ? 4 * 1024 * 1024 : 2 * 1024 * 1024;
 
-            curl_setopt_array($handle, [
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 5,
-                CURLOPT_CONNECTTIMEOUT => min(2, $timeout),
-                CURLOPT_TIMEOUT => $timeout,
-                CURLOPT_USERAGENT => 'rc_avatar/1.0',
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_WRITEFUNCTION => function ($handle, $chunk) use (&$body, $limit) {
-                    $body .= $chunk;
+            for ($hop = 0; $hop <= 5; $hop++) {
+                $remaining = max(1, (int) ceil($deadline - microtime(true)));
+                $hopTimeout = max(1, min($timeout, $remaining));
+                $handle = curl_init($currentUrl);
+                $body = '';
+                $location = '';
+                $contentType = '';
+                $tooLarge = false;
+                $status = 0;
 
-                    return strlen($body) > $limit ? 0 : strlen($chunk);
-                },
-                CURLOPT_HEADERFUNCTION => function ($handle, $header) use (&$redirects, &$reject, &$currentStatus, $expectImage) {
-                    $trimmed = trim($header);
+                curl_setopt_array($handle, [
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_CONNECTTIMEOUT => min(2, $hopTimeout),
+                    CURLOPT_TIMEOUT => $hopTimeout,
+                    CURLOPT_USERAGENT => 'rc_avatar/1.0',
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_WRITEFUNCTION => function ($handle, $chunk) use (&$body, &$tooLarge, $limit) {
+                        $body .= $chunk;
 
-                    if (preg_match('#^HTTP/\S+\s+(\d{3})#', $trimmed, $statusMatch)) {
-                        $currentStatus = (int) $statusMatch[1];
-                    }
-
-                    if (preg_match('/^location:\s*(.+)$/i', $trimmed, $matches)) {
-                        $redirects[] = trim($matches[1]);
-                    }
-
-                    if ($expectImage && stripos($trimmed, 'content-type:') === 0 && $currentStatus >= 200) {
-                        // Follow 3xx redirects normally; reject error pages and HTML
-                        // bodies served with 2xx before downloading them.
-                        if ($currentStatus >= 400) {
-                            $reject = true;
+                        if (strlen($body) > $limit) {
+                            $tooLarge = true;
 
                             return 0;
                         }
 
-                        if ($currentStatus < 300) {
-                            $type = strtolower(trim(substr($trimmed, 13)));
+                        return strlen($chunk);
+                    },
+                    CURLOPT_HEADERFUNCTION => function ($handle, $header) use (&$location, &$contentType, &$status) {
+                        $trimmed = trim($header);
 
-                            if (!preg_match('#^(image/|application/(x-icon|octet-stream)|binary/octet-stream)#i', $type)) {
-                                $reject = true;
-
-                                return 0;
-                            }
+                        if (preg_match('#^HTTP/\S+\s+(\d{3})#', $trimmed, $statusMatch)) {
+                            $status = (int) $statusMatch[1];
+                            $location = '';
+                            $contentType = '';
                         }
+
+                        if (preg_match('/^location:\s*(.+)$/i', $trimmed, $matches)) {
+                            $location = trim($matches[1]);
+                        }
+
+                        if (stripos($trimmed, 'content-type:') === 0) {
+                            $contentType = strtolower(trim(substr($trimmed, 13)));
+                        }
+
+                        return strlen($header);
+                    },
+                ]);
+
+                $ok = curl_exec($handle);
+                $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+                curl_close($handle);
+                $lastUrl = $currentUrl;
+
+                if ($tooLarge) {
+                    return [
+                        'body' => null,
+                        'url' => $currentUrl,
+                        'urls' => array_merge([$url], $redirects),
+                        'reachable' => true,
+                    ];
+                }
+
+                // Transport failures fall through to the stream wrapper below.
+                if ($ok === false || $status === 0) {
+                    break;
+                }
+
+                if ($status >= 300 && $status < 400 && $location !== '') {
+                    $next = $this->resolveUrl($currentUrl, $location);
+                    $redirects[] = $next;
+                    $currentUrl = $next;
+
+                    if ($hop === 5) {
+                        return [
+                            'body' => null,
+                            'url' => $next,
+                            'urls' => array_merge([$url], $redirects),
+                            'reachable' => true,
+                        ];
                     }
 
-                    return strlen($header);
-                },
-            ]);
+                    continue;
+                }
 
-            $ok = curl_exec($handle);
-            $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-            $effective = (string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL);
-            curl_close($handle);
+                $isImage = $contentType === ''
+                    || (bool) preg_match('#^(image/|application/(x-icon|octet-stream)|binary/octet-stream)#i', $contentType);
+                $bodyAllowed = $status >= 200 && $status < 300 && (!$expectImage || $isImage);
 
-            return [
-                'body' => !$reject && $ok !== false && $status >= 200 && $status < 300 ? $body : null,
-                'url' => $effective !== '' ? $effective : $url,
-                'urls' => array_merge([$url], $redirects),
-                'reachable' => $status > 0,
-            ];
+                return [
+                    'body' => $bodyAllowed ? $body : null,
+                    'url' => $currentUrl,
+                    'urls' => array_merge([$url], $redirects),
+                    'reachable' => true,
+                ];
+            }
+
+            if ($status > 0) {
+                return [
+                    'body' => null,
+                    'url' => $lastUrl,
+                    'urls' => array_merge([$url], $redirects),
+                    'reachable' => true,
+                ];
+            }
         }
 
         $context = stream_context_create([
             'http' => ['timeout' => $timeout, 'follow_location' => 1, 'max_redirects' => 5, 'user_agent' => 'rc_avatar/1.0'],
-            'https' => ['timeout' => $timeout, 'user_agent' => 'rc_avatar/1.0'],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
         ]);
 
         $data = @file_get_contents($url, false, $context);
         $headers = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?: []) : ($http_response_header ?? []);
+        $redirects = [];
+
+        foreach ((array) $headers as $header) {
+            if (preg_match('/^location:\s*(.+)$/i', trim((string) $header), $matches)) {
+                $redirects[] = trim($matches[1]);
+            }
+        }
 
         return [
             'body' => is_string($data) ? $data : null,
             'url' => $url,
-            'urls' => [$url],
+            'urls' => array_merge([$url], $redirects),
             'reachable' => is_string($data) || $headers !== [],
         ];
     }

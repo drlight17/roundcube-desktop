@@ -33,11 +33,52 @@ class rc_avatar extends rcube_plugin
 
     private string $cacheRoot = '';
 
+    private const CONFIG_KEYS = [
+        'rc_avatar_enabled',
+        'rc_avatar_gravatar',
+        'rc_avatar_gravatar_rating',
+        'rc_avatar_custom_source',
+        'rc_avatar_size',
+        'rc_avatar_letters',
+        'rc_avatar_domain_icons',
+        'rc_avatar_sent_recipient',
+        'rc_avatar_fetch_on_request',
+        'rc_avatar_domain_timeout',
+        'rc_avatar_cache_dir',
+    ];
+
     public function init()
     {
-        $this->load_config();
-
         $config = rcmail::get_instance()->config;
+
+        if (is_file(__DIR__ . '/config.inc.php')) {
+            // A local plugin config file takes precedence (standard Roundcube).
+            $this->load_config();
+        } else {
+            // Support the distributed file when it was edited in place instead
+            // of being copied to config.inc.php. Explicit main-config values win
+            // over those defaults.
+            $this->load_config();
+
+            if (is_file(__DIR__ . '/config.inc.php.dist')) {
+                $explicit = [];
+
+                foreach (self::CONFIG_KEYS as $key) {
+                    $value = $config->get($key, null);
+
+                    if ($value !== null) {
+                        $explicit[$key] = $value;
+                    }
+                }
+
+                $this->load_config('config.inc.php.dist');
+
+                foreach ($explicit as $key => $value) {
+                    $config->set($key, $value);
+                }
+            }
+        }
+
         $this->enabled = (bool) $config->get('rc_avatar_enabled', true);
         $this->gravatar = (bool) $config->get('rc_avatar_gravatar', true);
         $this->customSource = trim((string) $config->get('rc_avatar_custom_source', ''));
@@ -215,7 +256,7 @@ class rc_avatar extends rcube_plugin
 
                 $image = '<img class="sender-avatar" src="'
                     . rcube::Q($url)
-                    . '" alt="" loading="lazy" width="24" height="24">';
+                    . '" alt="" loading="lazy" width="24" height="24" style="border-radius:50%;object-fit:cover;vertical-align:middle">';
             }
 
             if ($widescreen) {
@@ -458,7 +499,7 @@ class rc_avatar extends rcube_plugin
         }
 
         $cache = $cacheDir . '/' . sha1('domain-v2|' . $domain);
-        $miss = $cache . '.miss4';
+        $miss = $cache . '.miss5';
 
         if (is_file($cache) && filemtime($cache) > time() - 86400) {
             $data = @file_get_contents($cache);
