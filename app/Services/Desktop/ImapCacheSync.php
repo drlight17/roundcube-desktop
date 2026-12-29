@@ -418,6 +418,26 @@ class ImapCacheSync
         }
     }
 
+    /**
+     * The cache sync is background work: back off briefly between chunks and
+     * more when the background avatar worker has pending markers, so avatar
+     * refresh and UI requests are not starved by IMAP downloads.
+     */
+    protected function yieldForAvatars(): void
+    {
+        $delay = 40_000;
+
+        try {
+            if (app(AvatarProgress::class)->pendingCount() > 0) {
+                $delay = 350_000;
+            }
+        } catch (Throwable) {
+            // Fall back to the small base delay.
+        }
+
+        usleep($delay);
+    }
+
     protected function checkpointPath(Account $account): string
     {
         return $this->paths->accountTempDir($account) . DIRECTORY_SEPARATOR . 'offline-cache-checkpoint.json';
@@ -695,6 +715,8 @@ class ImapCacheSync
                         $aborted = true;
                         break;
                     }
+
+                    $this->yieldForAvatars();
 
                     try {
                         $url = $cacheBaseUrl . '&' . http_build_query([

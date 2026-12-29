@@ -13,6 +13,8 @@ class WatchImapCache extends Command
 
     protected $description = 'Keep Roundcube mailbox list and message caches warm in the foreground';
 
+    private const MAX_BACKGROUND_WORKERS = 2;
+
     public function handle(ImapCacheSync $sync, ImapCacheWorkerRunner $runner): int
     {
         $lastRunByAccount = [];
@@ -137,6 +139,10 @@ class WatchImapCache extends Command
                             continue;
                         }
 
+                        if (count($jobs) >= self::MAX_BACKGROUND_WORKERS) {
+                            continue;
+                        }
+
                         if (isset($retryAfter[$id]) && time() < $retryAfter[$id]) {
                             continue;
                         }
@@ -154,6 +160,10 @@ class WatchImapCache extends Command
                 } else {
                     foreach ($schedules as $id => $minutes) {
                         if (isset($jobs[$id])) {
+                            continue;
+                        }
+
+                        if (count($jobs) >= self::MAX_BACKGROUND_WORKERS) {
                             continue;
                         }
 

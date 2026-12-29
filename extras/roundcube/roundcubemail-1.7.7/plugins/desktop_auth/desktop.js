@@ -620,6 +620,10 @@ function desktopMessageDeleted(uid) {
             return;
         }
 
+        if (new URLSearchParams(window.location.search).has('_desktop_tab_preview')) {
+            return;
+        }
+
         // In Sent with recipient avatars on, the plugin exposes the recipient so
         // the shell tab keeps the recipient's name and avatar.
         const recipientEmail = String(env.desktop_recipient_email || '').trim();

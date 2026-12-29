@@ -190,6 +190,18 @@ return [
             'timeout' => 60,
             'sleep' => 3,
         ],
+        'avatars' => [
+            'queues' => ['avatars'],
+            'memory_limit' => 128,
+            'timeout' => 60,
+            'sleep' => 1,
+        ],
+        'ui' => [
+            'queues' => ['ui'],
+            'memory_limit' => 128,
+            'timeout' => 60,
+            'sleep' => 1,
+        ],
     ],
 
     /**

@@ -381,7 +381,12 @@
                 }
 
                 if (data.type === 'desktop-tab-updated' && data.uid) {
-                    refreshActiveTab(data);
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+                    const key = sender && sender[0].startsWith('message:') ? sender[0] : '';
+
+                    if (key) {
+                        refreshTabData(key, data);
+                    }
 
                     return;
                 }
@@ -2023,12 +2028,18 @@
 
                 const before = new Map();
                 const pendingKeys = new Set();
+                const pendingTitles = new Map();
 
                 tabbarTabs.querySelectorAll('[data-tab-key]').forEach((element) => {
                     before.set(element.dataset.tabKey, element);
 
                     if (element.classList.contains('tab-pending')) {
                         pendingKeys.add(element.dataset.tabKey);
+                        const pendingTitle = element.querySelector('.tab-title')?.textContent?.trim() || '';
+
+                        if (pendingTitle && pendingTitle !== tabLabels.noSubject) {
+                            pendingTitles.set(element.dataset.tabKey, pendingTitle);
+                        }
                     }
                 });
 
@@ -2044,12 +2055,16 @@
 
                 (tabs || []).forEach((tab) => {
                     const existing = before.get(tab.key);
+                    const pendingTitle = pendingTitles.get(tab.key);
+                    const mergedTab = pendingTitle && (!tab.title || tab.title === tabLabels.noSubject)
+                        ? { ...tab, title: pendingTitle }
+                        : tab;
 
                     if (existing && existing.isConnected && !existing.classList.contains('tab-pending')) {
-                        updateTabElement(tab);
+                        updateTabElement(mergedTab);
                         tabbarTabs.appendChild(existing);
                     } else {
-                        tabbarTabs.appendChild(createTabElement(tab, !before.has(tab.key) && !pendingKeys.has(tab.key)));
+                        tabbarTabs.appendChild(createTabElement(mergedTab, !before.has(tab.key) && !pendingKeys.has(tab.key)));
                     }
                 });
 
@@ -2810,8 +2825,8 @@
             };
 
             // Follow the message shown in the iframe (prev/next navigation): update
-            // the active tab's title, sender and icon without reloading the frame.
-            let tabRefreshToken = 0;
+            // the tab's title, sender and icon without reloading the frame.
+            const tabRefreshTokens = new Map();
             // Update one rendered tab (title, color, icon) without touching the
             // others, so prev/next refreshes only the tab being viewed.
             const updateTabElement = (tab) => {
@@ -2828,12 +2843,17 @@
                 }
 
                 const title = link.querySelector('.tab-title');
+                const currentTitle = title ? title.textContent.trim() : '';
+                const incomingTitle = tab.title || tabLabels.noSubject;
+                const displayTitle = incomingTitle === tabLabels.noSubject && currentTitle && currentTitle !== tabLabels.noSubject
+                    ? currentTitle
+                    : incomingTitle;
 
                 if (title) {
-                    title.textContent = tab.title;
+                    title.textContent = displayTitle;
                 }
 
-                link.title = tabTooltip(tab);
+                link.title = tabTooltip({ ...tab, title: displayTitle });
 
                 if (tab.color) {
                     link.style.setProperty('--tab-color', tab.color);
@@ -2874,14 +2894,13 @@
                 syncTabPinned(link, tab);
             };
 
-            const refreshActiveTab = async (data) => {
-                const key = tabbar?.dataset.active || '';
-
+            const refreshTabData = async (key, data) => {
                 if (!key) {
                     return;
                 }
 
-                const my = ++tabRefreshToken;
+                const my = (tabRefreshTokens.get(key) || 0) + 1;
+                tabRefreshTokens.set(key, my);
 
                 try {
                     const response = await fetch('/tabs/' + encodeURIComponent(key) + '/update', {
@@ -2898,7 +2917,7 @@
                         }),
                     });
 
-                    if (!response.ok || my !== tabRefreshToken) {
+                    if (!response.ok || tabRefreshTokens.get(key) !== my) {
                         return;
                     }
 

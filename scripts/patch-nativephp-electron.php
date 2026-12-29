@@ -168,6 +168,14 @@ function patchNativePhpRuntime(string $base): void
             $updated,
         );
 
+        if (!str_contains($updated, 'PHP_CLI_SERVER_WORKERS')) {
+            $updated = str_replace(
+                "NATIVEPHP_RUNNING: 'true',",
+                "NATIVEPHP_RUNNING: 'true',\n        PHP_CLI_SERVER_WORKERS: process.env.PHP_CLI_SERVER_WORKERS || '4',",
+                $updated,
+            );
+        }
+
         $isTypescript = str_ends_with($file, '.ts');
 
         $updated = str_replace(

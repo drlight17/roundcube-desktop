@@ -26,20 +26,29 @@ class RoundcubeServer
 
     public function ensureRunning(Account $account): int
     {
+        $this->assertCredentials($account);
+
+        $cached = Cache::get($this->cacheKey($account));
+
+        if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
+            return (int) $cached;
+        }
+
         $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
         return $lock->block(20, function () use ($account) {
             $this->assertCredentials($account);
-            $core = $this->installer->ensureInstalled();
-            $this->config->write($account);
-            $this->database->ensure($account);
-            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
             $cached = Cache::get($this->cacheKey($account));
 
             if (is_numeric($cached) && $this->isPortOpen((int) $cached)) {
                 return (int) $cached;
             }
+
+            $core = $this->installer->ensureInstalled();
+            $this->config->write($account);
+            $this->database->ensure($account);
+            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
             $port = $this->freePort();
             $this->start($account, $core, $this->paths->accountConfigDir($account), $port);
@@ -74,12 +83,6 @@ class RoundcubeServer
         $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
 
         return $lock->block(20, function () use ($account, $id) {
-            $this->assertCredentials($account);
-            $core = $this->installer->ensureInstalled();
-            $this->config->write($account);
-            $this->database->ensure($account);
-            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
-
             $key = 'roundcube.cache.' . $account->getKey();
             $cached = Cache::get($key);
 
@@ -88,6 +91,12 @@ class RoundcubeServer
 
                 return (int) $cached;
             }
+
+            $this->assertCredentials($account);
+            $core = $this->installer->ensureInstalled();
+            $this->config->write($account);
+            $this->database->ensure($account);
+            app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
             $port = $this->freePort();
             $alias = 'roundcube-cache-' . $account->getKey();
@@ -210,7 +219,7 @@ class RoundcubeServer
         if (PHP_OS_FAMILY !== 'Windows') {
             // Multiple workers keep the GUI responsive while the foreground
             // cache worker performs an IMAP request on the same server.
-            $environment['PHP_CLI_SERVER_WORKERS'] = $alias === null ? '8' : '4';
+            $environment['PHP_CLI_SERVER_WORKERS'] = $alias === null ? '8' : '2';
         }
 
         if ($this->isNative()) {

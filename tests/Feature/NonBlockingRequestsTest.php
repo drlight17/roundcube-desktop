@@ -50,7 +50,7 @@ class NonBlockingRequestsTest extends TestCase
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private');
 
-        Queue::assertPushed(ResolveTabSenderJob::class, fn ($job) => $job->tabId === $tab->getKey());
+        Queue::assertPushed(ResolveTabSenderJob::class, fn ($job) => $job->tabId === $tab->getKey() && $job->queue === 'ui');
     }
 
     public function test_repeated_sender_icon_requests_do_not_enqueue_duplicate_lookups(): void

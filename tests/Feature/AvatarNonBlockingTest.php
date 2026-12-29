@@ -79,6 +79,7 @@ class AvatarNonBlockingTest extends TestCase
     {
         // The request path never dispatches the fetch; only the background watcher does.
         $this->assertTrue(class_exists(WarmAvatarCacheJob::class));
+        $this->assertSame('avatars', (new WarmAvatarCacheJob())->queue);
         $source = (string) file_get_contents(app_path('Console/Commands/WatchMail.php'));
         $this->assertStringContainsString('WarmAvatarCacheJob::dispatch()', $source);
 

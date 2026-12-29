@@ -33,6 +33,11 @@ class WarmAvatarCacheJob implements ShouldQueue
 
     public int $tries = 1;
 
+    public function __construct()
+    {
+        $this->onQueue('avatars');
+    }
+
     private const MAX_PER_RUN = 40;
 
     private const MAX_SECONDS = 20;

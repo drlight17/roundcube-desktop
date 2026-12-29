@@ -26,7 +26,10 @@ class ResolveTabSenderJob implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public int $tabId) {}
+    public function __construct(public int $tabId)
+    {
+        $this->onQueue('ui');
+    }
 
     public function handle(ImapAccountClient $imap): void
     {
