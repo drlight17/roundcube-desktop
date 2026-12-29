@@ -254,6 +254,12 @@ class MailNotifier
             );
 
             $this->storeLatest($account, (string) Str::limit($title, 70, '…'), (string) Str::limit($body, 240, '…'), $reference, $icon);
+
+            try {
+                app(\App\Services\Desktop\TrayManager::class)->refreshFromAccounts();
+            } catch (Throwable) {
+                // Tray refresh is best effort.
+            }
         } catch (Throwable $e) {
             report($e);
         }

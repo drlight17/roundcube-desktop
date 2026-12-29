@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Setting;
 use App\Services\Desktop\PluginSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -90,6 +91,7 @@ class PluginSettingsTest extends TestCase
             'avatars_sent_recipient' => '1',
             'avatars_custom_source' => 'https://avatars.example.com/%m?s=%z',
             'avatars_size' => 160,
+            'tab_sender_icons' => '0',
             'banner_external' => '1',
             'banner_spam' => '0',
             'banner_spf' => '1',
@@ -107,6 +109,7 @@ class PluginSettingsTest extends TestCase
         $this->assertSame(160, $settings->get('avatars.size'));
         $this->assertTrue($settings->get('avatars.domain_icons'));
         $this->assertTrue($settings->get('avatars.sent_recipient'));
+        $this->assertSame('0', Setting::get('tab_sender_icons'));
         $this->assertTrue($settings->get('banner.external'));
         $this->assertFalse($settings->get('banner.spam'));
         $this->assertTrue($settings->get('banner.spf'));

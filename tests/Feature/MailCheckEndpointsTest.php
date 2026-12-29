@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Jobs\PollAccountsJob;
 use App\Models\Account;
+use App\Models\Setting;
+use App\Services\Desktop\TrayManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -45,5 +48,29 @@ class MailCheckEndpointsTest extends TestCase
             ->assertJson(['ok' => true]);
 
         Queue::assertPushed(PollAccountsJob::class, fn (PollAccountsJob $job) => $job->accountId === null);
+    }
+
+    public function test_test_notification_uses_the_payload_account_without_a_session_account(): void
+    {
+        Http::fake();
+        Setting::set('tab_sender_icons', '0');
+
+        $this->mock(TrayManager::class, function ($mock) {
+            $mock->shouldReceive('refreshFromAccounts')->once();
+        });
+
+        $account = $this->account();
+
+        $this->postJson(route('desktop.test_notification'), [
+            'uid' => 42,
+            'account_id' => $account->getKey(),
+            'mailbox' => 'INBOX',
+            'subject' => 'Hello',
+            'sender' => 'Sender',
+            'sender_email' => '',
+        ])->assertNoContent();
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/notification'));
+        $this->assertNotNull(Setting::get('notification.latest.' . $account->getKey()));
     }
 }

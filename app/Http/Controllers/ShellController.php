@@ -51,6 +51,8 @@ class ShellController extends Controller
             return redirect()->route('desktop.settings');
         }
 
+        session(['current_account_id' => $account->getKey()]);
+
         // Reopen the tab that was active when the app last closed.
         $lastKey = (string) Setting::get('last_tab_key', '');
 
@@ -889,6 +891,7 @@ class ShellController extends Controller
     {
         $data = $request->validate([
             'uid' => ['required', 'integer'],
+            'account_id' => ['nullable', 'integer'],
             'mailbox' => ['nullable', 'string', 'max:190'],
             'subject' => ['nullable', 'string', 'max:255'],
             'sender' => ['nullable', 'string', 'max:255'],
@@ -898,7 +901,11 @@ class ShellController extends Controller
             'recipient_email' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $account = Account::query()->find((int) session('current_account_id'));
+        $account = !empty($data['account_id'])
+            ? Account::query()->find((int) $data['account_id'])
+            : null;
+        $account ??= Account::query()->find((int) session('current_account_id'));
+        $account ??= Account::query()->active()->orderBy('sort_order')->orderBy('id')->first();
 
         if (!$account) {
             return response()->noContent();

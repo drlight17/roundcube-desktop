@@ -555,11 +555,25 @@
                 }
 
                 if (data.type === 'desktop-test-notification' && data.uid) {
+                    let accountId = String(currentAccountId);
+                    const sender = Array.from(panels.entries()).find(([, frame]) => frame.contentWindow === event.source);
+
+                    if (sender) {
+                        const panelKey = sender[0];
+
+                        if (panelKey.startsWith('account:')) {
+                            accountId = panelKey.slice('account:'.length);
+                        } else if (panelKey.startsWith('message:')) {
+                            accountId = panelKey.split(':')[1] || accountId;
+                        }
+                    }
+
                     fetch('{{ route('desktop.test_notification') }}', {
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: JSON.stringify({
                             uid: data.uid,
+                            account_id: Number(accountId) || undefined,
                             mailbox: data.mailbox || 'INBOX',
                             subject: data.subject,
                             sender: data.sender,

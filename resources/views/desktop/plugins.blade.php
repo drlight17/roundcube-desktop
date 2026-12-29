@@ -58,6 +58,13 @@
                 </label>
                 <p class="small muted" style="margin:6px 0 0">{{ __('app.plugins.avatars.sent_recipient_help') }}</p>
 
+                <label class="check" style="margin-top:10px">
+                    <input type="hidden" name="tab_sender_icons" value="0">
+                    <input type="checkbox" name="tab_sender_icons" value="1" @checked((bool) old('tab_sender_icons', $tabSenderIcons ?? true))>
+                    {{ __('app.settings_page.tab_sender_icons') }}
+                </label>
+                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_sender_icons_help') }}</p>
+
                 <div class="grid two" style="margin-top:14px">
                     <label class="field">
                         <span>{{ __('app.plugins.avatars.custom_source') }}</span>

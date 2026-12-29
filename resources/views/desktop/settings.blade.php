@@ -267,13 +267,6 @@
                 <p class="small muted" style="margin:6px 0 12px">{{ __('app.settings_page.show_ldap_cache_progress_help') }}</p>
 
                 <label class="check" style="margin-top:12px">
-                    <input type="hidden" name="tab_sender_icons" value="0">
-                    <input type="checkbox" name="tab_sender_icons" value="1" @checked($tabSenderIcons)>
-                    {{ __('app.settings_page.tab_sender_icons') }}
-                </label>
-                <p class="small muted" style="margin:6px 0 0">{{ __('app.settings_page.tab_sender_icons_help') }}</p>
-
-                <label class="check" style="margin-top:12px">
                     <input type="hidden" name="tab_previews" value="0">
                     <input type="checkbox" name="tab_previews" value="1" @checked($tabPreviews ?? true)>
                     {{ __('app.settings_page.tab_previews') }}
