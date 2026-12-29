@@ -233,6 +233,8 @@ class rc_avatar extends rcube_plugin
 
         $rcmail = rcmail::get_instance();
         $currentFolder = $this->currentMailbox();
+        $avatarStyle = 'display:inline-block;border-radius:50%;object-fit:cover;vertical-align:middle'
+            . ($widescreen ? ';margin-right:6px' : '');
 
         foreach ($messages as $header) {
             $folder = (string) ($header->folder ?? $currentFolder);
@@ -267,7 +269,7 @@ class rc_avatar extends rcube_plugin
 
                 $image = '<img class="sender-avatar" src="'
                     . rcube::Q($url)
-                    . '" alt="" loading="lazy" width="24" height="24" style="border-radius:50%;object-fit:cover;vertical-align:middle">';
+                    . '" alt="" loading="lazy" width="24" height="24" style="' . $avatarStyle . '">';
             }
 
             if ($widescreen) {
