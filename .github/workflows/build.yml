@@ -128,7 +128,20 @@ jobs:
         run: sudo softwareupdate --install-rosetta --agree-to-license || true
 
       - name: Install PHP dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+        shell: bash
+        run: |
+          mkdir -p vendor/composer
+          for attempt in 1 2 3; do
+            if composer install --no-interaction --prefer-dist --optimize-autoloader; then
+              exit 0
+            fi
+
+            echo "Composer install failed (attempt ${attempt}); cleaning temp files and retrying..."
+            rm -rf vendor/composer/tmp-* 2>/dev/null || true
+            sleep 5
+          done
+
+          exit 1
 
       - name: Cache self-contained PHP runtime
         uses: actions/cache@v4
