@@ -1,0 +1,219 @@
+name: Build desktop releases
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (defaults to the merged branch name or build-<run>)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine tag and app version
+        id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+
+          if [ -z "$tag" ]; then
+            # On push to main, prefer the head branch of the merged PR.
+            tag="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].head.ref // empty' 2>/dev/null || true)"
+          fi
+
+          if [ -z "$tag" ]; then
+            # Fallback for direct branch merges without a PR record.
+            msg="$(git log -1 --pretty=%B)"
+            tag="$(printf '%s\n' "$msg" | sed -nE 's/^Merge pull request #[0-9]+ from [^/]+\/(.+)$/\1/p' | head -n1)"
+            if [ -z "$tag" ]; then
+              tag="$(printf '%s\n' "$msg" | sed -nE "s/^Merge branch '([^']+)'.*$/\1/p" | head -n1)"
+            fi
+          fi
+
+          tag="${tag#refs/heads/}"
+          tag="${tag// /-}"
+
+          if [ -z "$tag" ] && [ "${GITHUB_REF_NAME:-}" != "main" ]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
+
+          if [ -z "$tag" ] || [ "$tag" = "main" ] || [ "$tag" = "master" ]; then
+            tag="build-${GITHUB_RUN_NUMBER}"
+          fi
+
+          version="${tag#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            version="${version}.0"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+            version="0.1.0"
+          fi
+
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag} (app version ${version})"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: build-linux
+          - os: windows-latest
+            target: build-win
+          - os: macos-latest
+            target: build-mac
+    env:
+      NATIVEPHP_APP_VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: fileinfo, zip, mbstring, openssl, pdo_sqlite, sqlite3, xml, tokenizer, ctype, curl, gd, ldap, intl
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential autoconf automake libtool bison re2c flex \
+            pkg-config cmake unzip xz-utils bzip2 tar gzip file \
+            rpm fakeroot libarchive-tools \
+            libssl-dev zlib1g-dev libxml2-dev libsqlite3-dev libonig-dev \
+            libcurl4-openssl-dev libpng-dev libjpeg-dev libfreetype6-dev \
+            libwebp-dev libzip-dev libldap2-dev libsasl2-dev libicu-dev
+
+      - name: Install Rosetta for macOS cross-arch runtime
+        if: runner.os == 'macOS'
+        run: sudo softwareupdate --install-rosetta --agree-to-license || true
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install JavaScript dependencies and build assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Prepare environment
+        shell: bash
+        env:
+          APP_KEY_SECRET: ${{ secrets.APP_KEY }}
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          mkdir -p database
+          touch database/database.sqlite
+
+          if [ -n "${APP_KEY_SECRET:-}" ]; then
+            APP_KEY_SECRET="$APP_KEY_SECRET" php -r '
+              $file = ".env";
+              $contents = file_get_contents($file);
+              $key = getenv("APP_KEY_SECRET");
+              $contents = preg_replace("/^APP_KEY=.*$/m", "APP_KEY=" . $key, $contents);
+              file_put_contents($file, $contents);
+            '
+          else
+            php artisan key:generate --force --ansi
+          fi
+
+          php artisan migrate --force --ansi
+
+      - name: Build installers
+        shell: bash
+        run: bash scripts/build.sh ${{ matrix.target }}
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundcube-desktop-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            nativephp/electron/dist/*.AppImage
+            nativephp/electron/dist/*.deb
+            nativephp/electron/dist/*.rpm
+            nativephp/electron/dist/*.tar.gz
+            nativephp/electron/dist/*.exe
+            nativephp/electron/dist/*.msi
+            nativephp/electron/dist/*.zip
+            nativephp/electron/dist/*.dmg
+
+  release:
+    name: Create draft release
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create or update draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find artifacts -type f -not -name '*.blockmap' | sort)
+
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release artifacts were downloaded." >&2
+            exit 1
+          fi
+
+          printf 'Release %s artifacts:\n' "$TAG"
+          printf '  %s\n' "${files[@]}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --draft \
+              --title "$TAG" \
+              --target "$GITHUB_SHA" \
+              --generate-notes
+          fi
