@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/images/app-icon.png" alt="Roundcube Desktop icon" width="128" height="128">
+</p>
+
 # Roundcube Desktop
 
 A cross-platform desktop application that brings the official, unmodified
@@ -8,9 +12,6 @@ The application is the desktop shell: accounts, local Roundcube instances, tray
 integration, native notifications, and a first-run account wizard. Roundcube
 itself is bundled exactly as published by the Roundcube project.
 
-**Prototype status:** this is the first desktop prototype. Linux is the primary
-development target; Windows and macOS builds are planned and structurally
-supported by NativePHP.
 
 ## Features
 
@@ -18,50 +19,16 @@ supported by NativePHP.
 - First-run step-by-step account wizard with live IMAP/SMTP connection tests and
   Thunderbird-style automatic server discovery.
 - Each account runs an isolated official Roundcube instance on `127.0.0.1`.
-- Automatic local login into Roundcube; no second login prompt.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
-- Account passwords are kept in the operating system keychain via keytar, not in
-  SQLite or Roundcube config files.
-- English and Russian interface, selectable in Preferences; the selected app
-  language also forces the embedded Roundcube UI language.
-- System/light/dark theme for the shell and the embedded Roundcube interface.
+- Account passwords are kept in the operating system keychain via keytar.
 - Bundled Roundcube extensions: ManageSieve, Infinite Scroll, ContextMenu,
-  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
-- Toolbar zoom buttons (`−`/`+`) scale the whole app window. The same value is
-  available as **Default zoom** in Preferences, updated by the buttons and
-  reapplied on every window load, account switch, and launch.
-- Compose and message views open in separate windows with Roundcube's task menu
-  hidden; the in-page “open in new window” links are suppressed and the windows
-  have a visible close button.
-- Account switcher in the Roundcube menu header: provider icon with the
-  current unread count, an account dropdown, and an Add-account entry.
-- Optional provider icon in the Roundcube logo slot, fetched from the account
-  domain; Settings → Accounts → Logo lets you choose among all discovered
-  icons (IMAP host, email domain, second-level domain, and `www` variants).
-  A generated account icon is shown immediately while remote icons are fetched,
-  then swapped in automatically when ready.
-- Optional external-sender, spam and SPF warning banners in messages, with a
-  per-account “remember this sender as trusted” action.
-- Email timestamps follow the operating system timezone.
-- Sender avatars in the message view and the vertical/widescreen message list:
-  address-book photo, optional custom avatar URL template, Gravatar, optional
-  sender-domain icon/favicon, and a stable coloured-initial fallback.
+  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, rc_avatars and Zip Download.
+- Sender avatars in the message view and the vertical/widescreen message list via bundled
+  rc_avatars plugin
 - Plugin backend settings are editable under Settings → Plugins: enable/disable
   each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
   folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.
-- No native File/Edit menu: the toolbar's ☰ menu contains Add account, Settings,
-  About, Show/Hide, and Quit.
-- Closing the main window hides it to the tray by default; this can be disabled
-  in Preferences, after which closing exits the app.
-- Optional launch at OS login and optional hidden-at-startup mode.
 - SMTP `SIZE` limits are detected and applied to the compose attachment limit.
-- Settings and About are pages in the main window; no secondary app windows.
-- Roundcube's own logo and language control are hidden inside the iframe; the
-  desktop shell owns branding and language selection.
-- System tray / menu bar icon with:
-  - unread count badge across all accounts;
-  - account switcher;
-  - show/hide, check mail now, settings, about, and quit.
 - Single Electron instance and a single tray icon per app run.
 - Native OS notifications for new mail with sender, subject, and a content
   preview; clicking a notification opens the message in Roundcube.
@@ -303,7 +270,7 @@ open shell and settings pages refresh their counters every 3 seconds, and the
 tray badge/menu updates after each poll. The Laravel scheduler keeps a once-a-
 minute fallback check, plus the on-demand "Check mail now" action.
 
-## Security notes for the prototype
+## Security notes for current development state
 
 - IMAP/SMTP passwords are stored in the operating system keychain through
   keytar (macOS Keychain, Windows Credential Manager, Linux Secret Service).
@@ -319,8 +286,6 @@ minute fallback check, plus the on-demand "Check mail now" action.
   `Content-Security-Policy: frame-ancestors` header restricted to loopback
   origins to keep clickjacking protection.
 - The `APP_KEY` must be kept stable for the encrypted database fallback.
-- For a production release, consider adding OAuth2 support and moving more
-  transient credential handling into the OS keychain.
 
 ## Official Roundcube integration
 
@@ -340,14 +305,6 @@ The application does not modify Roundcube core files. It:
 
 Upgrading Roundcube means replacing `extras/roundcube/roundcubemail-1.7.7/` with
 the new official release and bumping `RoundcubeInstaller::VERSION`.
-
-## Toward mobile
-
-The account model, OS-keychain credential storage, notification reference format,
-and IMAP polling service are UI-agnostic and intended to be reused by a future
-NativePHP Mobile build. The desktop shell's local Roundcube server and iframe
-are desktop-specific and will need a mobile presentation layer; that is
-explicitly out of scope for this prototype.
 
 ## Project layout
 
@@ -404,43 +361,6 @@ generated Roundcube config:
 Disabling a plugin removes it from the generated config. Saving plugin or
 appearance settings restarts the local Roundcube instances so changes apply on
 the next shell load.
-
-## Appearance
-
-Preferences also include **Use the mail server's icon in place of the Roundcube
-logo**, which discovers icons declared by the site plus the apex/`www`
-apple-touch-icon and favicon paths, caching the result. When no icon can be
-fetched — or when the option is disabled — a generated coloured-initial icon is
-used. The Roundcube switcher and the Settings account list both load the same
-icon endpoint, so they always match.
-
-Choose **System**, **Light**, or **Dark** under **Settings → Preferences →
-Theme**. The shell applies the theme immediately; `System` follows the OS.
-
-For the embedded Roundcube instance, an explicit Light/Dark choice is forced
-through the `colorMode` cookie on the next request. `System` clears a previously
-forced cookie once and then lets Roundcube follow the OS.
-
-Theme selection is bidirectional: using Roundcube's own colour-mode toggle posts
-the selected mode to the shell, which updates the app theme and all account
-configs immediately. Roundcube's About and Logout buttons are hidden in the
-iframe; the desktop shell provides those actions.
-
-## Branding
-
-Application, installer, tray, favicon, and in-app brand icons use the desktop
-app icon copied from `media/icon.png` to `public/images/app-icon.png`.
-`scripts/generate-tray-icons.py` derives the PNG/ICO/ICNS, favicon, and
-unread-badge tray icons from it. The local `media/` source directory is ignored
-by git.
-
-The `desktop_auth` plugin loads `desktop.css`, which hides Roundcube's own
-`#logo`; the menu header uses the account switcher/provider icon instead.
-
-The bundled release also enables ManageSieve, Infinite Scroll, ContextMenu,
-Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, and Zip Download.
-Third-party plugin sources and versions are recorded in
-`extras/roundcube/THIRD_PARTY_PLUGINS.md`.
 
 ## License
 
