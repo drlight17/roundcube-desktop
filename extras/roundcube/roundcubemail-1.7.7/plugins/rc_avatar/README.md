@@ -14,6 +14,8 @@ It also supports showing the recipient avatar in Sent messages, and exposes
 
 Fully compatible with [Roundcube Desktop](https://github.com/drlight17/roundcube-desktop) app (it is already a part of it) and your selfhosted Webmail server!
 
+![rc_avatar screenshot](screenshot.png)
+
 ## Installation
 
 Requires PHP 7.4+ and works with Roundcube 1.6+.
