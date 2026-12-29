@@ -192,6 +192,8 @@ return [
         'recent' => 'Recently closed',
         'no_recent' => 'No recently closed tabs',
         'too_many' => 'The maximum number of tabs is open. Close a tab first.',
+        'all_pinned' => 'All open tabs are pinned. Unpin or close a tab first.',
+        'auto_close_confirm' => 'The tab limit is reached. Close :count unpinned tab(s) automatically to open the new tab(s)?',
         'mail' => 'Message tabs',
         'add_account' => 'Add account',
         'delete_trash' => 'Move email to recycle bin',

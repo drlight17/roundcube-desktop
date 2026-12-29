@@ -246,11 +246,23 @@ class ShellController extends Controller
             'spam' => ['nullable', 'boolean'],
         ]);
 
-        if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
-            return response()->json(['error' => __('app.tabs.too_many')], 422);
+        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $key = $this->tabs->messageKey($account, (int) $data['uid'], $mailbox);
+        $exists = WindowTab::query()->where('key', $key)->exists();
+        $closedKeys = [];
+
+        if (!$exists && WindowTab::query()->count() >= TabManager::MAX_TABS) {
+            if (!$request->boolean('auto_close')) {
+                return response()->json(['error' => __('app.tabs.too_many')], 422);
+            }
+
+            $closedKeys = $this->closeFirstUnpinnedTabs(1, [$key]);
+
+            if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
+                return response()->json(['error' => __('app.tabs.all_pinned')], 422);
+            }
         }
 
-        $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
         $subject = $data['subject'] ?? null;
         $sender = $data['sender'] ?? null;
         $senderEmail = $data['sender_email'] ?? null;
@@ -273,6 +285,8 @@ class ShellController extends Controller
         return response()->json([
             'tab' => $this->tabPayload($tab),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed_keys' => $closedKeys,
+            'closed' => $this->closedPayload(),
             'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
                 $account,
                 (int) $data['uid'],
@@ -297,9 +311,32 @@ class ShellController extends Controller
             'messages.*.spam' => ['nullable', 'boolean'],
         ]);
 
-        $remaining = max(0, TabManager::MAX_TABS - WindowTab::query()->count());
-
         $mailbox = (string) ($data['mailbox'] ?? 'INBOX');
+        $allKeys = [];
+        $newKeys = [];
+        $seenKeys = [];
+
+        foreach ($data['messages'] as $message) {
+            $uid = (int) $message['uid'];
+            $key = $this->tabs->messageKey($account, $uid, $mailbox);
+
+            if (isset($seenKeys[$key])) {
+                continue;
+            }
+
+            $seenKeys[$key] = true;
+            $allKeys[] = $key;
+
+            if (!WindowTab::query()->where('key', $key)->exists()) {
+                $newKeys[] = $key;
+            }
+        }
+
+        $closedKeys = $request->boolean('auto_close')
+            ? $this->closeFirstUnpinnedTabs(count($newKeys), $allKeys)
+            : [];
+
+        $remaining = max(0, TabManager::MAX_TABS - WindowTab::query()->count());
         $last = null;
         $skipped = 0;
 
@@ -337,7 +374,9 @@ class ShellController extends Controller
         }
 
         if ($last === null) {
-            return response()->json(['error' => __('app.tabs.too_many')], 422);
+            return response()->json([
+                'error' => $request->boolean('auto_close') ? __('app.tabs.all_pinned') : __('app.tabs.too_many'),
+            ], 422);
         }
 
         session(['current_account_id' => $account->getKey()]);
@@ -345,6 +384,8 @@ class ShellController extends Controller
         return response()->json([
             'tab' => $this->tabPayload($last),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed_keys' => $closedKeys,
+            'closed' => $this->closedPayload(),
             'skipped' => $skipped,
             'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
                 $account,
@@ -708,8 +749,22 @@ class ShellController extends Controller
         return response()->noContent();
     }
 
-    public function restoreTab(string $key)
+    public function restoreTab(Request $request, string $key)
     {
+        $closedKeys = [];
+
+        if (!WindowTab::query()->where('key', $key)->exists() && WindowTab::query()->count() >= TabManager::MAX_TABS) {
+            if (!$request->boolean('auto_close')) {
+                return response()->json(['error' => __('app.tabs.too_many')], 422);
+            }
+
+            $closedKeys = $this->closeFirstUnpinnedTabs(1, [$key]);
+
+            if (WindowTab::query()->count() >= TabManager::MAX_TABS) {
+                return response()->json(['error' => __('app.tabs.all_pinned')], 422);
+            }
+        }
+
         $tab = $this->tabs->restore($key);
 
         if (!$tab || !$tab->account) {
@@ -719,6 +774,7 @@ class ShellController extends Controller
         return response()->json([
             'tab' => $this->tabPayload($tab),
             'tabs' => $this->tabs->all()->map(fn ($item) => $this->tabPayload($item))->values(),
+            'closed_keys' => $closedKeys,
             'closed' => $this->closedPayload(),
             'iframe_url' => $this->withAppUrl($this->roundcube->messageUrl(
                 $tab->account,
@@ -726,6 +782,43 @@ class ShellController extends Controller
                 (string) ($tab->params['mailbox'] ?? 'INBOX'),
             )),
         ]);
+    }
+
+    /**
+     * Close the oldest unpinned tabs until there is room for the requested new
+     * tabs. Returns the keys that were closed.
+     *
+     * @param  array<int, string>  $excludeKeys
+     * @return array<int, string>
+     */
+    protected function closeFirstUnpinnedTabs(int $neededNew, array $excludeKeys = []): array
+    {
+        if ($neededNew <= 0) {
+            return [];
+        }
+
+        $overflow = max(0, WindowTab::query()->count() + $neededNew - TabManager::MAX_TABS);
+
+        if ($overflow <= 0) {
+            return [];
+        }
+
+        $closed = [];
+
+        foreach ($this->tabs->all() as $tab) {
+            if (count($closed) >= $overflow) {
+                break;
+            }
+
+            if (!empty($tab->params['pinned']) || in_array($tab->key, $excludeKeys, true)) {
+                continue;
+            }
+
+            $closed[] = $tab->key;
+            $this->tabs->close($tab, true);
+        }
+
+        return $closed;
     }
 
     /**

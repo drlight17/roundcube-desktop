@@ -97,6 +97,105 @@ class WindowTabsTest extends TestCase
         $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:2']);
     }
 
+    public function test_opening_a_tab_at_the_limit_requires_confirmation_and_closes_the_first_unpinned_tab(): void
+    {
+        $account = $this->account('Work');
+        $tabs = app(TabManager::class);
+        $pinned = $tabs->openMessage($account, 1000, 'INBOX', 'Pinned');
+        $tabs->setPinned($pinned, true);
+        $firstUnpinned = null;
+
+        for ($uid = 1; $uid <= 19; $uid++) {
+            $tab = $tabs->openMessage($account, $uid, 'INBOX', 'Message ' . $uid);
+
+            if ($firstUnpinned === null) {
+                $firstUnpinned = $tab;
+            }
+        }
+
+        $this->assertSame(TabManager::MAX_TABS, WindowTab::query()->count());
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('messageUrl')->once()->andReturn('http://127.0.0.1:1234/?_action=show&_extwin=1');
+        });
+
+        $this->postJson(route('desktop.tabs.store', ['account' => $account]), [
+            'uid' => 99,
+            'mailbox' => 'INBOX',
+            'subject' => 'New',
+        ])->assertStatus(422);
+
+        $response = $this->postJson(route('desktop.tabs.store', ['account' => $account]), [
+            'uid' => 99,
+            'mailbox' => 'INBOX',
+            'subject' => 'New',
+            'auto_close' => 1,
+        ])->assertCreated();
+
+        $this->assertSame([$firstUnpinned->key], $response->json('closed_keys'));
+        $this->assertDatabaseMissing('window_tabs', ['key' => $firstUnpinned->key]);
+        $this->assertDatabaseHas('window_tabs', ['key' => $pinned->key]);
+        $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:99']);
+        $this->assertSame(TabManager::MAX_TABS, WindowTab::query()->count());
+    }
+
+    public function test_batch_open_closes_enough_first_unpinned_tabs_and_keeps_pinned(): void
+    {
+        $account = $this->account('Work');
+        $tabs = app(TabManager::class);
+        $pinned = $tabs->openMessage($account, 1000, 'INBOX', 'Pinned');
+        $tabs->setPinned($pinned, true);
+
+        for ($uid = 1; $uid <= 19; $uid++) {
+            $tabs->openMessage($account, $uid, 'INBOX', 'Message ' . $uid);
+        }
+
+        $this->mock(RoundcubeManager::class, function ($mock) {
+            $mock->shouldReceive('messageUrl')->andReturn('http://127.0.0.1:1234/?_action=show&_extwin=1');
+        });
+
+        $response = $this->postJson(route('desktop.tabs.store-batch', ['account' => $account]), [
+            'mailbox' => 'INBOX',
+            'auto_close' => 1,
+            'messages' => [
+                ['uid' => 90, 'subject' => 'Ninety'],
+                ['uid' => 91, 'subject' => 'Ninety One'],
+            ],
+        ])->assertCreated();
+
+        $this->assertSame([
+            'message:' . $account->getKey() . ':INBOX:1',
+            'message:' . $account->getKey() . ':INBOX:2',
+        ], $response->json('closed_keys'));
+        $this->assertSame(0, $response->json('skipped'));
+        $this->assertDatabaseHas('window_tabs', ['key' => $pinned->key]);
+        $this->assertDatabaseMissing('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:1']);
+        $this->assertDatabaseMissing('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:2']);
+        $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:90']);
+        $this->assertDatabaseHas('window_tabs', ['key' => 'message:' . $account->getKey() . ':INBOX:91']);
+        $this->assertSame(TabManager::MAX_TABS, WindowTab::query()->count());
+    }
+
+    public function test_all_pinned_tabs_refuse_auto_close(): void
+    {
+        $account = $this->account('Work');
+        $tabs = app(TabManager::class);
+
+        for ($uid = 1; $uid <= TabManager::MAX_TABS; $uid++) {
+            $tab = $tabs->openMessage($account, $uid, 'INBOX', 'Message ' . $uid);
+            $tabs->setPinned($tab, true);
+        }
+
+        $this->postJson(route('desktop.tabs.store', ['account' => $account]), [
+            'uid' => 99,
+            'mailbox' => 'INBOX',
+            'subject' => 'New',
+            'auto_close' => 1,
+        ])->assertStatus(422)->assertJsonPath('error', __('app.tabs.all_pinned'));
+
+        $this->assertSame(TabManager::MAX_TABS, WindowTab::query()->count());
+    }
+
     public function test_updating_the_same_message_records_a_late_sender_email(): void
     {
         $account = $this->account('Work');

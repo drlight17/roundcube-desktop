@@ -185,6 +185,9 @@
                 noRecent: @json(__('app.tabs.no_recent')),
                 noSubject: @json(__('app.tabs.no_subject')),
                 tooMany: @json(__('app.tabs.too_many')),
+                allPinned: @json(__('app.tabs.all_pinned')),
+                autoCloseConfirm: @json(__('app.tabs.auto_close_confirm')),
+                maxTabs: @json(\App\Services\Desktop\TabManager::MAX_TABS),
                 addAccount: @json(__('app.tabs.add_account')),
                 deleteTrash: @json(__('app.tabs.delete_trash')),
                 deleteTrashMany: @json(__('app.tabs.delete_trash_many')),
@@ -293,6 +296,7 @@
                 }
 
                 if (data.type === 'desktop-drag-start') {
+                    hideTabPreview();
                     dragActive = true;
                     dragCount = Math.max(1, Number(data.count) || 1);
                     dragSubject = String(data.subject || '');
@@ -2393,16 +2397,30 @@
             };
 
             const restoreTab = async (key) => {
+                const capacity = await prepareTabCapacity(1, [key]);
+
+                if (!capacity.ok) {
+                    return;
+                }
+
                 const response = await fetch('/tabs/restore/' + encodeURIComponent(key), {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ auto_close: capacity.autoClose }),
                 });
 
                 if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+
+                    if (data?.error) {
+                        window.alert(data.error);
+                    }
+
                     return;
                 }
 
                 const data = await response.json();
+                applyClosedKeys(data);
                 closedTabs = data.closed || [];
                 replaceTabs(data.tabs, data.tab.key);
                 await activateTab(data.tab.key);
@@ -2599,11 +2617,11 @@
 
             // Ask inside the active Roundcube frame so the confirmation uses
             // Roundcube's own dialog styling.
-            const confirmPermanentDeletion = () => new Promise((resolve) => {
+            const confirmShellAction = (message) => new Promise((resolve) => {
                 const frame = activeFrame() || Array.from(panels.values())[0];
 
                 if (!frame?.contentWindow) {
-                    resolve(window.confirm(tabLabels.deletePermanentConfirm));
+                    resolve(window.confirm(message));
 
                     return;
                 }
@@ -2631,7 +2649,7 @@
                     frame.contentWindow.postMessage({
                         type: 'desktop-confirm',
                         id,
-                        message: tabLabels.deletePermanentConfirm,
+                        message,
                     }, '*');
                 } catch (error) {
                     window.removeEventListener('message', onResult);
@@ -2639,6 +2657,46 @@
                     resolve(false);
                 }
             });
+
+            const confirmPermanentDeletion = () => confirmShellAction(tabLabels.deletePermanentConfirm);
+
+            const prepareTabCapacity = async (neededNew, excludeKeys = []) => {
+                if (neededNew <= 0) {
+                    return { ok: true, autoClose: false };
+                }
+
+                const elements = Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []);
+                const overflow = Math.max(0, elements.length + neededNew - Number(tabLabels.maxTabs || 20));
+
+                if (overflow <= 0) {
+                    return { ok: true, autoClose: false };
+                }
+
+                const excluded = new Set(excludeKeys);
+                const unpinned = elements.filter((element) => !element.classList.contains('pinned') && !excluded.has(element.dataset.tabKey));
+                const closeCount = Math.min(overflow, unpinned.length);
+
+                if (closeCount <= 0) {
+                    window.alert(tabLabels.allPinned);
+
+                    return { ok: false, autoClose: false };
+                }
+
+                const confirmed = await confirmShellAction(tabLabels.autoCloseConfirm.replace(':count', String(closeCount)));
+
+                return { ok: confirmed, autoClose: confirmed };
+            };
+
+            const applyClosedKeys = (data) => {
+                (data?.closed_keys || []).forEach((closedKey) => {
+                    removePanel(closedKey);
+                    markedTabs.delete(closedKey);
+                });
+
+                if (Array.isArray(data?.closed)) {
+                    closedTabs = data.closed;
+                }
+            };
 
             const deleteTabMessage = async (key, permanent) => {
                 if (permanent && !(await confirmPermanentDeletion())) {
@@ -2969,6 +3027,11 @@
                 return under?.closest?.('.tab') === tab;
             };
 
+            const isDragInProgress = () => dragActive
+                || draggedKey !== null
+                || draggedKeys.length > 0
+                || !!tabbarTabs?.querySelector('.tab.dragging');
+
             const hideTabPreview = () => {
                 if (tabPreviewTimer !== null) {
                     clearTimeout(tabPreviewTimer);
@@ -2988,7 +3051,7 @@
             };
 
             const revealTabPreview = (key) => {
-                if (!tabPreviewEl || tabPreviewHoverKey !== key) {
+                if (!tabPreviewEl || tabPreviewHoverKey !== key || isDragInProgress()) {
                     return;
                 }
 
@@ -2998,7 +3061,7 @@
                     window.requestAnimationFrame(() => {
                         window.requestAnimationFrame(() => {
                             window.setTimeout(() => {
-                                if (tabPreviewHoverKey === key && isTabHovered(tab)) {
+                                if (tabPreviewHoverKey === key && isTabHovered(tab) && !isDragInProgress()) {
                                     tabPreviewEl.hidden = false;
                                 }
                             }, 120);
@@ -3018,6 +3081,12 @@
             });
 
             const showTabPreview = async (tab) => {
+                if (isDragInProgress()) {
+                    hideTabPreview();
+
+                    return;
+                }
+
                 if (!tabPreviewsEnabled || !tabPreviewEl || !tabPreviewFrame || tab.classList.contains('tab-pending')
                     || tab.classList.contains('active') || tab.dataset.tabKey === (tabbar?.dataset.active || '')
                 ) {
@@ -3086,6 +3155,12 @@
             };
 
             const scheduleTabPreview = (tab) => {
+                if (isDragInProgress()) {
+                    hideTabPreview();
+
+                    return;
+                }
+
                 if (!tabPreviewsEnabled || !tab) {
                     return;
                 }
@@ -3182,6 +3257,7 @@
                     });
 
                     tab.addEventListener('dragstart', (event) => {
+                        hideTabPreview();
                         const key = tab.dataset.tabKey;
                         draggedKey = key;
 
@@ -3250,6 +3326,7 @@
                         }
 
                         clearTabDragPreview();
+                        hideTabPreview();
                         tabDragDropped = false;
 
                         const keys = draggedKeys.slice();
@@ -3291,8 +3368,15 @@
             };
 
             const openMessageTab = async (uid, mailbox, subject, sender, senderEmail, flagged = false, spam = false) => {
-                const token = beginNav();
                 const key = `message:${String(currentAccountId)}:${mailbox}:${uid}`;
+                const existingTab = tabbarTabs?.querySelector(`[data-tab-key="${CSS.escape(key)}"]`);
+                const capacity = await prepareTabCapacity(existingTab ? 0 : 1, [key]);
+
+                if (!capacity.ok) {
+                    return;
+                }
+
+                const token = beginNav();
 
                 // Show the tab at once; its payload loads asynchronously.
                 addPendingTab(key, subject || tabLabels.noSubject);
@@ -3302,7 +3386,7 @@
                     const response = await fetch(storeUrl, {
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ uid, mailbox, subject, sender, sender_email: senderEmail, flagged, spam }),
+                        body: JSON.stringify({ uid, mailbox, subject, sender, sender_email: senderEmail, flagged, spam, auto_close: capacity.autoClose }),
                     });
 
                     if (!response.ok) {
@@ -3317,6 +3401,7 @@
                     }
 
                     const data = await response.json();
+                    applyClosedKeys(data);
                     const current = isCurrentNav(token);
                     const activeNow = tabbar?.dataset.active || '';
 
@@ -3343,10 +3428,18 @@
             };
 
             const openMessageTabs = async (messages, mailbox, anchorKey = '', accountId = String(currentAccountId)) => {
-                const token = beginNav();
                 const existingBefore = new Set(
                     Array.from(tabbarTabs?.querySelectorAll('[data-tab-key]') || []).map((tab) => tab.dataset.tabKey),
                 );
+                const messageKeys = messages.map((message) => `message:${String(accountId)}:${mailbox}:${message.uid}`);
+                const newKeys = Array.from(new Set(messageKeys.filter((key) => !existingBefore.has(key))));
+                const capacity = await prepareTabCapacity(newKeys.length, messageKeys);
+
+                if (!capacity.ok) {
+                    return;
+                }
+
+                const token = beginNav();
                 const pendingKeys = [];
 
                 messages.forEach((message) => {
@@ -3360,7 +3453,7 @@
                     const response = await fetch(batchStoreUrl, {
                         method: 'POST',
                         headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ mailbox, messages }),
+                        body: JSON.stringify({ mailbox, messages, auto_close: capacity.autoClose }),
                     });
 
                     const data = await response.json().catch(() => ({}));
@@ -3375,6 +3468,7 @@
                         return;
                     }
 
+                    applyClosedKeys(data);
                     const current = isCurrentNav(token);
                     const activeNow = tabbar?.dataset.active || '';
                     const created = (data.tabs || [])
