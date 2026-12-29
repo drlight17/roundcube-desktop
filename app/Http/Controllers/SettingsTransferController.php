@@ -49,7 +49,8 @@ class SettingsTransferController extends Controller
         $accountKeys = array_values(array_filter((array) $request->input('accounts', []), 'is_string'));
 
         $includePasswords = $request->boolean('include_passwords');
-        $payload = $this->transfer->export($categories, $ldapIds, $accountKeys, $includePasswords);
+        $includeAccountIcons = $request->boolean('include_account_icons');
+        $payload = $this->transfer->export($categories, $ldapIds, $accountKeys, $includePasswords, $includeAccountIcons);
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $filename = 'roundcube-desktop-settings-' . date('Ymd-His') . '.json';
 
@@ -151,7 +152,7 @@ class SettingsTransferController extends Controller
             Setting::query()->where('key', 'import_password_warning')->delete();
         }
 
-        $this->transfer->import($payload, $categories, $ldapIds, $accountKeys);
+        $this->transfer->import($payload, $categories, $ldapIds, $accountKeys, $request->boolean('include_account_icons'));
         session()->forget('transfer_import_payload');
 
         // Restart the desktop app so the imported settings apply everywhere.

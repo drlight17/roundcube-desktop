@@ -290,6 +290,8 @@ return [
         'category_roundcube' => 'Roundcube account data (preferences, folders, profiles, contacts)',
         'include_passwords' => 'Include account and LDAP passwords (encrypted)',
         'include_passwords_help' => 'Passwords are encrypted in the exported JSON and restored on import with this app.',
+        'include_account_icons' => 'Include account icons',
+        'include_account_icons_help' => 'Uploaded account icons and cached provider icons are stored in the JSON and restored on import.',
         'no_passwords_note' => 'Passwords are not exported unless "Include passwords" is checked; existing account passwords are kept when importing without them.',
         'ldap_select' => 'LDAP address books to include:',
         'apply_button' => 'Import selected and restart',

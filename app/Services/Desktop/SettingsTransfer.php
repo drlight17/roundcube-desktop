@@ -63,7 +63,7 @@ class SettingsTransfer
      * @param  array<int, string>  $ldapBookIds
      * @param  array<int, string>  $accountKeys
      */
-    public function export(array $categories, array $ldapBookIds, array $accountKeys = [], bool $includePasswords = false): array
+    public function export(array $categories, array $ldapBookIds, array $accountKeys = [], bool $includePasswords = false, bool $includeAccountIcons = true): array
     {
         $payload = [
             'app' => 'roundcube-desktop',
@@ -105,6 +105,10 @@ class SettingsTransfer
                     $row[$field] = $account->getAttribute($field);
                 }
 
+                if (!$includeAccountIcons) {
+                    $row['uploaded_icon'] = null;
+                }
+
                 if ($accountKeys !== [] && !in_array(self::accountKey($row), $accountKeys, true)) {
                     continue;
                 }
@@ -122,14 +126,16 @@ class SettingsTransfer
                     }
                 }
 
-                $icon = app(ProviderIcon::class)->exportAccountIcon($account);
+                if ($includeAccountIcons) {
+                    $icon = app(ProviderIcon::class)->exportAccountIcon($account);
 
-                if ($icon !== []) {
-                    $row['icon'] = $icon;
-                }
+                    if ($icon !== []) {
+                        $row['icon'] = $icon;
+                    }
 
-                if (empty($icon['uploaded'])) {
-                    $row['uploaded_icon'] = null;
+                    if (empty($icon['uploaded'])) {
+                        $row['uploaded_icon'] = null;
+                    }
                 }
 
                 $accounts[] = $row;
@@ -225,12 +231,23 @@ class SettingsTransfer
             }
         }
 
+        $accounts = is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [];
+        $hasAccountIcons = false;
+
+        foreach ($accounts as $account) {
+            if (is_array($account) && (!empty($account['icon']) || !empty($account['uploaded_icon']))) {
+                $hasAccountIcons = true;
+                break;
+            }
+        }
+
         return [
             'settings' => $settings,
             'groups' => $groups,
             'plugins' => is_array($payload['plugins'] ?? null) ? $payload['plugins'] : null,
             'ldap_books' => is_array($payload['ldap_books'] ?? null) ? $payload['ldap_books'] : [],
-            'accounts' => is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [],
+            'accounts' => $accounts,
+            'has_account_icons' => $hasAccountIcons,
             'roundcube_accounts' => is_array($payload['roundcube_accounts'] ?? null) ? $payload['roundcube_accounts'] : [],
         ];
     }
@@ -243,7 +260,7 @@ class SettingsTransfer
      * @param  array<int, array<string, mixed>>  $rows
      * @param  array<int, string>  $selectedKeys
      */
-    protected function importAccounts(array $rows, array $selectedKeys): void
+    protected function importAccounts(array $rows, array $selectedKeys, bool $includeAccountIcons = true): void
     {
         foreach ($rows as $row) {
             if (!is_array($row)) {
@@ -273,6 +290,10 @@ class SettingsTransfer
             $fields = [];
 
             foreach (self::ACCOUNT_FIELDS as $field) {
+                if ($field === 'uploaded_icon' && !$includeAccountIcons) {
+                    continue;
+                }
+
                 if (array_key_exists($field, $row)) {
                     $fields[$field] = $row[$field];
                 }
@@ -316,7 +337,7 @@ class SettingsTransfer
                     }
                 }
 
-                if (is_array($row['icon'] ?? null)) {
+                if ($includeAccountIcons && is_array($row['icon'] ?? null)) {
                     app(ProviderIcon::class)->importAccountIcon($account, $row['icon']);
                 }
             }
@@ -360,7 +381,7 @@ class SettingsTransfer
      * @param  array<int, string>  $categories
      * @param  array<int, string>  $ldapBookIds
      */
-    public function import(array $payload, array $categories, array $ldapBookIds, array $accountKeys = []): bool
+    public function import(array $payload, array $categories, array $ldapBookIds, array $accountKeys = [], bool $includeAccountIcons = true): bool
     {
         $summary = $this->summarize($payload);
         $settings = $summary['settings'];
@@ -392,7 +413,7 @@ class SettingsTransfer
         }
 
         if (in_array('accounts', $categories, true) && $summary['accounts'] !== []) {
-            $this->importAccounts($summary['accounts'], $accountKeys);
+            $this->importAccounts($summary['accounts'], $accountKeys, $includeAccountIcons);
         }
 
         if (in_array('roundcube', $categories, true) && $summary['roundcube_accounts'] !== []) {

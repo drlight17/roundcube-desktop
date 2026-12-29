@@ -49,6 +49,12 @@
                 </label>
                 <p class="small muted">{{ __('app.transfer.include_passwords_help') }}</p>
 
+                <label class="check" style="margin-top:10px">
+                    <input type="checkbox" name="include_account_icons" value="1" checked>
+                    {{ __('app.transfer.include_account_icons') }}
+                </label>
+                <p class="small muted">{{ __('app.transfer.include_account_icons_help') }}</p>
+
                 <div class="actions">
                     <button type="submit" class="btn primary">{{ __('app.transfer.export_button') }}</button>
                 </div>
@@ -123,6 +129,14 @@
                                 {{ $account['name'] ?? '' }} ({{ $account['email'] ?? '' }})
                             </label>
                         @endforeach
+
+                        @if (!empty($summary['has_account_icons']))
+                            <label class="check" style="margin-top:10px">
+                                <input type="hidden" name="include_account_icons" value="0">
+                                <input type="checkbox" name="include_account_icons" value="1" checked>
+                                {{ __('app.transfer.include_account_icons') }}
+                            </label>
+                        @endif
                     @endif
 
                     @if (!empty($summary['roundcube_accounts']))
