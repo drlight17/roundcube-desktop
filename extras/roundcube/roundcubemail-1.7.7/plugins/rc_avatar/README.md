@@ -12,7 +12,10 @@ It also supports showing the recipient avatar in Sent messages, and exposes
 
 ## Installation
 
-1. Copy the `rc_avatar` directory into Roundcube's `plugins/` directory.
+Requires PHP 7.4+ and works with Roundcube 1.6+.
+
+1. Copy the `rc_avatar` directory into Roundcube's `plugins/` directory and
+   make sure the web server user can read it (`chmod -R a+rX rc_avatar`).
 2. Add the plugin to `$config['plugins']` in `config/config.inc.php`:
    ```php
    $config['plugins'][] = 'rc_avatar';

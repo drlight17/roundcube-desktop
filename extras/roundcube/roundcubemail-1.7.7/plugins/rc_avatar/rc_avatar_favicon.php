@@ -125,7 +125,7 @@ class rc_avatar_favicon
                 break;
             }
 
-            if (isset($exploredHosts[$candidate]) || (str_starts_with($candidate, 'www.') && isset($exploredHosts[substr($candidate, 4)]))) {
+            if (isset($exploredHosts[$candidate]) || (strpos($candidate, 'www.') === 0 && isset($exploredHosts[substr($candidate, 4)]))) {
                 continue;
             }
 
@@ -169,7 +169,7 @@ class rc_avatar_favicon
                         continue;
                     }
 
-                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
+                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && strpos($href[1], 'data:') !== 0) {
                         $localUrls[] = $this->resolveUrl($response['url'] !== '' ? $response['url'] : $base, $href[1]);
                     }
                 }
@@ -182,7 +182,7 @@ class rc_avatar_favicon
 
         // Phase 3: public favicon services get the remaining budget. Try the
         // broader/base domains first and Google's service before DuckDuckGo.
-        $fallbackDomains = array_values(array_filter($domains, fn ($candidate) => !str_starts_with($candidate, 'www.')));
+        $fallbackDomains = array_values(array_filter($domains, fn ($candidate) => strpos($candidate, 'www.') !== 0));
         usort($fallbackDomains, fn ($a, $b) => substr_count($a, '.') <=> substr_count($b, '.'));
         $fallback = [];
 
@@ -284,7 +284,7 @@ class rc_avatar_favicon
                         continue;
                     }
 
-                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && !str_starts_with($href[1], 'data:')) {
+                    if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href) && strpos($href[1], 'data:') !== 0) {
                         $htmlUrls[] = $this->resolveUrl($finalUrl !== '' ? $finalUrl : $base, $href[1]);
                     }
                 }
@@ -299,7 +299,7 @@ class rc_avatar_favicon
         }
 
         foreach (array_values(array_unique(array_filter($fallbackDomains))) as $domain) {
-            if (str_starts_with($domain, 'www.')) {
+            if (strpos($domain, 'www.') === 0) {
                 continue;
             }
 
@@ -351,7 +351,7 @@ class rc_avatar_favicon
         }
 
         foreach ($levels as $level) {
-            if (!str_starts_with($level, 'www.')) {
+            if (strpos($level, 'www.') !== 0) {
                 $out[] = 'www.' . $level;
             }
         }
@@ -363,7 +363,7 @@ class rc_avatar_favicon
     {
         $host = trim(strtolower($host), '.');
 
-        if (!str_contains($host, '.') || !$this->validDomain($host)) {
+        if (strpos($host, '.') === false || !$this->validDomain($host)) {
             return null;
         }
 
@@ -504,7 +504,7 @@ class rc_avatar_favicon
             return $href;
         }
 
-        if (str_starts_with($href, '//')) {
+        if (strpos($href, '//') === 0) {
             return 'https:' . $href;
         }
 
@@ -513,7 +513,7 @@ class rc_avatar_favicon
         $host = $parts['host'] ?? '';
         $path = $parts['path'] ?? '/';
 
-        if (str_starts_with($href, '/')) {
+        if (strpos($href, '/') === 0) {
             return $scheme . '://' . $host . $href;
         }
 
@@ -527,7 +527,7 @@ class rc_avatar_favicon
     {
         $trimmed = ltrim($data);
 
-        if (str_starts_with($trimmed, '<svg') || (str_starts_with($trimmed, '<?xml') && stripos($data, '<svg') !== false)) {
+        if (strpos($trimmed, '<svg') === 0 || (strpos($trimmed, '<?xml') === 0 && stripos($data, '<svg') !== false)) {
             return 'image/svg+xml';
         }
 
@@ -537,13 +537,19 @@ class rc_avatar_favicon
             return null;
         }
 
-        return match ($info[2]) {
-            IMAGETYPE_PNG => 'image/png',
-            IMAGETYPE_GIF => 'image/gif',
-            IMAGETYPE_JPEG => 'image/jpeg',
-            IMAGETYPE_ICO => 'image/x-icon',
-            IMAGETYPE_WEBP => 'image/webp',
-            default => null,
-        };
+        switch ($info[2]) {
+            case IMAGETYPE_PNG:
+                return 'image/png';
+            case IMAGETYPE_GIF:
+                return 'image/gif';
+            case IMAGETYPE_JPEG:
+                return 'image/jpeg';
+            case IMAGETYPE_ICO:
+                return 'image/x-icon';
+            case IMAGETYPE_WEBP:
+                return 'image/webp';
+            default:
+                return null;
+        }
     }
 }

@@ -596,13 +596,18 @@ class rc_avatar extends rcube_plugin
             return null;
         }
 
-        return match ($info[2]) {
-            IMAGETYPE_PNG => 'image/png',
-            IMAGETYPE_GIF => 'image/gif',
-            IMAGETYPE_JPEG => 'image/jpeg',
-            IMAGETYPE_ICO => 'image/x-icon',
-            default => null,
-        };
+        switch ($info[2]) {
+            case IMAGETYPE_PNG:
+                return 'image/png';
+            case IMAGETYPE_GIF:
+                return 'image/gif';
+            case IMAGETYPE_JPEG:
+                return 'image/jpeg';
+            case IMAGETYPE_ICO:
+                return 'image/x-icon';
+            default:
+                return null;
+        }
     }
 
     private function render(string $seed, string $letter): ?string
@@ -676,7 +681,7 @@ class rc_avatar extends rcube_plugin
         $delim = $rcmail->storage ? $rcmail->storage->get_hierarchy_delimiter() : '.';
 
         foreach ($this->sentFolderNames($rcmail) as $sent) {
-            if ($sent !== '' && str_starts_with($mbox . $delim, $sent . $delim)) {
+            if ($sent !== '' && strpos($mbox . $delim, $sent . $delim) === 0) {
                 return true;
             }
         }
@@ -792,7 +797,7 @@ class rc_avatar extends rcube_plugin
         $entry = $_SESSION['desktop_sent_recipients'][$folder][$uid] ?? null;
 
         // A combined uid-folder identifier carries the bare uid first.
-        if (!is_array($entry) && str_contains($uid, '-')) {
+        if (!is_array($entry) && strpos($uid, '-') !== false) {
             $entry = $_SESSION['desktop_sent_recipients'][$folder][explode('-', $uid, 2)[0]] ?? null;
         }
 
@@ -886,7 +891,7 @@ class rc_avatar extends rcube_plugin
         return mb_strtoupper($letter, 'UTF-8');
     }
 
-    private function firstValue(mixed $value): string
+    private function firstValue($value): string
     {
         if (is_array($value)) {
             $value = reset($value);
@@ -914,14 +919,26 @@ class rc_avatar extends rcube_plugin
         $q = $value * (1 - $f * $saturation);
         $t = $value * (1 - (1 - $f) * $saturation);
 
-        [$r, $g, $b] = match ($i % 6) {
-            0 => [$value, $t, $p],
-            1 => [$q, $value, $p],
-            2 => [$p, $value, $t],
-            3 => [$p, $q, $value],
-            4 => [$t, $p, $value],
-            default => [$value, $p, $q],
-        };
+        switch ($i % 6) {
+            case 0:
+                [$r, $g, $b] = [$value, $t, $p];
+                break;
+            case 1:
+                [$r, $g, $b] = [$q, $value, $p];
+                break;
+            case 2:
+                [$r, $g, $b] = [$p, $value, $t];
+                break;
+            case 3:
+                [$r, $g, $b] = [$p, $q, $value];
+                break;
+            case 4:
+                [$r, $g, $b] = [$t, $p, $value];
+                break;
+            default:
+                [$r, $g, $b] = [$value, $p, $q];
+                break;
+        }
 
         return [(int) round($r * 255), (int) round($g * 255), (int) round($b * 255)];
     }
