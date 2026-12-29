@@ -130,6 +130,14 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
 
+      - name: Cache self-contained PHP runtime
+        uses: actions/cache@v4
+        with:
+          path: nativephp/php-runtime/bin
+          key: php-runtime-${{ runner.os }}-${{ runner.arch }}-8.3-${{ hashFiles('scripts/build-php-runtime.php', 'vendor/nativephp/php-bin/php-extensions.txt', 'vendor/nativephp/php-bin/php-libraries.txt') }}
+          restore-keys: |
+            php-runtime-${{ runner.os }}-${{ runner.arch }}-8.3-
+
       - name: Install JavaScript dependencies and build assets
         run: |
           npm ci --no-audit --no-fund

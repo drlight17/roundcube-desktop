@@ -238,7 +238,12 @@ class BuildDesktop extends Command
 
         if ($this->option('fresh') || ! is_file($electronDependencies)) {
             $this->components->task('Installing Electron dependencies', function () use ($environment) {
-                $this->runProcess([$this->npm(), 'ci'], $environment);
+                // electron-builder is a devDependency and its postinstall script
+                // runs during `npm ci`; NODE_ENV=production would omit it.
+                $installEnvironment = $environment;
+                unset($installEnvironment['NODE_ENV']);
+
+                $this->runProcess([$this->npm(), 'ci', '--include=dev'], $installEnvironment);
             });
         } else {
             $this->components->task('Electron dependencies already installed', fn () => null);
