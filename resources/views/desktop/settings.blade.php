@@ -123,14 +123,14 @@
 
                         <button
                             type="button"
-                            class="btn small"
+                            class="btn small account-row-action"
                             data-clear-account-cache-url="{{ route('desktop.accounts.cache.clear', ['account' => $account]) }}"
                             title="{{ __('app.settings_page.clear_imap_cache_help') }}"
                         >{{ __('app.settings_page.clear_account_cache') }}</button>
 
-                        <a class="btn small" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
+                        <a class="btn small account-row-action" href="{{ route('desktop.accounts.edit', ['account' => $account, 'return' => 'settings']) }}">{{ __('app.edit') }}</a>
 
-                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.confirm_remove_account') }}">
+                        <form method="POST" action="{{ route('desktop.accounts.destroy', ['account' => $account]) }}" class="account-row-action" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('app.confirm_remove_account') }}">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="return" value="settings">
@@ -782,8 +782,11 @@
             .list-item.account-sortable .account-cache-progress-track { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(127, 127, 127, .25); }
             .list-item.account-sortable .account-cache-progress-fill { height: 100%; border-radius: 999px; background: var(--accent, #3b82f6); transition: width .25s ease; }
             .list-item.account-sortable form { margin: 0; }
-            .list-item.account-sortable.account-disabled { opacity: .5; cursor: default; }
-            .list-item.account-sortable.account-disabled > *:not(.account-active-toggle) { pointer-events: none; user-select: none; }
+            .list-item.account-sortable.account-disabled { cursor: default; }
+            .list-item.account-sortable.account-disabled > *:not(.account-active-toggle):not(.account-row-action) { opacity: .5; pointer-events: none; user-select: none; }
+            .list-item.account-sortable.account-disabled > .account-active-toggle { opacity: .5; }
+            .list-item.account-sortable.account-disabled > .account-row-action,
+            .list-item.account-sortable.account-disabled > .account-row-action * { opacity: 1; pointer-events: auto; user-select: auto; }
             .list-item.account-sortable .account-active-toggle { display: inline-flex; align-items: center; margin: 0; flex: 0 0 auto; }
             .list-item.account-sortable .account-active-toggle input { width: auto; margin: 0; cursor: pointer; }
             .unread-actions { position: relative; display: inline-flex; }

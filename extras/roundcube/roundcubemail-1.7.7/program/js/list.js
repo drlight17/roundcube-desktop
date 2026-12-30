@@ -337,11 +337,12 @@ rcube_list_widget.prototype = {
 
         if (sel) {
             this.clear_selection();
-        }
 
-        // reset scroll position (in Opera)
-        if (this.frame) {
-            this.frame.scrollTop = 0;
+            // reset scroll position only when the list is actually cleared
+            // (folder switch/search), not on in-place refresh updates
+            if (this.frame) {
+                this.frame.scrollTop = 0;
+            }
         }
 
         // fix list header after removing any rows

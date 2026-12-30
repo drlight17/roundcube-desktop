@@ -918,7 +918,7 @@ class rcube_imap_cache
         // and an explicit refresh/worker sync forces live validation.
         $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
         $force = str_starts_with($action, 'plugin.desktop_auth.cache_')
-            || $action === 'refresh'
+            || in_array($action, ['refresh', 'check-recent', 'checkrecent', 'checkmail'], true)
             || ($action === 'list' && !empty($_REQUEST['_refresh']));
 
         if (!$force) {

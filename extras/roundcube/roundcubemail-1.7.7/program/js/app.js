@@ -9672,9 +9672,61 @@ function rcube_webmail() {
             }
         }
 
+        // Keep the list position, selection and preview across background
+        // refresh/check-recent updates that rebuild the message rows.
+        var desktopRefreshState = null;
+
+        if ((response.action == 'refresh' || response.action == 'check-recent')
+            && this.task == 'mail' && this.message_list && this.gui_objects.messagelist
+        ) {
+            var refreshFrame = this.message_list.frame || document.getElementById('messagelist-content'),
+                refreshPreviewWin = this.get_frame_window(this.env.contentframe),
+                refreshPreviewUid = null;
+
+            try {
+                refreshPreviewUid = refreshPreviewWin && refreshPreviewWin.rcmail && refreshPreviewWin.rcmail.env
+                    ? refreshPreviewWin.rcmail.env.uid : null;
+            } catch (e) {}
+
+            if (!refreshPreviewUid && this.preview_id) {
+                refreshPreviewUid = this.preview_id;
+            }
+
+            desktopRefreshState = {
+                scrollTop: refreshFrame ? refreshFrame.scrollTop : 0,
+                scrollHeight: refreshFrame ? refreshFrame.scrollHeight : 0,
+                selection: this.message_list.selection ? this.message_list.selection.slice() : [],
+                lastSelected: this.message_list.last_selected,
+                previewUid: refreshPreviewUid ? String(refreshPreviewUid) : null,
+                previewActive: !!(refreshPreviewUid && refreshPreviewWin && refreshPreviewWin.location
+                    && refreshPreviewWin.location.href.indexOf(this.env.blankpage) < 0)
+            };
+        }
+
         // if we get javascript code from server -> execute it
         if (response.exec) {
             eval(response.exec);
+        }
+
+        if (desktopRefreshState && this.message_list) {
+            var refreshedList = this.message_list,
+                restoredSelection = [];
+
+            $.each(desktopRefreshState.selection, function (i, uid) {
+                if (refreshedList.rows[uid]) {
+                    restoredSelection.push(uid);
+                    $(refreshedList.rows[uid].obj).addClass('selected').attr('aria-selected', 'true');
+                }
+            });
+
+            if (restoredSelection.length) {
+                refreshedList.selection = restoredSelection;
+
+                if (desktopRefreshState.lastSelected && refreshedList.rows[desktopRefreshState.lastSelected]) {
+                    refreshedList.last_selected = desktopRefreshState.lastSelected;
+                    $(refreshedList.rows[desktopRefreshState.lastSelected].obj).addClass('focused');
+                }
+            }
         }
 
         // execute callback functions of plugins
@@ -9786,7 +9838,9 @@ function rcube_webmail() {
                             }
 
                             this.enable_command('set-listmode', this.env.threads && !is_multifolder);
-                            if (list.rowcount > 0 && !$(document.activeElement).is('input,textarea')) {
+                            if (list.rowcount > 0 && !$(document.activeElement).is('input,textarea')
+                                && response.action != 'refresh' && response.action != 'check-recent'
+                            ) {
                                 list.focus();
                             }
 
@@ -9846,6 +9900,33 @@ function rcube_webmail() {
                 }
 
                 break;
+        }
+
+        if (desktopRefreshState && this.message_list) {
+            var restoredFrame = this.message_list.frame || document.getElementById('messagelist-content');
+
+            if (restoredFrame) {
+                if (desktopRefreshState.scrollTop > 0) {
+                    var addedHeight = Math.max(0, restoredFrame.scrollHeight - desktopRefreshState.scrollHeight);
+                    restoredFrame.scrollTop = desktopRefreshState.scrollTop + addedHeight;
+                } else {
+                    restoredFrame.scrollTop = 0;
+                }
+            }
+
+            if (desktopRefreshState.previewActive && desktopRefreshState.previewUid && this.env.contentframe) {
+                var restoredPreviewWin = this.get_frame_window(this.env.contentframe),
+                    restoredPreviewUid = null;
+
+                try {
+                    restoredPreviewUid = restoredPreviewWin && restoredPreviewWin.rcmail && restoredPreviewWin.rcmail.env
+                        ? restoredPreviewWin.rcmail.env.uid : null;
+                } catch (e) {}
+
+                if (!restoredPreviewUid) {
+                    this.show_message(desktopRefreshState.previewUid, false, true);
+                }
+            }
         }
 
         if (response.unlock) {

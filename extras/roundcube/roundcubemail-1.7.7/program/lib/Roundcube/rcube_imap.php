@@ -4397,7 +4397,8 @@ class rcube_imap extends rcube_storage
     public function folder_sync($folder)
     {
         $action = strtolower((string) ($_GET['_action'] ?? $_POST['_action'] ?? ''));
-        $live = $action === 'refresh' || ($action === 'list' && !empty($_REQUEST['_refresh']));
+        $live = in_array($action, ['refresh', 'check-recent', 'checkrecent', 'checkmail'], true)
+            || ($action === 'list' && !empty($_REQUEST['_refresh']));
 
         if ($live && !$this->check_read_connection()) {
             return;
