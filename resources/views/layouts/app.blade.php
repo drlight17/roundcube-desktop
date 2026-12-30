@@ -57,6 +57,13 @@
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
             font-size: 14px;
             line-height: 1.5;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        input, textarea, [contenteditable="true"] {
+            -webkit-user-select: text;
+            user-select: text;
         }
 
         a { color: var(--accent-2); text-decoration: none; }
