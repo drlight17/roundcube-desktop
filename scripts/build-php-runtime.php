@@ -195,9 +195,11 @@ function buildStaticUnixRuntime(
 
         if ($zigInstalled) {
             // SPC's embedded env.ini defaults SPC_LIBC=musl, which selects the
-            // musl-toolchain path. Setting SPC_TARGET selects the Zig toolchain
-            // and builds a static musl PHP binary.
-            $toolchainEnv['SPC_TARGET'] = 'native-native-musl';
+            // musl-toolchain path. Use a generic target triple (not Zig's
+            // "native" CPU) so the binary does not require the CI runner's
+            // newer CPU instructions (e.g. AVX-512) and run on other machines.
+            $toolchainEnv['SPC_LIBC'] = 'musl';
+            $toolchainEnv['SPC_TARGET'] = $pkgArch . '-musl';
         } else {
             // SPC_LIBC=glibc selects GccNativeToolchain and avoids the Zig/musl download.
             $toolchainEnv['SPC_LIBC'] = 'glibc';
@@ -249,7 +251,7 @@ function buildStaticUnixRuntime(
     // cleanly instead of linking incompatible objects.
     $selectedToolchain = $os === 'mac'
         ? 'clang-native-macos-' . $arch
-        : ($zigInstalled ? 'zig-native-native-musl' : 'gcc-glibc');
+        : ($zigInstalled ? 'zig-' . $pkgArch . '-musl' : 'gcc-glibc');
     $toolchainMarker = $toolsDir . '/.roundcube-toolchain';
     $previousToolchain = is_file($toolchainMarker) ? trim((string) file_get_contents($toolchainMarker)) : '';
     $needsClean = is_dir($toolsDir . '/buildroot') && $previousToolchain !== $selectedToolchain;
