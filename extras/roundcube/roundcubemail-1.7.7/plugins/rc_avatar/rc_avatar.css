@@ -1,0 +1,33 @@
+#messagelist .sender-avatar-wrap {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    line-height: 0;
+}
+
+#messagelist img.sender-avatar {
+    margin-right: 0 !important;
+    pointer-events: auto !important;
+    cursor: pointer;
+}
+
+#messagelist .sender-avatar-wrap::after {
+    content: '✓';
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .5);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+    pointer-events: none;
+}
+
+#messagelist tr.selected .sender-avatar-wrap::after {
+    display: flex;
+}

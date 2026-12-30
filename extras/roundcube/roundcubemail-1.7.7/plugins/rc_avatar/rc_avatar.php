@@ -105,6 +105,11 @@ class rc_avatar extends rcube_plugin
             $this->cacheRoot = rtrim((string) $config->get('temp_dir', sys_get_temp_dir()), '/\\');
         }
 
+        if ($this->enabled) {
+            $this->include_script('rc_avatar.js');
+            $this->include_stylesheet('rc_avatar.css');
+        }
+
         $this->add_hook('contact_photo', [$this, 'on_contact_photo']);
         $this->add_hook('messages_list', [$this, 'on_messages_list']);
         $this->add_hook('startup', [$this, 'on_startup']);
@@ -233,8 +238,8 @@ class rc_avatar extends rcube_plugin
 
         $rcmail = rcmail::get_instance();
         $currentFolder = $this->currentMailbox();
-        $avatarStyle = 'display:inline-block;border-radius:50%;object-fit:cover;vertical-align:middle'
-            . ($widescreen ? ';margin-right:6px' : '');
+        $avatarStyle = 'display:inline-block;border-radius:50%;object-fit:cover;vertical-align:middle';
+        $wrapStyle = $widescreen ? ' style="margin-right:6px"' : '';
 
         foreach ($messages as $header) {
             $folder = (string) ($header->folder ?? $currentFolder);
@@ -267,9 +272,9 @@ class rc_avatar extends rcube_plugin
                     '_v' => $this->photoVersion($email),
                 ]);
 
-                $image = '<img class="sender-avatar" src="'
+                $image = '<span class="sender-avatar-wrap"' . $wrapStyle . '><img class="sender-avatar" src="'
                     . rcube::Q($url)
-                    . '" alt="" loading="lazy" width="24" height="24" style="' . $avatarStyle . '">';
+                    . '" alt="" loading="lazy" width="24" height="24" style="' . $avatarStyle . '"></span>';
             }
 
             if ($widescreen) {
