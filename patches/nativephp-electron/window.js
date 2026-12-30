@@ -268,7 +268,7 @@ router.post('/open', (req, res) => {
     if (id === 'main') {
         setMainDockVisible(!state.startHidden || state.closeToTray === false, id);
     }
-    if (state.startHidden && id === 'main') {
+    if (state.startHidden && id === 'main' && state.closeToTray !== false) {
         window.hide();
     }
     if (suppressNewWindows) {
@@ -407,21 +407,55 @@ router.post('/open', (req, res) => {
             }
             state.startHidden = false;
             setMainDockVisible(true, id);
-            window.show();
-            const minimizeWhenShown = (attempt = 0) => {
-                if (window.isDestroyed() || window.isMinimized()) {
-                    return;
-                }
+            if (process.platform === 'win32') {
                 try {
-                    window.minimize();
+                    window.setOpacity(0);
                 }
                 catch (error) {
                 }
-                if (attempt < 8) {
-                    setTimeout(() => minimizeWhenShown(attempt + 1), 80);
+                window.show();
+                try {
+                    window.setSkipTaskbar(false);
                 }
-            };
-            setTimeout(() => minimizeWhenShown(), 30);
+                catch (error) {
+                }
+                setTimeout(() => {
+                    if (window.isDestroyed()) {
+                        return;
+                    }
+                    try {
+                        window.minimize();
+                    }
+                    catch (error) {
+                    }
+                    try {
+                        window.setOpacity(1);
+                    }
+                    catch (error) {
+                    }
+                    setTimeout(() => {
+                        if (!window.isDestroyed() && !window.isMinimized()) {
+                            try {
+                                window.minimize();
+                            }
+                            catch (error) {
+                            }
+                        }
+                    }, 120);
+                }, 250);
+            }
+            else {
+                window.show();
+                setTimeout(() => {
+                    if (!window.isDestroyed()) {
+                        try {
+                            window.minimize();
+                        }
+                        catch (error) {
+                        }
+                    }
+                }, 30);
+            }
             return;
         }
         if (state.startHidden) {

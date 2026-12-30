@@ -413,7 +413,7 @@ router.post('/open', (req, res) => {
         setMainDockVisible(!(state as any).startHidden || (state as any).closeToTray === false, id);
     }
 
-    if ((state as any).startHidden && id === 'main') {
+    if ((state as any).startHidden && id === 'main' && (state as any).closeToTray !== false) {
         window.hide();
     }
 
@@ -589,25 +589,66 @@ router.post('/open', (req, res) => {
 
             (state as any).startHidden = false;
             setMainDockVisible(true, id);
-            window.show();
 
-            const minimizeWhenShown = (attempt = 0) => {
-                if (window.isDestroyed() || window.isMinimized()) {
-                    return;
+            if (process.platform === 'win32') {
+                // Windows needs the window shown long enough to create its
+                // taskbar button before minimizing, otherwise the button is
+                // never created and the window disappears from the taskbar.
+                try {
+                    window.setOpacity(0);
+                } catch (error) {
+                    // Opacity is best effort.
                 }
+
+                window.show();
 
                 try {
-                    window.minimize();
+                    window.setSkipTaskbar(false);
                 } catch (error) {
-                    // Ignore transient window manager errors.
+                    // Ignore.
                 }
 
-                if (attempt < 8) {
-                    setTimeout(() => minimizeWhenShown(attempt + 1), 80);
-                }
-            };
+                setTimeout(() => {
+                    if (window.isDestroyed()) {
+                        return;
+                    }
 
-            setTimeout(() => minimizeWhenShown(), 30);
+                    try {
+                        window.minimize();
+                    } catch (error) {
+                        // Ignore transient window manager errors.
+                    }
+
+                    try {
+                        window.setOpacity(1);
+                    } catch (error) {
+                        // Ignore.
+                    }
+
+                    setTimeout(() => {
+                        if (!window.isDestroyed() && !window.isMinimized()) {
+                            try {
+                                window.minimize();
+                            } catch (error) {
+                                // Ignore.
+                            }
+                        }
+                    }, 120);
+                }, 250);
+            } else {
+                window.show();
+
+                setTimeout(() => {
+                    if (!window.isDestroyed()) {
+                        try {
+                            window.minimize();
+                        } catch (error) {
+                            // Ignore transient window manager errors.
+                        }
+                    }
+                }, 30);
+            }
+
             return;
         }
 

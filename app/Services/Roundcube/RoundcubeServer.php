@@ -34,9 +34,9 @@ class RoundcubeServer
             return (int) $cached;
         }
 
-        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
+        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 180);
 
-        return $lock->block(20, function () use ($account) {
+        return $lock->block(120, function () use ($account) {
             $this->assertCredentials($account);
 
             $cached = Cache::get($this->cacheKey($account));
@@ -50,16 +50,22 @@ class RoundcubeServer
             $this->database->ensure($account);
             app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
-            $port = $this->freePort();
-            $this->start($account, $core, $this->paths->accountConfigDir($account), $port);
+            $port = 0;
 
-            if (!$this->waitUntilReady($port)) {
-                throw new RuntimeException("Roundcube did not start on port {$port} for account [{$account->name}].");
+            for ($attempt = 1; $attempt <= 2; $attempt++) {
+                $port = $this->freePort();
+                $this->start($account, $core, $this->paths->accountConfigDir($account), $port);
+
+                if ($this->waitUntilReady($port, $attempt === 1 ? 30 : 45)) {
+                    Cache::forever($this->cacheKey($account), $port);
+
+                    return $port;
+                }
+
+                $this->stop($account);
             }
 
-            Cache::forever($this->cacheKey($account), $port);
-
-            return $port;
+            throw new RuntimeException("Roundcube did not start on port {$port} for account [{$account->name}].");
         });
     }
 
@@ -80,9 +86,9 @@ class RoundcubeServer
             return (int) $cached;
         }
 
-        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 30);
+        $lock = Cache::lock('roundcube.start.' . $account->getKey(), 180);
 
-        return $lock->block(20, function () use ($account, $id) {
+        return $lock->block(120, function () use ($account, $id) {
             $key = 'roundcube.cache.' . $account->getKey();
             $cached = Cache::get($key);
 
@@ -98,20 +104,24 @@ class RoundcubeServer
             $this->database->ensure($account);
             app(RoundcubeAccountData::class)->applyDefaultPreferences($account);
 
-            $port = $this->freePort();
+            $port = 0;
             $alias = 'roundcube-cache-' . $account->getKey();
-            $this->start($account, $core, $this->paths->accountConfigDir($account), $port, $alias);
 
-            if (!$this->waitUntilReady($port)) {
+            for ($attempt = 1; $attempt <= 2; $attempt++) {
+                $port = $this->freePort();
+                $this->start($account, $core, $this->paths->accountConfigDir($account), $port, $alias);
+
+                if ($this->waitUntilReady($port, $attempt === 1 ? 30 : 45)) {
+                    Cache::forever($key, $port);
+                    $this->cachePorts[$id] = $port;
+
+                    return $port;
+                }
+
                 $this->stopCache($account);
-
-                throw new RuntimeException("Roundcube cache worker did not start on port {$port} for account [{$account->name}].");
             }
 
-            Cache::forever($key, $port);
-            $this->cachePorts[$id] = $port;
-
-            return $port;
+            throw new RuntimeException("Roundcube cache worker did not start on port {$port} for account [{$account->name}].");
         });
     }
 
@@ -324,12 +334,11 @@ class RoundcubeServer
         }
     }
 
-    protected function waitUntilReady(int $port): bool
+    protected function waitUntilReady(int $port, int $seconds = 30): bool
     {
-        // Keep the total wait short: the desktop shell request stays blocked
-        // until Roundcube answers, and NativePHP's watchdog restarts the main
-        // PHP server after a few missed health checks.
-        $deadline = microtime(true) + 20;
+        // Full application startup and first-run extraction on Windows can take
+        // longer than a quick health check; retry once on a fresh port as well.
+        $deadline = microtime(true) + $seconds;
 
         while (microtime(true) < $deadline) {
             // Do not consider the server ready until it answers an HTTP request;
