@@ -10,7 +10,7 @@ self-hosted web server.
 Built with [NativePHP](https://nativephp.com) (Electron + PHP) and Laravel.
 
 The application is the desktop shell: accounts, local Roundcube instances, tray
-integration, native notifications, and a first-run account wizard. Roundcube
+integration, native notifications etc. Roundcube
 itself is bundled exactly as published by the Roundcube project.
 
 
