@@ -18,21 +18,17 @@ itself is bundled exactly as published by the Roundcube project.
 - Multiple accounts with independent IMAP and SMTP settings and account context.
 - First-run step-by-step account wizard with live IMAP/SMTP connection tests and
   Thunderbird-style automatic server discovery.
-- Each account runs an isolated official Roundcube instance on `127.0.0.1`.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
 - Account passwords are kept in the operating system keychain via keytar.
-- Bundled Roundcube extensions: ManageSieve, Infinite Scroll, ContextMenu,
-  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, rc_avatars and Zip Download.
+- Bundled Roundcube plugins: ManageSieve, Infinite Scroll, ContextMenu,
+  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, rc_avatars and Zip Download, which
+  are editable under Settings → Plugins
 - Sender avatars in the message view and the vertical/widescreen message list via bundled
   rc_avatars plugin
-- Plugin backend settings are editable under Settings → Plugins: enable/disable
-  each plugin, ManageSieve connection, ContextMenu delay, ACL mode, Archive
-  folder, Mark-as-Junk behavior, Swipe actions, and Zip Download limits.
 - SMTP `SIZE` limits are detected and applied to the compose attachment limit.
-- Single Electron instance and a single tray icon per app run.
-- Native OS notifications for new mail with sender, subject, and a content
-  preview; clicking a notification opens the message in Roundcube.
-- Background IMAP polling and unread count synchronization.
+- Native OS notifications support.
+- Offline operatig, including full local cached IMAP folder ability
+- ... and many features provided by wonderful free opensource [Roundcube Webmail](https://roundcube.net) project
 
 ## Interface screenshots
 
