@@ -22,10 +22,10 @@ itself is bundled exactly as published by the Roundcube project.
 - Local SQLite storage for app data, settings, and per-account Roundcube data.
 - Account passwords are kept in the operating system keychain via keytar.
 - Bundled Roundcube plugins: ManageSieve, Infinite Scroll, ContextMenu,
-  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, rc_avatars and Zip Download, which
+  Attachment Reminder, ACL, Archive, Mark as Junk, Swipe, [rc_avatar](https://github.com/drlight17/rc_avatar) and Zip Download, which
   are editable under Settings → Plugins
 - Sender avatars in the message view and the vertical/widescreen message list via bundled
-  rc_avatars plugin
+  [rc_avatar](https://github.com/drlight17/rc_avatar) plugin
 - Native OS notifications support.
 - Offline operatig, including full local cached IMAP folder ability
 - ... and many features provided by wonderful free opensource [Roundcube Webmail](https://roundcube.net) project
