@@ -4,8 +4,9 @@
 
 # Roundcube Desktop
 
-A cross-platform desktop application that brings the official, unmodified
-[Roundcube Webmail](https://roundcube.net) release to Linux, Windows, and macOS.
+A cross-platform desktop application that brings the official
+[Roundcube Webmail](https://roundcube.net) release to Linux, Windows, and macOS without the need to provide
+self-hosted web server.
 Built with [NativePHP](https://nativephp.com) (Electron + PHP) and Laravel.
 
 The application is the desktop shell: accounts, local Roundcube instances, tray
