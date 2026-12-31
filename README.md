@@ -25,7 +25,6 @@ itself is bundled exactly as published by the Roundcube project.
   are editable under Settings → Plugins
 - Sender avatars in the message view and the vertical/widescreen message list via bundled
   rc_avatars plugin
-- SMTP `SIZE` limits are detected and applied to the compose attachment limit.
 - Native OS notifications support.
 - Offline operatig, including full local cached IMAP folder ability
 - ... and many features provided by wonderful free opensource [Roundcube Webmail](https://roundcube.net) project
